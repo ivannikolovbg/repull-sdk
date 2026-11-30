@@ -7197,6 +7197,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the demo sandbox
+         * @description The demo sandbox this workspace opened with `POST /v1/sandbox`, or `404` when it has none. Call it on your own workspace (no `X-Workspace-Id`).
+         */
+        get: operations["getSandbox"];
+        put?: never;
+        /**
+         * Open a demo sandbox
+         * @description Opens a demo sandbox for this workspace, so you (or your coding agent) can build before connecting a real account: three listings with a year of calendar, about 190 reservations with guests, conversations and messages, reviews, inquiries and payouts, all made up. Returns the existing sandbox when there is one (200), so calling it again is safe; a new one is 201. Read it with your own API key plus `X-Workspace-Id: <workspaceId>`. It is read-only: every write is refused with `403 sandbox_read_only`, which names the real connect step, and every response from it carries `isDemo: true` and the `X-Repull-Demo: true` header. A sandbox is not a sub-workspace: it is not on your plan and its listings are never billed.
+         */
+        post: operations["createSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -41133,6 +41157,155 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sandbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
+                             * @example 2210
+                             */
+                            workspaceId?: string;
+                            /** @example Acme Rentals (demo sandbox) */
+                            name?: string;
+                            /**
+                             * @description Always true. Every write to the sandbox is refused with `403 sandbox_read_only`.
+                             * @enum {boolean}
+                             */
+                            isDemo?: true;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            counts?: {
+                                /** @example 3 */
+                                listings?: number;
+                                /** @example 193 */
+                                reservations?: number;
+                                /** @example 195 */
+                                conversations?: number;
+                                /** @example 118 */
+                                reviews?: number;
+                            };
+                            /** @description How to call the sandbox, in one sentence. */
+                            usage?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sandbox already existed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
+                             * @example 2210
+                             */
+                            workspaceId?: string;
+                            /** @example Acme Rentals (demo sandbox) */
+                            name?: string;
+                            /**
+                             * @description Always true. Every write to the sandbox is refused with `403 sandbox_read_only`.
+                             * @enum {boolean}
+                             */
+                            isDemo?: true;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            counts?: {
+                                /** @example 3 */
+                                listings?: number;
+                                /** @example 193 */
+                                reservations?: number;
+                                /** @example 195 */
+                                conversations?: number;
+                                /** @example 118 */
+                                reviews?: number;
+                            };
+                            /** @description How to call the sandbox, in one sentence. */
+                            usage?: string;
+                        } & {
+                            /** @enum {boolean} */
+                            created?: false;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
+                             * @example 2210
+                             */
+                            workspaceId?: string;
+                            /** @example Acme Rentals (demo sandbox) */
+                            name?: string;
+                            /**
+                             * @description Always true. Every write to the sandbox is refused with `403 sandbox_read_only`.
+                             * @enum {boolean}
+                             */
+                            isDemo?: true;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            counts?: {
+                                /** @example 3 */
+                                listings?: number;
+                                /** @example 193 */
+                                reservations?: number;
+                                /** @example 195 */
+                                conversations?: number;
+                                /** @example 118 */
+                                reviews?: number;
+                            };
+                            /** @description How to call the sandbox, in one sentence. */
+                            usage?: string;
+                        } & {
+                            /** @enum {boolean} */
+                            created?: true;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
         };
     };
 }
