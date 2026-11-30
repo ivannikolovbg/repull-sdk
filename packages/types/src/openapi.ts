@@ -5316,12 +5316,12 @@ export interface paths {
          * @description `type` selects the write:
          *
          *     - `availability` — rooms to sell per room type (`availableRooms`). `stopSell` with a `ratePlanCode` also closes that rate plan.
-         *     - `rates` — `price` on a Room Based property or `occupancyPrices` on an Occupancy Based one, per room type and rate plan. `currency` defaults to the property currency.
+         *     - `rates` — `price` on a Room Based property or `occupancyPrices` on an Occupancy Based one, and `childPrices` per age band, per room type and rate plan. `currency` defaults to the property currency.
          *     - `restrictions` — `minStay`, `maxStay`, `stopSell`, `closedToArrival`, `closedToDeparture`, `minAdvanceDays`, `maxAdvanceDays`.
          *
          *     Dates are inclusive and must fall between today and 500 days ahead. Every update is checked before anything is sent; a problem returns `422 invalid_params` naming each field, and nothing is written.
          *
-         *     **Children rates are paused.** tiket.com has asked every channel manager not to send children rates until it fixes an issue on its side, so a write that includes `childPrices` is refused with `422 invalid_params` and nothing is sent. Children rates set in the tiket.com extranet still apply. Send `price` or `occupancyPrices` without `childPrices`.
+         *     **Children rates:** `childPrices` sets a price per age band (`minAge`, `maxAge`, `amount`) with a `rates` write, next to `price` or `occupancyPrices` or on its own. The bands must match the age groups set for the property in the tiket.com extranet. Each room type and rate plan keeps its own children rates, and they are read back like every other field.
          *
          *     **Every write is read back.** `applied` is `verified` when tiket.com holds what was sent, `mismatch` when it holds something else (see `mismatches`), or `unverified` with `verify: false`. tiket.com's own warnings come back verbatim in `warnings`. A write tiket.com refuses returns `tiket_rejected` with tiket.com's reason and its reference (`echoToken`) in `value_received`.
          *
@@ -5401,7 +5401,7 @@ export interface paths {
          * Write tiket.com rates, availability or restrictions for a listing
          * @description Same contract as `PUT /v1/channels/tiket/availability`, addressed by listing. `roomTypeCode` is always the listing's room; `ratePlanCode` defaults to every rate plan of the room selected for pushes (`pushTarget`), so one update row is sent to each. `type` defaults to `rates`.
          *
-         *     **Children rates are paused.** tiket.com has asked every channel manager not to send children rates until it fixes an issue on its side, so a write that includes `childPrices` is refused with `422 invalid_params` and nothing is sent. Children rates set in the tiket.com extranet still apply. Send `price` or `occupancyPrices` without `childPrices`.
+         *     **Children rates:** `childPrices` sets a price per age band (`minAge`, `maxAge`, `amount`) with a `rates` write, next to `price` or `occupancyPrices` or on its own. The bands must match the age groups set for the property in the tiket.com extranet. Each room type and rate plan keeps its own children rates, and they are read back like every other field.
          */
         put: operations["update_tiket_listing_pricing"];
         post?: never;
@@ -12022,6 +12022,16 @@ export interface components {
             airbnbHostId?: string | null;
             /** Format: date-time */
             bookedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description When Repull first stored this reservation.
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description When Repull last changed this reservation.
+             */
+            updatedAt?: string;
             /** @description The Airbnb record, in the list endpoint's shape. Null only while it is still being imported. */
             airbnb: components["schemas"]["AirbnbReservation"] | null;
         };
@@ -16953,7 +16963,7 @@ export interface components {
             price?: number;
             /** @description `rates` on an Occupancy Based property. Send `price` or `occupancyPrices`, not both. */
             occupancyPrices?: components["schemas"]["TiketOccupancyPrice"][];
-            /** @description Children prices. **Children rates are paused.** tiket.com has asked every channel manager not to send children rates until it fixes an issue on its side, so a write that includes `childPrices` is refused with `422 invalid_params` and nothing is sent. Children rates set in the tiket.com extranet still apply. Send `price` or `occupancyPrices` without `childPrices`. */
+            /** @description Children prices for `rates`, one entry per age band. The bands must match the age groups set for the property in the tiket.com extranet. Can be sent with `price` or `occupancyPrices`, or on its own. Each room type and rate plan keeps its own children prices, and they are read back after the write. */
             childPrices?: components["schemas"]["TiketChildPrice"][];
             /**
              * @description ISO 4217. Defaults to the property currency.
@@ -18751,7 +18761,7 @@ export interface operations {
                      */
                     includeRequestOnly?: boolean;
                     /**
-                     * @description Optional UI language for the hosted Connect pages. Accepts any supported locale code (currently `en`, `fr`, `de`, `es`, `it`, `nl`). When set it pins the language for the whole flow, overriding the workspace `default_language`. Unknown codes are ignored and the page falls back to the workspace default, then `Accept-Language`, then `en`. The end user can still override per-visit with a `?locale=` query param on the hosted page.
+                     * @description Optional UI language for the hosted Connect pages. Accepts any supported locale code (currently `en`, `fr`, `de`, `es`, `it`, `nl`, `pt`, `pl`, `vi`, `id`, `th`, `zh`, `ja`, `he`; `he` renders right to left). When set it pins the language for the whole flow, overriding the workspace `default_language`. Unknown codes are ignored and the page falls back to the workspace default, then `Accept-Language`, then `en`. The end user can still override per-visit with a `?locale=` query param on the hosted page.
                      * @example fr
                      */
                     locale?: string | null;
@@ -18912,7 +18922,7 @@ export interface operations {
                         externalRef?: string;
                     };
                     /**
-                     * @description Airbnb and Booking.com — optional UI language for the hosted Connect pages. Accepts any supported locale code (currently `en`, `fr`, `de`, `es`, `it`, `nl`); unknown codes are ignored and resolution falls back to the workspace `default_language`, then `Accept-Language`, then `en`.
+                     * @description Airbnb and Booking.com — optional UI language for the hosted Connect pages. Accepts any supported locale code (currently `en`, `fr`, `de`, `es`, `it`, `nl`, `pt`, `pl`, `vi`, `id`, `th`, `zh`, `ja`, `he`; `he` renders right to left); unknown codes are ignored and resolution falls back to the workspace `default_language`, then `Accept-Language`, then `en`.
                      * @example fr
                      */
                     locale?: string | null;
@@ -29600,7 +29610,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
-            /** @description `invalid_params` — an update failed validation (each field is named; children rates are refused while paused), nothing was sent. Or `tiket_rejected` — tiket.com refused the write; `value_received` carries tiket.com's issues and `echoToken`. */
+            /** @description `invalid_params` — an update failed validation (each field is named), nothing was sent. Or `tiket_rejected` — tiket.com refused the write; `value_received` carries tiket.com's issues and `echoToken`. */
             422: {
                 headers: {
                     [name: string]: unknown;
