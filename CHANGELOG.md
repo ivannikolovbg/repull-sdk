@@ -3,6 +3,12 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.69 — 2026-11-30
+
+- New: `GET /v1/sandbox`
+- New: `POST /v1/sandbox`
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.68 — 2026-11-28
 
 - Removed (no longer in the API): `POST /v1/migrations/channex`
