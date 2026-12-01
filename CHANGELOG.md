@@ -3,6 +3,11 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.73 — 2026-12-01
+
+- New: `country` (ISO 3166-1 alpha-2) and `address` (`PostalAddress`) on the reservation's `primaryGuest`. Both nullable; Booking.com reports them for the booker.
+- Regenerated from the live spec.
+
 ## 0.2.72 — 2026-12-01
 
 - New: `POST /v1/reservations/{id}/confirm` — confirm (reinstate) a reservation cancelled in Repull; `confirmedIn` on `reservation.updated`.
