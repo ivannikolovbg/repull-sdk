@@ -4403,6 +4403,7 @@ export interface paths {
          *     - **A booking managed in a connected PMS** (Mews, Cloudbeds, Hostaway, Guesty, Beds24, BookingSync, Lodgify, Smoobu, Hospitable, iGMS): cancelled in the PMS, then read back, so Repull and the PMS agree. No cancellation fee is charged. Lodgify *declines* the booking rather than deleting it. **OwnerRez's API cannot cancel** — `422 pms_write_unsupported`; cancel it in OwnerRez. `GET /v1/listings/{id}` → `capabilities.reservations.cancel` says which applies.
          *     - **Direct, website or owner bookings**: cancelled in Repull — the nights are released and `reservation.cancelled` fires.
          *     - **A channel booking** (Airbnb, Booking.com, VRBO), including one that came in through a PMS: `409 reservation_owned_by_channel`. Cancel it on the channel; the cancellation reaches Repull with the next sync.
+         *     - **A channel booking with `"scope": "repull"`** (Airbnb, Booking.com, Vrbo, tiket.com, connected directly): cancelled **in Repull only**. For a guest who asked to cancel when the channel has not processed it yet. The nights reopen on your **other** channels; the booking stays on its own channel (which keeps those nights closed) until the channel cancels it. Later syncs that still show the booking as confirmed do not bring it back. `reservation.cancelled` fires with `cancelledIn: "repull"`; when the channel cancels it too, one more `reservation.cancelled` fires with `cancelledIn: "channel"` and the nights open on that channel as well. `channelBooking` in the response says where the nights were released. Not available for a channel booking that came in through a PMS (the PMS runs those channels' availability).
          *
          *     Cancelling an already-cancelled reservation is not an error: the response carries `alreadyCancelled: true`.
          *
@@ -8197,7 +8198,7 @@ export interface components {
             createdAt?: string;
             /** @description Host metadata for the linked account. Currently populated for Airbnb only; null for other providers. */
             host?: components["schemas"]["ConnectHost"] | null;
-            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units; `required` is false when only some Vrbo units are left). `null` when no action is pending. */
+            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units; `required` is false when only some Vrbo units are left). Vrbo: when Vrbo signed a login out, `reason: reconnecting` (`required: false`) while Repull signs it back in automatically, then `reconnect_required` if the host is needed (a code, a new password); this comes before `needs_mapping`, and each login's own is on `GET /v1/connect/vrbo-login` `accounts[]`. `null` when no action is pending. */
             action?: components["schemas"]["ConnectionAction"] | null;
             /**
              * Format: uri
@@ -8693,9 +8694,9 @@ export interface components {
                 email?: string | null;
                 /** @description What this account may do. Airbnb: the tier the host's token was granted with (`read_only`, `messaging`, `full_access`). Vrbo: `messaging` (bookings and messages, no calendar push) or `full_access` (also pushes prices and availability). `null` when unknown. */
                 accessType?: components["schemas"]["ConnectionAccessType"] | null;
-                /** @description Booking.com: `{ required, reason: "needs_mapping", message }` while a room of this hotel is matched to no listing (nothing syncs for that room). Null when nothing is needed. */
+                /** @description Booking.com: `{ required, reason: "needs_mapping", message }` while a room of this hotel is matched to no listing (nothing syncs for that room). Vrbo: set whenever the sign-in is not active — `reconnecting` (`required: false`: Vrbo signed it out and Repull is signing it back in automatically), `reconnect_required` (the host has to sign in again: Vrbo wants a code or a new password, the automatic sign-in kept failing for 30 minutes, or the account was disconnected) or `sign_in_required` (a sign-in that was never finished). Null when nothing is needed. */
                 action?: Record<string, never> | null;
-                /** @description Booking.com: a link that opens room mapping for this hotel (no new Connect session needed). Send the host to it when `action` is set. */
+                /** @description Booking.com: a link that opens room mapping for this hotel (no new Connect session needed). Vrbo: a durable link that opens hosted Connect on this account's sign-in form. Send the host to it when `action` is set; present whenever `action` is. */
                 fixUrl?: string | null;
                 /**
                  * Format: date-time
@@ -9031,6 +9032,12 @@ export interface components {
              * @example guest_requested
              */
             reason?: string | null;
+            /**
+             * @description Where it was cancelled. `repull`: in Repull (API or dashboard). For a channel booking cancelled with `scope: "repull"` the channel still holds the booking until it processes the cancellation. `channel`: the channel (or PMS) cancelled it and the sync brought it in, including, once, the channel catching up with an earlier `repull` cancellation. Absent on events from before this field existed.
+             * @example channel
+             * @enum {string}
+             */
+            cancelledIn?: "repull" | "channel";
         };
         /** @description Payload for `reservation.message.received`. A new inbound message arrived on a reservation thread: from the guest, a co-traveler, the booker, or Airbnb Support (`from.type: "airbnb"`). The whole message, the same as `GET /v1/conversations/{threadId}/messages` returns it, plus where it belongs. Dedupe on `externalMessageId` (or `messageId`). */
         ReservationMessageReceivedPayload: {
@@ -27285,6 +27292,11 @@ export interface operations {
                 "application/json": {
                     /** @description Why it was cancelled; recorded on the reservation (and in the PMS's notes). */
                     reason?: string;
+                    /**
+                     * @description `repull`: cancel a channel booking (Airbnb, Booking.com, Vrbo, tiket.com) in Repull only, while the channel processes the guest's cancellation. Its nights reopen on your other channels; the booking stays on its channel until the channel cancels it. Leave it out to cancel where the booking lives (a channel booking is then refused with `409 reservation_owned_by_channel`).
+                     * @enum {string}
+                     */
+                    scope?: "repull";
                 };
             };
         };
@@ -27308,6 +27320,39 @@ export interface operations {
                         updatedAt?: string | null;
                         /** @description Present and true when the reservation was already cancelled. */
                         alreadyCancelled?: boolean;
+                        /**
+                         * @description Present when the booking was cancelled in Repull (a direct, website or owner booking, or a channel booking with `scope: "repull"`). Absent when it was cancelled in a PMS (`pms`).
+                         * @enum {string}
+                         */
+                        cancelledIn?: "repull";
+                        /** @description Only with `scope: "repull"` on a channel booking: what happened on the channels. */
+                        channelBooking?: {
+                            /**
+                             * @description The booking's own channel, which still holds it: `airbnb`, `booking`, `vrbo` or `tiket`.
+                             * @example vrbo
+                             */
+                            channel?: string;
+                            /**
+                             * @description The booking is NOT cancelled on its channel. The channel keeps those nights closed until it processes the cancellation; then `reservation.cancelled` fires again with `cancelledIn: "channel"`.
+                             * @enum {boolean}
+                             */
+                            stillOnChannel?: true;
+                            /**
+                             * @description The other channels the nights were reopened on.
+                             * @example [
+                             *       "airbnb",
+                             *       "booking"
+                             *     ]
+                             */
+                            releasedOn?: string[];
+                            /** @description Other channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`. */
+                            notReleasedOn?: {
+                                channel?: string;
+                                error?: string;
+                            }[];
+                            /** @description Present when no other channel was updated: none is connected, or the stay is in the past. */
+                            note?: string;
+                        };
                         pms?: components["schemas"]["ReservationPmsOutcome"];
                     };
                 };
@@ -27340,7 +27385,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Cancel it elsewhere: a channel booking (`reservation_owned_by_channel`), part of a PMS group booking (`pms_group_booking`), writes off for the API (`pms_writes_off`), or no PMS connection (`no_connection`). */
+            /** @description Cancel it elsewhere: a channel booking without `scope: "repull"` (`reservation_owned_by_channel` — `repullOnlyAvailable` says whether `scope: "repull"` would apply), part of a PMS group booking (`pms_group_booking`), writes off for the API (`pms_writes_off`), or no PMS connection (`no_connection`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27349,7 +27394,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The PMS's API cannot cancel it (`pms_write_unsupported` — OwnerRez), the PMS refused (`pms_rejected`), or the body is invalid (`invalid_params`). */
+            /** @description The PMS's API cannot cancel it (`pms_write_unsupported` — OwnerRez), the PMS refused (`pms_rejected`), or the body is invalid (`invalid_params` — including `scope: "repull"` on a booking a PMS manages). */
             422: {
                 headers: {
                     [name: string]: unknown;
