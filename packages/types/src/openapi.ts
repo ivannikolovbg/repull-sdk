@@ -4402,8 +4402,8 @@ export interface paths {
          *
          *     - **A booking managed in a connected PMS** (Mews, Cloudbeds, Hostaway, Guesty, Beds24, BookingSync, Lodgify, Smoobu, Hospitable, iGMS): cancelled in the PMS, then read back, so Repull and the PMS agree. No cancellation fee is charged. Lodgify *declines* the booking rather than deleting it. **OwnerRez's API cannot cancel** — `422 pms_write_unsupported`; cancel it in OwnerRez. `GET /v1/listings/{id}` → `capabilities.reservations.cancel` says which applies.
          *     - **Direct, website or owner bookings**: cancelled in Repull — the nights are released and `reservation.cancelled` fires.
-         *     - **A channel booking** (Airbnb, Booking.com, VRBO), including one that came in through a PMS: `409 reservation_owned_by_channel`. Cancel it on the channel; the cancellation reaches Repull with the next sync.
-         *     - **A channel booking with `"scope": "repull"`** (Airbnb, Booking.com, Vrbo, tiket.com, connected directly): cancelled **in Repull only**. For a guest who asked to cancel when the channel has not processed it yet. The nights reopen on your **other** channels; the booking stays on its own channel (which keeps those nights closed) until the channel cancels it. Later syncs that still show the booking as confirmed do not bring it back. `reservation.cancelled` fires with `cancelledIn: "repull"`; when the channel cancels it too, one more `reservation.cancelled` fires with `cancelledIn: "channel"` and the nights open on that channel as well. `channelBooking` in the response says where the nights were released. Not available for a channel booking that came in through a PMS (the PMS runs those channels' availability).
+         *     - **A channel booking** (Airbnb, Booking.com, Vrbo, tiket.com and every other channel), including one that came in through a PMS: `409 reservation_owned_by_channel`. Cancel it on the channel; the cancellation reaches Repull with the next sync.
+         *     - **A channel booking with `"scope": "repull"`** (any channel connected directly: Airbnb, Booking.com, Vrbo, tiket.com and every other channel): cancelled **in Repull only**. For a guest who asked to cancel when the channel has not processed it yet. The nights reopen on your **other** channels; the booking stays on its own channel (which keeps those nights closed) until the channel cancels it. Later syncs that still show the booking as confirmed do not bring it back. `reservation.cancelled` fires with `cancelledIn: "repull"`; when the channel cancels it too, one more `reservation.cancelled` fires with `cancelledIn: "channel"` and the nights open on that channel as well. `channelBooking` in the response says where the nights were released. Changed your mind, or the guest kept the stay? `POST /v1/reservations/{id}/confirm` reinstates it. Not available for a channel booking that came in through a PMS (the PMS runs those channels' availability), nor for a block imported from an iCal feed (Repull cannot tell which channel holds it).
          *
          *     Cancelling an already-cancelled reservation is not an error: the response carries `alreadyCancelled: true`.
          *
@@ -7222,6 +7222,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reservations/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a reservation cancelled in Repull
+         * @description Reinstates a reservation that was cancelled **in Repull**: a channel booking cancelled with `POST /v1/reservations/{id}/cancel` `{"scope":"repull"}` (Airbnb, Booking.com, Vrbo, tiket.com and every other channel), or a direct, website or owner booking cancelled in Repull. For when the guest kept the stay after all, or the cancellation was a mistake.
+         *
+         *     - The booking goes back to the status it had before the cancellation.
+         *     - Its nights close again in Repull and on every connected channel (`channels` says where).
+         *     - Channel syncs apply to it normally again: a later cancellation by the channel cancels it as usual.
+         *     - `reservation.updated` fires with `previousAttributes.status: "cancelled"` and `confirmedIn: "repull"`.
+         *
+         *     **Refused, nothing changed:**
+         *     - `409 reservation_dates_taken` — another booking now holds some of the nights; `conflicts` lists them. Confirming would double-book, and there is no override.
+         *     - `409 reservation_not_confirmable` — the booking was not cancelled in Repull: the channel cancelled it (`reason: cancelled_by_channel`), the channel has cancelled it too since (`channel_cancelled_too`), or a PMS cancelled it — restore it in the PMS (`cancelled_in_pms`). Also a booking that is not cancelled and not confirmed, such as a booking request (`not_cancelled`; answer it with accept or decline).
+         *
+         *     Money is not re-charged: a refund made when it was cancelled stays refunded. Confirming a reservation that is already confirmed is not an error: the response carries `alreadyConfirmed: true`.
+         *
+         *     `X-Account-Id` restricts the reservation to one connected account. Returns `403 listing_inactive` when the listing is inactive.
+         */
+        post: operations["confirm_reservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9011,6 +9044,12 @@ export interface components {
             previousAttributes?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Present when a reservation cancelled in Repull was confirmed again in Repull (`POST /v1/reservations/{id}/confirm`, or Confirm in the dashboard): `previousAttributes.status` is `cancelled` and the nights are closed again.
+             * @example repull
+             * @enum {string}
+             */
+            confirmedIn?: "repull";
         };
         /** @description Payload for `reservation.cancelled`. A reservation was cancelled by the guest, host, or platform. `data.object` reflects the post-cancel snapshot (status will be `cancelled`); top-level fields capture cancellation metadata. */
         ReservationCancelledPayload: {
@@ -27293,7 +27332,7 @@ export interface operations {
                     /** @description Why it was cancelled; recorded on the reservation (and in the PMS's notes). */
                     reason?: string;
                     /**
-                     * @description `repull`: cancel a channel booking (Airbnb, Booking.com, Vrbo, tiket.com) in Repull only, while the channel processes the guest's cancellation. Its nights reopen on your other channels; the booking stays on its channel until the channel cancels it. Leave it out to cancel where the booking lives (a channel booking is then refused with `409 reservation_owned_by_channel`).
+                     * @description `repull`: cancel a channel booking (any channel connected directly: Airbnb, Booking.com, Vrbo, tiket.com and every other channel) in Repull only, while the channel processes the guest's cancellation. Its nights reopen on your other channels; the booking stays on its channel until the channel cancels it. Leave it out to cancel where the booking lives (a channel booking is then refused with `409 reservation_owned_by_channel`).
                      * @enum {string}
                      */
                     scope?: "repull";
@@ -27328,7 +27367,7 @@ export interface operations {
                         /** @description Only with `scope: "repull"` on a channel booking: what happened on the channels. */
                         channelBooking?: {
                             /**
-                             * @description The booking's own channel, which still holds it: `airbnb`, `booking`, `vrbo` or `tiket`.
+                             * @description The booking's own channel, which still holds it: `airbnb`, `booking`, `vrbo`, `tiket`, ….
                              * @example vrbo
                              */
                             channel?: string;
@@ -41361,6 +41400,125 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    confirm_reservation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Makes a retry of this request safe. Send a unique string (a UUID generated at the point you build the request) and the response is stored for 24 hours: a repeat with the SAME key replays that stored response — tagged `Idempotency-Status: cached` — without running the operation again, so no duplicate reservation, guest or guest message is created.
+                 *
+                 *     - Same key while the first request is still in flight → `409 idempotency_key_in_use`.
+                 *     - Same key with a DIFFERENT payload → `422 idempotency_key_reused`. Generate a new key per distinct request; reuse one only when retrying that exact request.
+                 *     - Retryable outcomes are deliberately not stored, so a retry with the same key runs for real: any status >= 500, `408`, `425` and `429`, and the refusals that happen before anything is done and tell you to fix something outside the request first — `connection_reauth_required`, `listing_inactive`, and the rate/daily limits. Every other answer, including a final refusal such as `422 airbnb_rejected`, is stored and replayed.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide. */
+                "X-Account-Id"?: string;
+            };
+            path: {
+                /** @description Reservation id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why it was confirmed again; recorded on the reservation's timeline. */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id?: string;
+                        confirmationCode?: string | null;
+                        listingId?: string | null;
+                        /**
+                         * @description The status it is back to (normally `confirmed`).
+                         * @example confirmed
+                         */
+                        status?: string;
+                        /** Format: date */
+                        checkIn?: string | null;
+                        /** Format: date */
+                        checkOut?: string | null;
+                        updatedAt?: string | null;
+                        /** @description Present and true when the reservation was not cancelled. Nothing was changed. */
+                        alreadyConfirmed?: boolean;
+                        /**
+                         * @description Present when it was reinstated.
+                         * @enum {string}
+                         */
+                        confirmedIn?: "repull";
+                        /** @description Where the nights were closed again. */
+                        channels?: {
+                            /**
+                             * @description Channels that accepted the update.
+                             * @example [
+                             *       "airbnb",
+                             *       "booking",
+                             *       "vrbo"
+                             *     ]
+                             */
+                            closedOn?: string[];
+                            /** @description Channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`. */
+                            notClosedOn?: {
+                                channel?: string;
+                                error?: string;
+                            }[];
+                            /** @description Present when no channel was updated: none is connected, or the stay is in the past. */
+                            note?: string;
+                        };
+                    };
+                };
+            };
+            /** @description The body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description The reservation is not in this workspace (or not in the `X-Account-Id` account). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not confirmed: another booking holds some of the nights (`reservation_dates_taken`, with `conflicts`), or the booking was not cancelled in Repull (`reservation_not_confirmable`, with `reason`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The body is invalid (`invalid_params`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
