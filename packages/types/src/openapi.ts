@@ -7255,6 +7255,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connect/tokeet/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tokeet OAuth callback
+         * @description Tokeet's OAuth redirect after the host allows or denies access on Tokeet's consent screen. It finishes the Connect session and redirects the host to the hosted Connect page. Called by the host's browser, not by integrators.
+         */
+        get: operations["tokeetConnectCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8457,6 +8477,11 @@ export interface components {
              *     ]
              */
             aliases?: string[] | null;
+            /**
+             * @description PMS providers Repull has no app of its own for (Tokeet): hosts connect only through your own partner app on that PMS, added under Partner apps on your repull.dev Connect page (https://repull.dev/dashboard/connect#partner-apps). Without one, the hosted picker shows the card as "Partner app needed" and `select-provider` refuses it. Omitted when false. See https://repull.dev/docs/connect/partner-apps.
+             * @example true
+             */
+            requiresPartnerApp?: boolean;
             /** @description PMS providers: what Repull Migrate can carry across, per entity — `{ read: { listings: { level, notes }, … }, write: { … } }` with `level` `full` | `partial` | `none`. `null` for channels (OTAs). */
             migrationCapabilities?: {
                 [key: string]: unknown;
@@ -9861,7 +9886,7 @@ export interface components {
             /** Format: date-time */
             lastActivityAt?: string;
         };
-        /** @description Payload for `account.disconnected`. A PMS or channel connection was revoked, expired, or rejected by the upstream provider. Sent for Airbnb, Booking.com Extranet logins, Vrbo logins and PMS connections (Hostaway, Guesty, Smoobu, Lodgify, Beds24, Hospitable, OwnerRez, iGMS, BookingSync, Track, Mews, Cloudbeds, Zeevou, RentalReady, CiiRUS, …). A PMS connection is reported when the PMS refuses its credentials (API key revoked or invalid, 401/403, token refresh refused); timeouts, rate limits and 5xx errors are retried and never reported. Sent once per disconnect, not on every failed sync. When the connection works again — credentials fixed in the PMS, or reconnected — Repull re-imports the changes made while it was down and sends their `reservation.*` events, so nothing missed has to be fetched by hand. */
+        /** @description Payload for `account.disconnected`. A PMS or channel connection was revoked, expired, or rejected by the upstream provider. Sent for Airbnb, Booking.com Extranet logins, Vrbo logins and PMS connections (Hostaway, Guesty, Smoobu, Lodgify, Beds24, Hospitable, OwnerRez, iGMS, BookingSync, Track, Mews, Cloudbeds, Zeevou, RentalReady, CiiRUS, Tokeet, …). A PMS connection is reported when the PMS refuses its credentials (API key revoked or invalid, 401/403, token refresh refused); timeouts, rate limits and 5xx errors are retried and never reported. Sent once per disconnect, not on every failed sync. When the connection works again — credentials fixed in the PMS, or reconnected — Repull re-imports the changes made while it was down and sends their `reservation.*` events, so nothing missed has to be fetched by hand. */
         AccountDisconnectedPayload: {
             /**
              * Format: uuid
@@ -41535,6 +41560,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    tokeetConnectCallback: {
+        parameters: {
+            query: {
+                /** @description Authorization code from Tokeet. */
+                code?: string;
+                /** @description The signed Connect state Repull sent to Tokeet. */
+                state: string;
+                /** @description Set by Tokeet when the host denied access (`access_denied`). */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the hosted Connect page with the outcome */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The state is missing, forged or expired */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
