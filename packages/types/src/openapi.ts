@@ -7337,7 +7337,7 @@ export interface components {
             /** @description Amenity rows for the property. Detail endpoint only, and **only present when the caller passes `?include=amenities`.** Empty array (`[]`) when the property has no amenity rows. */
             amenities?: components["schemas"]["ListingAmenity"][];
         };
-        /** @description The full postal address, unit included. Returned on every active row of `GET /v1/properties`, `GET /v1/properties/{id}`, `GET /v1/listings` and `GET /v1/listings/{id}` (on listings, these fields sit inside `address`). Each part is read from the listing first, then from the connected channels (Airbnb, Vrbo, Booking.com), so `line2` carries the apartment or unit number that tells units in the same building apart. A part nobody has stored is `null`. */
+        /** @description The full postal address, unit included. Returned on every active row of `GET /v1/properties`, `GET /v1/properties/{id}`, `GET /v1/listings` and `GET /v1/listings/{id}` (on listings, these fields sit inside `address`). Each part is read from the listing first, then from the connected channels (Airbnb, Vrbo, Booking.com), so `line2` carries the apartment or unit number that tells units in the same building apart. A part nobody has stored is `null`. Reservations use the same shape for the guest's own address (`primaryGuest.address`). */
         PostalAddress: {
             /**
              * @description Street address: number and street.
@@ -7540,6 +7540,23 @@ export interface components {
             phoneExpiresAt?: string | null;
             /** @description Guest's preferred language (BCP-47 / ISO 639-1). */
             language?: string | null;
+            /**
+             * @description The guest's country of residence, ISO 3166-1 alpha-2. Booking.com reports it for the booker on its reservations; Airbnb and Vrbo do not send it, so it is `null` there unless the guest gave an address another way. Always present: `null` means no country is known.
+             * @example NL
+             */
+            country?: string | null;
+            /**
+             * @description The guest's postal address, in the same shape listings use. Booking.com often sends the booker's street, city and postal code with the country; a part it left out is `null`. `null` when nothing beyond the country is known (Airbnb, Vrbo, or a Booking.com booker who gave only a country). Always present.
+             * @example {
+             *       "line1": "Oudegracht 12",
+             *       "line2": null,
+             *       "city": "Utrecht",
+             *       "state": null,
+             *       "postalCode": "3511 AB",
+             *       "countryCode": "NL"
+             *     }
+             */
+            address?: components["schemas"]["PostalAddress"] | null;
         };
         /** @description Normalized guest counts for the stay. Mirrors the legacy `guestDetails.numberOf*` fields under canonical short names. Omitted when no count fields are present on the reservation. */
         ReservationOccupancy: {
