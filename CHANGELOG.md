@@ -3,6 +3,11 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.71 — 2026-12-01
+
+- Cancel a channel booking in Repull only (`scope: "repull"` on reservations cancel); `cancelledIn` on `reservation.cancelled`.
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.70 — 2026-12-01
 
 - Regenerated from the live spec (automated spec refresh).
