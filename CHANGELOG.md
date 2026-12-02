@@ -3,6 +3,14 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.75 — 2026-12-02
+
+- New: several units in one booking — `units` (`ReservationUnitLine[]`: `listingId`, optional `unitId`, `quantity`, per-line guests) and `groupHoldId` on `reservations.create()` (`POST /v1/reservations`); `reservations` on `ReservationCreateResponse` lists every reservation created. `listingId` is now optional (send it for one unit, or `units` for several).
+- New: `repull.unitBlocks` — `list()`, `create()`, `get()`, `delete()` (`/v1/unit-blocks`, `/v1/unit-blocks/{id}`); types `UnitBlock`, `UnitBlockCreateRequest`, `UnitBlockListResponse`.
+- New: `repull.groupHolds` — `list()`, `create()`, `get()`, `delete()` (`/v1/group-holds`, `/v1/group-holds/{id}`); types `GroupHold`, `GroupHoldCreateRequest`, `GroupHoldListResponse`, `InventoryDeleted`.
+- New: `inventory` (`InventoryCapabilities`) on listing, reservation and connect-status capabilities; `multiUnit` / `groupHoldBooking` on `capabilities.reservations`.
+- Regenerated from the live spec.
+
 ## 0.2.74 — 2026-12-02
 
 - New: `pricingSource` (`"website" | "listing"`) on `Quote` from `GET /v1/quotes`. A workspace with no booking website now gets a quote priced from the listing's own rates, fees and taxes (`pricingSource: "listing"`, `websiteId: null`) instead of `422 quote_unavailable`. `websiteId` is now `string | null`.

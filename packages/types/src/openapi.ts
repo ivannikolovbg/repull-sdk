@@ -156,17 +156,22 @@ export interface paths {
          *     | `status` | `confirmed` (default) or `tentative` | ✓ |
          *     | `totalPrice` | ✓ where `capabilities.reservations.customPrice`; otherwise the PMS prices the stay | `422 unsupported_field` (priced from the listing's rates) |
          *     | `notes`, `unitId`, `sendConfirmationEmail` | ✓ | `422 unsupported_field` |
+         *     | `units`, `groupHoldId` | ✓ where `capabilities.reservations.multiUnit` / `groupHoldBooking` (Cloudbeds), else `422 pms_write_unsupported` | `422 pms_write_unsupported` |
          *     | `checkInTime`, `checkOutTime`, `currency`, `guestId` | `422 unsupported_field` (the PMS's own settings apply) | ✓ |
          *     | `platform` | `direct` or `website` (`owner` → `422 pms_write_unsupported`; block owner stays in the PMS) | `direct`, `website` or `owner` |
          *
          *     A field a listing cannot take is refused by name, never silently dropped. `platform` never accepts `airbnb` / `booking` / `vrbo`: those reservations are owned by the channel and arrive through sync.
+         *
+         *     ### Several units in one booking
+         *
+         *     Send `units` instead of (or with) `listingId`: one line per room type with how many units, the adults/children in EACH unit, and optionally a named unit (`unitId`, quantity 1). All lines must be in one property. The PMS makes ONE booking; Repull records each unit as its own reservation and returns them all in `reservations` (the first is also the top-level reservation). `groupHoldId` books against a group hold (`/v1/group-holds`). Changing or cancelling one unit of such a booking is done in the PMS (`409 pms_group_booking`). See the Multi-unit bookings, blocks & holds guide.
          *
          *     ### Per-PMS limits
          *
          *     | PMS | create | change | cancel | quote | `totalPrice` | Limits |
          *     |---|---|---|---|---|---|---|
          *     | Mews | ✓ | ✓ | ✓ | – | ✓ | — |
-         *     | Cloudbeds | ✓ | ✓ | ✓ | – | – | Books at the rate plan's price; group bookings supported. |
+         *     | Cloudbeds | ✓ | ✓ | ✓ | – | – | Books at the rate plan's price. Several rooms in one booking via `units` (adults/children per room) and bookings against a group hold (`groupHoldId`); one room of a multi-room booking is changed or cancelled in Cloudbeds (`409 pms_group_booking`). |
          *     | Hostaway | ✓ | ✓ | ✓ | ✓ | ✓ | Direct-channel bookings only; a specific unit is refused; a date change keeps the booked total. |
          *     | Guesty | ✓ | ✓ | ✓ | ✓ | ✓ | Cancels direct and Vrbo bookings; other channel bookings are cancelled on the channel. |
          *     | Beds24 | ✓ | ✓ | ✓ | ✓ | ✓ | Needs the `write:bookings` scope; a multi-room property needs `unitId`. |
@@ -4778,7 +4783,7 @@ export interface paths {
          *     | PMS | create | change | cancel | quote | `totalPrice` | Limits |
          *     |---|---|---|---|---|---|---|
          *     | Mews | ✓ | ✓ | ✓ | – | ✓ | — |
-         *     | Cloudbeds | ✓ | ✓ | ✓ | – | – | Books at the rate plan's price; group bookings supported. |
+         *     | Cloudbeds | ✓ | ✓ | ✓ | – | – | Books at the rate plan's price. Several rooms in one booking via `units` (adults/children per room) and bookings against a group hold (`groupHoldId`); one room of a multi-room booking is changed or cancelled in Cloudbeds (`409 pms_group_booking`). |
          *     | Hostaway | ✓ | ✓ | ✓ | ✓ | ✓ | Direct-channel bookings only; a specific unit is refused; a date change keeps the booked total. |
          *     | Guesty | ✓ | ✓ | ✓ | ✓ | ✓ | Cancels direct and Vrbo bookings; other channel bookings are cancelled on the channel. |
          *     | Beds24 | ✓ | ✓ | ✓ | ✓ | ✓ | Needs the `write:bookings` scope; a multi-room property needs `unitId`. |
@@ -7275,6 +7280,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/group-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List group holds
+         * @description Inventory held for groups (weddings, tours, events): per listing (room type) and night, how many units are held and how many are already booked against the hold. Holds made in the PMS appear too, refreshed on every sync. Book against a hold with `POST /v1/reservations` → `groupHoldId`. See the Multi-unit bookings, blocks & holds guide.
+         */
+        get: operations["listGroupHolds"];
+        put?: never;
+        /**
+         * Create a group hold
+         * @description Holds `quantity` units of each listing (room type) for every night from `startDate` to the night before `endDate` (a line may narrow its own dates), in the property's PMS first, then here. `status`: `confirmed` (contracted), `tentative` (default) or `inquiry` (a lead). Book the group's rooms with `POST /v1/reservations` → `groupHoldId`; release what is left with `DELETE /v1/group-holds/{id}`.
+         *
+         *     ### Providers
+         *
+         *     | Provider | Group holds |
+         *     |---|---|
+         *     | Cloudbeds | ✓ (allotment blocks). Each hold belongs to a Cloudbeds group: send its `groupCode`, or one is created where the account allows it — otherwise `422 pms_rejected` says to create the group in Cloudbeds. |
+         *     | Mews, Booking.com, tiket.com, vacation-rental PMSs | `422 pms_write_unsupported` |
+         *
+         *     `GET /v1/listings/{id}` → `capabilities.inventory.groupHolds` says what each listing supports.
+         *
+         *     The connection's write policy applies: with `reservations.api` off, `409 pms_writes_off`.
+         */
+        post: operations["createGroupHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/group-holds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a group hold
+         * @description One hold with units held and booked per listing and night.
+         */
+        get: operations["getGroupHold"];
+        put?: never;
+        post?: never;
+        /**
+         * Release a group hold
+         * @description Releases the hold's unbooked units back to sale: in the PMS first, then here. Bookings already made against it stay. Refused with `422 pms_write_unsupported` where the provider cannot, and `409 pms_writes_off` when the connection's write policy turns API writes off.
+         */
+        delete: operations["deleteGroupHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/unit-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List unit blocks
+         * @description Units taken out of sale for a date range: `blocked` (owner stays, events, house use), `out_of_service` (maintenance) and `hold` (kept for a named guest until it lapses). Blocks made in the PMS appear too, refreshed on every sync. One entry per block, with every unit it covers. Overlapping filter: `startDate`/`endDate` return blocks that touch the range. Blocked units count as taken in `GET /v1/availability/{propertyId}` → `units`. See the Multi-unit bookings, blocks & holds guide.
+         */
+        get: operations["listUnitBlocks"];
+        put?: never;
+        /**
+         * Block units
+         * @description Takes units out of sale in the property's PMS, then records the block here. One block may cover units of several room types of one property.
+         *
+         *     - `blocked` — out of sale (owner stay, event).
+         *     - `out_of_service` — out of order (maintenance).
+         *     - `hold` — kept for a guest (`guest`) for `holdHours`; when it lapses the PMS releases the units.
+         *
+         *     `endDate` is exclusive, like a checkout date. Units come from `GET /v1/listings/{id}/units`.
+         *
+         *     ### Providers
+         *
+         *     | Provider | `blocked` / `out_of_service` | `hold` |
+         *     |---|---|---|
+         *     | Cloudbeds | ✓ (room blocks) | ✓ (courtesy hold; needs `guest.email` and `guest.phone`, up to 8,760 hours) |
+         *     | Mews, Booking.com, tiket.com, vacation-rental PMSs | `422 pms_write_unsupported` | `422 pms_write_unsupported` |
+         *
+         *     `GET /v1/listings/{id}` → `capabilities.inventory` says what each listing supports.
+         *
+         *     The connection's write policy applies: with `reservations.api` off, `409 pms_writes_off`.
+         */
+        post: operations["createUnitBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/unit-blocks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a unit block
+         * @description One block with every unit it covers.
+         */
+        get: operations["getUnitBlock"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a unit block
+         * @description Puts the block's units back on sale: removed in the PMS first, then here. A block the PMS no longer has is removed here too. Refused with `422 pms_write_unsupported` where the provider cannot remove blocks, and `409 pms_writes_off` when the connection's write policy turns API writes off.
+         */
+        delete: operations["deleteUnitBlock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8795,6 +8924,7 @@ export interface components {
             /** @description PMS providers only. `reservations`: which reservation writes the API performs on this connection's listings — the connector's support combined with `writePolicy`. `pms`: everything else the API does through this PMS (review replies, request answers, listing content, guests, message channel/attachments, calendar). When `connected` is false, what the connector supports once connected. */
             capabilities?: {
                 reservations?: components["schemas"]["ReservationCapabilities"];
+                inventory?: components["schemas"]["InventoryCapabilities"];
                 pms?: components["schemas"]["PmsCapabilities"];
             };
             /** @description Vrbo only: the same freshness envelope the Airbnb read endpoints return, per account and in aggregate. Its reason is never_synced until a mapping is confirmed and importing while upcoming bookings come in. */
@@ -14172,9 +14302,10 @@ export interface components {
          *     An **inactive** listing appears only in `GET /v1/listings`, and only when `?status=` asks for it. Such a row carries identity fields only — `id`, `name`, `status`, `inactiveReason`, `address.city`, `channels` — so the street, `content`, `details`, `createdAt` and `updatedAt` are absent until the listing is activated. `inactiveReason` is `plan_limit` (held back by the plan; activating needs a free slot or an upgrade), `unlisted_on_airbnb`, or `deactivated` (switched off by you). `GET /v1/listings/{id}` and every other listing endpoint answer `403 listing_inactive` for it. The one field you can add back is `thumbnailUrl`, by passing `?include=thumbnail` — enough to render an activate/deactivate picker with pictures from a single request.
          */
         Listing: {
-            /** @description `GET /v1/listings/{id}` only. What the API can do with this listing. `pms` is present when a connected PMS manages it. */
+            /** @description `GET /v1/listings/{id}` only. What the API can do with this listing: `reservations` (bookings, incl. several units in one booking), `inventory` (unit blocks and group holds). `pms` is present when a connected PMS manages it. */
             capabilities?: {
                 reservations?: components["schemas"]["ReservationCapabilities"];
+                inventory?: components["schemas"]["InventoryCapabilities"];
                 pms?: components["schemas"]["PmsCapabilities"];
             };
             /**
@@ -15690,13 +15821,20 @@ export interface components {
              */
             phone?: string;
         };
-        /** @description Which fields a listing takes depends on whether it is managed in a PMS — see the operation description and `GET /v1/listings/{id}` → `capabilities.reservations`. A field the listing cannot take is refused by name (`422 unsupported_field`), never dropped. */
+        /** @description Which fields a listing takes depends on whether it is managed in a PMS — see the operation description and `GET /v1/listings/{id}` → `capabilities.reservations`. A field the listing cannot take is refused by name (`422 unsupported_field`), never dropped. Send `listingId` for one unit, or `units` for several units in one booking. */
         ReservationCreateRequest: {
             /**
-             * @description Internal Repull property id — see `GET /v1/properties`.
+             * @description Internal Repull property id — see `GET /v1/properties`. Required unless `units` is sent (then optional, and one of its lines).
              * @example 4118
              */
-            listingId: number;
+            listingId?: number;
+            /** @description Several units (rooms) in ONE booking, all in one property — where `capabilities.reservations.multiUnit` is true. Each line is a listing (room type), how many units of it, and the guests in EACH of those units; a line with `unitId` books that one unit. Every unit becomes its own reservation (`reservations` in the response). Changing or cancelling one unit of such a booking is done in the PMS (`409 pms_group_booking`). */
+            units?: components["schemas"]["ReservationUnitLine"][];
+            /**
+             * @description Book against a group hold (`GET /v1/group-holds` → `id`), where `capabilities.reservations.groupHoldBooking` is true.
+             * @example AB12CD
+             */
+            groupHoldId?: string;
             /**
              * Format: date
              * @example 2026-10-01
@@ -15771,6 +15909,34 @@ export interface components {
              */
             currency?: string;
         };
+        ReservationUnitLine: {
+            /**
+             * @description The listing (room type).
+             * @example 30908
+             */
+            listingId: number;
+            /**
+             * @description How many units of it. Must be 1 with `unitId`.
+             * @default 1
+             * @example 2
+             */
+            quantity: number;
+            /**
+             * @description Book this unit (`GET /v1/listings/{id}/units` → `id`); otherwise the PMS assigns units.
+             * @example 679315-4
+             */
+            unitId?: string;
+            /**
+             * @description Adults in EACH unit of the line.
+             * @example 2
+             */
+            adults?: number;
+            /**
+             * @description Children in EACH unit of the line.
+             * @example 0
+             */
+            children?: number;
+        };
         ReservationCreateResponse: {
             /**
              * @description Pass to `GET /v1/reservations/{id}` for the full record. A string, like every id in API responses.
@@ -15802,6 +15968,22 @@ export interface components {
                 id?: string;
                 name?: string | null;
             } | null;
+            /** @description Multi-unit bookings (`units`): every unit of the booking, each its own reservation — the first is the one described above. `pms.reservationId` is the one booking in the PMS. */
+            reservations?: {
+                /** @example 215709 */
+                id?: string | null;
+                /** @example CB3279855914878-2 */
+                confirmationCode?: string | null;
+                /** @example 30909 */
+                listingId?: string | null;
+                /** @example confirmed */
+                status?: string | null;
+                unit?: {
+                    id?: string;
+                    name?: string | null;
+                } | null;
+                totalPrice?: number | null;
+            }[];
             pms?: components["schemas"]["ReservationPmsOutcome"];
         };
         /** @description At least one field is required. Guest identity, pricing, `status`, `platform` and notes are rejected by name — see the operation description for why each is excluded. */
@@ -15971,6 +16153,10 @@ export interface components {
             quote?: boolean;
             /** @description `totalPrice` on create is honoured; otherwise the PMS (or the rate engine) prices the stay. */
             customPrice?: boolean;
+            /** @description `units` on `POST /v1/reservations`: several units (rooms) in one booking. Otherwise `422 pms_write_unsupported`. */
+            multiUnit?: boolean;
+            /** @description `groupHoldId` on `POST /v1/reservations`: book against a group hold (`/v1/group-holds`). */
+            groupHoldBooking?: boolean;
             /** @description What the flags do not say: limits, required access, and why something is off. */
             notes?: string;
             /**
@@ -15978,6 +16164,185 @@ export interface components {
              * @enum {string|null}
              */
             verifiedAgainst?: "sandbox" | "vendor_docs" | null;
+        };
+        /** @description Unit blocks and group holds for this listing (or any listing of a connection): the connector, the connection and its write policy (`reservations.api`) must all allow it. A `false` flag answers `422 pms_write_unsupported` (or `409 pms_writes_off` / `no_connection`, as `notes` says). */
+        InventoryCapabilities: {
+            /** @example cloudbeds */
+            provider?: string | null;
+            /** @description `POST /v1/unit-blocks` with `type` `blocked` or `out_of_service`, and `DELETE /v1/unit-blocks/{id}`. */
+            unitBlocks?: boolean;
+            /** @description `type: "hold"` — units kept for a named guest for `holdHours`. */
+            unitBlockHolds?: boolean;
+            /** @description `POST /v1/group-holds`, `DELETE /v1/group-holds/{id}`. */
+            groupHolds?: boolean;
+            notes?: string;
+        };
+        /** @description Units out of sale for a date range, in one property. */
+        UnitBlock: {
+            /**
+             * @description The PMS's block id.
+             * @example 17961907985432547
+             */
+            id?: string;
+            /**
+             * @description `blocked` — out of sale (owner stay, event); `out_of_service` — maintenance; `hold` — kept for `guest` until `expiresAt`. Null when the PMS did not say.
+             * @enum {string|null}
+             */
+            type?: "blocked" | "out_of_service" | "hold" | null;
+            /**
+             * Format: date
+             * @description First blocked night.
+             */
+            startDate?: string;
+            /**
+             * Format: date
+             * @description The day after the last blocked night (exclusive).
+             */
+            endDate?: string;
+            reason?: string | null;
+            units?: {
+                /** @example 30908 */
+                listingId?: string;
+                /** @example 679314-2 */
+                unitId?: string;
+            }[];
+            /** @description A `hold`'s guest. */
+            guest?: {
+                firstName?: string;
+                lastName?: string;
+                email?: string;
+                phone?: string;
+            } | null;
+            holdHours?: number | null;
+            /**
+             * Format: date-time
+             * @description When a `hold` lapses (known for holds made through the API).
+             */
+            expiresAt?: string | null;
+            /** @example cloudbeds */
+            provider?: string;
+            /** Format: date-time */
+            createdAt?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        UnitBlockCreateRequest: {
+            /** @enum {string} */
+            type: "blocked" | "out_of_service" | "hold";
+            /**
+             * Format: date
+             * @example 2027-03-10
+             */
+            startDate: string;
+            /**
+             * Format: date
+             * @description Exclusive, like a checkout date.
+             * @example 2027-03-12
+             */
+            endDate: string;
+            units: {
+                /** @example 30908 */
+                listingId: number;
+                /** @example 679314-2 */
+                unitId: string;
+            }[];
+            reason?: string;
+            /** @description `hold` only (required). Cloudbeds requires `email` and `phone`. */
+            guest?: {
+                firstName?: string;
+                lastName: string;
+                email?: string;
+                phone?: string;
+            };
+            /** @description `hold` only (required): how long the units are kept. */
+            holdHours?: number;
+        };
+        /** @description Inventory held for a group in one property. */
+        GroupHold: {
+            /**
+             * @description The code bookings reference (`groupHoldId` on `POST /v1/reservations`).
+             * @example AB12CD
+             */
+            id?: string;
+            /** @example Feather offsite */
+            name?: string;
+            /** @enum {string} */
+            status?: "confirmed" | "tentative" | "inquiry";
+            /** @description The PMS group the hold belongs to. */
+            groupCode?: string | null;
+            /**
+             * Format: date
+             * @description First held night.
+             */
+            startDate?: string | null;
+            /**
+             * Format: date
+             * @description The day after the last held night.
+             */
+            endDate?: string | null;
+            /**
+             * Format: date
+             * @description When unbooked units return to sale, if the PMS has one set.
+             */
+            releaseDate?: string | null;
+            /** @description Per listing (room type) and night. */
+            units?: {
+                /** @example 30908 */
+                listingId?: string | null;
+                /** Format: date */
+                date?: string;
+                /** @example 5 */
+                held?: number;
+                /** @example 1 */
+                booked?: number | null;
+            }[];
+            /** @example cloudbeds */
+            provider?: string;
+            /** Format: date-time */
+            createdAt?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        GroupHoldCreateRequest: {
+            /** @example Feather offsite */
+            name: string;
+            /**
+             * @default tentative
+             * @enum {string}
+             */
+            status: "confirmed" | "tentative" | "inquiry";
+            /**
+             * Format: date
+             * @description First held night.
+             * @example 2027-03-10
+             */
+            startDate: string;
+            /**
+             * Format: date
+             * @description The day after the last held night.
+             * @example 2027-03-12
+             */
+            endDate: string;
+            units: {
+                /** @example 30908 */
+                listingId: number;
+                /** @example 5 */
+                quantity: number;
+                /**
+                 * Format: date
+                 * @description Narrow this line (within the hold's dates).
+                 */
+                startDate?: string;
+                /** Format: date */
+                endDate?: string;
+            }[];
+            /** @description An existing group in the PMS to attach the hold to. Cloudbeds requires a group; omitted, one is created where the account allows it. */
+            groupCode?: string;
+        };
+        InventoryDeleted: {
+            id?: string;
+            /** @example true */
+            deleted?: boolean;
         };
         /** @description What the API does through a connected PMS beyond reservation writes, read from the same connector table the router uses — a `false` flag is a `422 pms_write_unsupported` naming the PMS. */
         PmsCapabilities: {
@@ -41596,6 +41961,246 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listGroupHolds: {
+        parameters: {
+            query?: {
+                /** @description Only holds on this listing (room type). */
+                listingId?: number;
+                /** @description Only holds on this hotel's room types (`GET /v1/hotels`). */
+                hotelId?: string;
+                /** @description Holds that end after this date. */
+                startDate?: string;
+                /** @description Holds that start before this date. */
+                endDate?: string;
+                status?: "confirmed" | "tentative" | "inquiry";
+                /** @description Max items per page (cap is 100; over-cap returns 422). */
+                limit?: components["parameters"]["limit"];
+                /** @description Opaque base64 cursor returned in the previous response's `pagination.nextCursor`. Omit to fetch the first page. */
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group holds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["GroupHold"][];
+                        pagination?: components["schemas"]["CursorPagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    createGroupHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupHoldCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Hold created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupHold"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getGroupHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The hold id — the code bookings reference (`groupHoldId`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupHold"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteGroupHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Released */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryDeleted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listUnitBlocks: {
+        parameters: {
+            query?: {
+                /** @description Only blocks on this listing (room type). */
+                listingId?: number;
+                /** @description Only blocks on this hotel's room types (`GET /v1/hotels`). */
+                hotelId?: string;
+                /** @description Blocks that end after this date. */
+                startDate?: string;
+                /** @description Blocks that start before this date. */
+                endDate?: string;
+                type?: "blocked" | "out_of_service" | "hold";
+                /** @description Max items per page (cap is 100; over-cap returns 422). */
+                limit?: components["parameters"]["limit"];
+                /** @description Opaque base64 cursor returned in the previous response's `pagination.nextCursor`. Omit to fetch the first page. */
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unit blocks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["UnitBlock"][];
+                        pagination?: components["schemas"]["CursorPagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    createUnitBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitBlockCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Block created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitBlock"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getUnitBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The block id (the PMS's id, e.g. a Cloudbeds room block id). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The block */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitBlock"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteUnitBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryDeleted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }

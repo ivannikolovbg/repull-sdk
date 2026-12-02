@@ -127,6 +127,15 @@ import type {
   Billing,
   HotelDetail,
   HotelListResponse,
+  UnitBlock,
+  UnitBlockCreateRequest,
+  UnitBlockListQuery,
+  UnitBlockListResponse,
+  GroupHold,
+  GroupHoldCreateRequest,
+  GroupHoldListQuery,
+  GroupHoldListResponse,
+  InventoryDeleted,
   WorkspaceListResponse,
   OperationQuery,
   OperationRequestBody,
@@ -205,6 +214,10 @@ export class Repull {
   readonly migrations: MigrationsNamespace;
   /** Hotels and their room types, with room counts. New in v0.2.31. */
   readonly hotels: HotelsNamespace;
+  /** Units taken out of sale on a hotel PMS (`/v1/unit-blocks`). New in v0.2.75. */
+  readonly unitBlocks: UnitBlocksNamespace;
+  /** Rooms held for a group on a hotel PMS (`/v1/group-holds`). New in v0.2.75. */
+  readonly groupHolds: GroupHoldsNamespace;
   /** Customer workspaces your account has opened. New in v0.2.31. */
   readonly workspaces: WorkspacesNamespace;
   /** Plan, request limits and usage this period. New in v0.2.31. */
@@ -266,6 +279,8 @@ export class Repull {
     this.kv = new KvNamespace(this);
     this.migrations = new MigrationsNamespace(this);
     this.hotels = new HotelsNamespace(this);
+    this.unitBlocks = new UnitBlocksNamespace(this);
+    this.groupHolds = new GroupHoldsNamespace(this);
     this.workspaces = new WorkspacesNamespace(this);
     this.billing = new BillingNamespace(this);
   }
@@ -379,6 +394,67 @@ class HotelsNamespace {
   /** GET /v1/hotels/{id} — one hotel and its room types. `id` may be `booking:<hotelId>`. */
   get(id: string | number): Promise<HotelDetail> {
     return this.client.request('GET', `/v1/hotels/${encodeURIComponent(String(id))}`);
+  }
+}
+
+class UnitBlocksNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /**
+   * GET /v1/unit-blocks — units out of sale for a date range (`blocked`,
+   * `out_of_service`, `hold`), cursor-paginated. Filter by `listingId` /
+   * `hotelId`, a date range and `type`.
+   */
+  list(query: UnitBlockListQuery = {}): Promise<UnitBlockListResponse> {
+    return this.client.request('GET', '/v1/unit-blocks', { query: query as Record<string, unknown> });
+  }
+
+  /**
+   * POST /v1/unit-blocks — take units out of sale on the PMS. Works where
+   * `capabilities.inventory` allows it.
+   */
+  create(body: UnitBlockCreateRequest, opts: { idempotencyKey?: string } = {}): Promise<UnitBlock> {
+    return this.client.request('POST', '/v1/unit-blocks', { body, idempotencyKey: opts.idempotencyKey });
+  }
+
+  /** GET /v1/unit-blocks/{id}. */
+  get(id: string | number): Promise<UnitBlock> {
+    return this.client.request('GET', `/v1/unit-blocks/${encodeURIComponent(String(id))}`);
+  }
+
+  /** DELETE /v1/unit-blocks/{id} — put the units back on sale. */
+  delete(id: string | number): Promise<InventoryDeleted> {
+    return this.client.request('DELETE', `/v1/unit-blocks/${encodeURIComponent(String(id))}`);
+  }
+}
+
+class GroupHoldsNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /**
+   * GET /v1/group-holds — inventory held for a group, cursor-paginated. Filter
+   * by `listingId` / `hotelId`, a date range and `status`.
+   */
+  list(query: GroupHoldListQuery = {}): Promise<GroupHoldListResponse> {
+    return this.client.request('GET', '/v1/group-holds', { query: query as Record<string, unknown> });
+  }
+
+  /**
+   * POST /v1/group-holds — hold units for a group on the PMS. Book against
+   * it with `groupHoldId` on `reservations.create`.
+   */
+  create(body: GroupHoldCreateRequest, opts: { idempotencyKey?: string } = {}): Promise<GroupHold> {
+    return this.client.request('POST', '/v1/group-holds', { body, idempotencyKey: opts.idempotencyKey });
+  }
+
+  /** GET /v1/group-holds/{id}. */
+  get(id: string | number): Promise<GroupHold> {
+    return this.client.request('GET', `/v1/group-holds/${encodeURIComponent(String(id))}`);
+  }
+
+  /** DELETE /v1/group-holds/{id} — release the hold. */
+  delete(id: string | number): Promise<InventoryDeleted> {
+    return this.client.request('DELETE', `/v1/group-holds/${encodeURIComponent(String(id))}`);
   }
 }
 
@@ -850,7 +926,10 @@ class ReservationsNamespace {
    * PMS: pass `adults` / `children`, `totalPrice` (otherwise the PMS's own
    * quote is used), `notes`, `unitId`, `status: 'tentative'` and
    * `sendConfirmationEmail` as needed, and read the `pms` block on the
-   * response. Otherwise the stay is priced by the pricing engine — read
+   * response. Where `capabilities.reservations.multiUnit` is true, send
+   * `units` (one line per room type, with `quantity`) instead of `listingId`
+   * to book several units in one booking, and `groupHoldId` to book against a
+   * group hold (`capabilities.reservations.groupHoldBooking`); `reservations` on the response lists every reservation made. Otherwise the stay is priced by the pricing engine — read
    * `totalPrice` back off the response.
    *
    * Pass `opts.idempotencyKey` (a UUID generated where you build the request)
