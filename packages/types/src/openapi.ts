@@ -7237,6 +7237,1110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channels/expedia/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an Expedia job
+         * @description The outcome of an Expedia job. `status` is `running` until Partner Central has answered, then `succeeded` with `result`, or `failed` with `error`. Kept for 24 hours.
+         */
+        get: operations["get_expedia_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Expedia properties
+         * @description The workspace's Expedia properties, across every connected Partner Central login.
+         */
+        get: operations["list_expedia_properties"];
+        put?: never;
+        /**
+         * Create an Expedia property
+         * @description Creates the property in Expedia Partner Central and submits it for Expedia's review (usually 2–3 business days): address, room types with their unit counts and base rates, photos, policies, taxes, compliance and the contract, in one call.
+         *
+         *     Expedia Partner Central lists properties with **2 or more units** — a single home is listed through Vrbo. Each unit later maps to one of your listings (`POST /v1/connections/{id}/mappings`), and rates & availability then follow those listings' calendars.
+         *
+         *     Async: returns a `jobId`; the job's `result.propertyId` is the new property. Inventory stays closed until you turn on sync, so nothing sells before it is mapped.
+         */
+        post: operations["create_expedia_property"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an Expedia property
+         * @description The property with its room types, rate plans, unit counts and the listings mapped to each room type.
+         */
+        get: operations["get_expedia_property"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Expedia property policies
+         * @description Edit the property's policies and compliance in Partner Central. Send only what changes. Async: returns a `jobId`.
+         */
+        patch: operations["update_expedia_property"];
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add photos to an Expedia property
+         * @description Add photos by public URL, to the property or to one room type. Async: returns a `jobId`.
+         */
+        post: operations["add_expedia_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-read an Expedia property
+         * @description Re-read the property, its room types and rate plans from Partner Central — after editing it in Partner Central directly. Async: returns a `jobId`.
+         */
+        post: operations["refresh_expedia_property"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/room-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or update an Expedia room type
+         * @description Create a room type (or update one, with `roomType.roomTypeId`): layout, unit count, occupancy, base rate and amenities. Async: returns a `jobId`.
+         */
+        post: operations["save_expedia_room_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn Expedia rates & availability sync on or off
+         * @description On: the mapped listings' calendars (500 days) are pushed to Expedia, then kept in step as they change. Units for sale each night = mapped listings free that night; the rate is the room type's rate-source listing's price, or the lowest free unit's. Bookings come back as reservations on the unit they were assigned to.
+         */
+        put: operations["set_expedia_sync"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/expedia-login/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit the code Expedia sent
+         * @description Partner Central emails a 6-digit code the first time Repull signs in from a new device (status `awaiting_otp`), and can ask for a step-up verification code by text or email (status `awaiting_mfa`; `codeSentTo` on the status says where). Post either here.
+         *
+         *     Called by the hosted Connect page. No API key — the session ID is the capability token.
+         */
+        post: operations["submitExpediaLoginCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/expedia-login/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with an Expedia Partner Central login
+         * @description Starts the sign-in with the host's Expedia Partner Central email and password. The login is kept encrypted and Repull signs in to Partner Central; poll `GET /v1/connect/expedia-login/status`. If Expedia emails a code, post it to `POST /v1/connect/expedia-login/code`.
+         *
+         *     Called by the hosted Connect page. No API key — the session ID is the capability token.
+         */
+        post: operations["startExpediaLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/expedia-login/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Expedia sign-in status
+         * @description Live state of an Expedia sign-in started with `POST /v1/connect/expedia-login/session`. `needsCode: true` means Expedia sent a code: the sign-in code it emails to the login (`codeKind: sign_in`, status `awaiting_otp`), or a step-up verification code by text or email (`codeKind: mfa`, status `awaiting_mfa`, `codeSentTo` / `codeChannel` say where). Send it to `POST /v1/connect/expedia-login/code`. On `active` the session moves to unit mapping (`awaitingMapping: true`), or completes when it was opened with `mapping: api` (`completed: true`); the connection is then `expedia:{accountId}` on `GET /v1/connect`.
+         *
+         *     Called by the hosted Connect page. No API key — the session ID is the capability token.
+         */
+        get: operations["getExpediaLoginStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Expedia connection state
+         * @description Whether the workspace's Expedia Partner Central logins are still signed in — the Expedia counterpart of `GET /v1/channels/vrbo/connection`, with the same `status` values: `connected` (every login), `reconnect_required` (some), `disconnected` (none), `never_connected` (no Expedia login). `fixUrl` is set whenever a login needs to be reconnected.
+         *
+         *     Per login: its `accountId` (the `connectionId` the Expedia routes take), sign-in state and last error, its properties and how many sync rates & availability, the listings mapped as units, and when it last synced.
+         */
+        get: operations["getExpediaConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the listing's Expedia availability
+         * @description The listing's nights as they are sold on Expedia. Expedia sells a room type, not a listing: each night its units are the mapped listings that are free, its rate the rate-source listing's price (or the lowest free unit's). So this listing's calendar is its Expedia inventory. `coverage.missingDates` lists nights with no calendar row; a `warning` says when sync is off for the property.
+         */
+        get: operations["getExpediaListingAvailability"];
+        /**
+         * Set the listing's Expedia availability
+         * @description Writes the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`.
+         */
+        put: operations["updateExpediaListingAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the listing's Expedia prices
+         * @description The listing's nights as they are sold on Expedia. Expedia sells a room type, not a listing: each night its units are the mapped listings that are free, its rate the rate-source listing's price (or the lowest free unit's). So this listing's calendar is its Expedia inventory, priced as the Expedia push prices it. `coverage.missingDates` lists nights with no calendar row; a `warning` says when sync is off for the property.
+         */
+        get: operations["getExpediaListingPricing"];
+        /**
+         * Set the listing's Expedia prices
+         * @description Writes the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`. Open or close nights with `PUT /v1/channels/expedia/listings/{id}/availability`.
+         */
+        put: operations["updateExpediaListingPricing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/publish/expedia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow an Expedia publish
+         * @description Each job of a publish (`steps`) and, with `refreshJobId` (a finished `POST /v1/channels/expedia/properties/{propertyId}/refresh`), the field-by-field read-back of what Partner Central holds against what was sent.
+         */
+        get: operations["get_listing_publish_expedia"];
+        put?: never;
+        /**
+         * Publish a listing's content to Expedia
+         * @description Send the listing's content to Expedia Partner Central (counterpart of `POST /v1/listings/{id}/publish/vrbo`).
+         *
+         *     With `propertyId` the listing fills that property: a room type is created (or `roomTypeId` updated), check-in/out and policies, photos, and the listing is mapped as one of the room type's units. Without it a property is created (Partner Central takes properties with 2+ units; send `units`, `legalEntity` and `tax`).
+         *
+         *     `dryRun: true` returns what would be sent and what is `missing`, sending nothing. Otherwise the writes run as Partner Central jobs: `202` with `result.publishId` and `result.jobs`; follow them with `GET` and `?publishId=`.
+         */
+        post: operations["publish_listing_expedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/alterations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change an Expedia booking's dates
+         * @description Same number of nights: Expedia moves the stay (it rebooks under a new number, which the reservation follows) at once — no preview. A shorter range inside the stay: Expedia's "remove nights" with a refund (`reason` required; `preview: true` for the review step; allowed from check-in day). Guests and price are not changeable by the host on Expedia.
+         */
+        post: operations["createExpediaAlteration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/amenities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the amenities
+         * @description `property`: every answered amenity per module (moduleId → amenities). `room`: this room type's room amenities.
+         */
+        get: operations["getExpediaListingAmenities"];
+        /**
+         * Update an amenity module
+         * @description Writes one amenity module (`moduleId`, e.g. `internet`, `parking`, `pets`) for the property, or (`scope: room`) only for this listing's room type. Each amenity: `amenityId`, `value`, and `exist: false` for Partner Central's "no". The read-back of the module is returned.
+         */
+        put: operations["updateExpediaListingAmenities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/booking-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the booking settings
+         * @description Check-in/out times and options, the cancellation and same-day booking cutoff times, and the minimum check-in age.
+         */
+        get: operations["getExpediaListingBookingSettings"];
+        /**
+         * Update the booking settings
+         * @description Check-in window / check-out time (`checkInOut`) and cutoff times (`cutoffTimes`).
+         */
+        put: operations["updateExpediaListingBookingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the cancellation policies
+         * @description Every cancellation policy of the property (window, penalty, default flag, active or not) and the rate plans that use each.
+         */
+        get: operations["listExpediaListingCancellationPolicies"];
+        /**
+         * Update a cancellation policy
+         * @description Without `policyId`: the property's default policy — `window` 24, 48 or 72 (hours) or `nonrefundable`. With `policyId`: that policy's `name`, `window` (24h, 7d, 7d-14d, 14d-30d, nonrefundable, …) and `penalty` (first_night, two_nights, 50%, full, …). Partner Central offers each property its own set of windows.
+         */
+        put: operations["updateExpediaListingCancellationPolicy"];
+        /**
+         * Create a cancellation policy
+         * @description A new policy applied to rate plans (default: this room type's). Partner Central keeps a policy only while a rate plan uses it; there is no delete.
+         */
+        post: operations["createExpediaListingCancellationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/checkin-guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the check-in / check-out guide
+         * @description Check-in/out settings and the check-out instructions guests see.
+         */
+        get: operations["getExpediaListingCheckinGuide"];
+        /**
+         * Update the check-in / check-out guide
+         * @description `checkInOut` (times, self check-in) and `checkOut`: the check-out tasks (`tasks`: ids from GET …/checkout-guide → true/false) and up to 3 free-text `instructions` (200 characters each; `[]` clears them). Shown publicly.
+         */
+        put: operations["updateExpediaListingCheckinGuide"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/checkout-guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the check-out instructions
+         * @description The check-out tasks (checked or not) and free-text instructions guests see. Written with PUT …/checkin-guide `checkOut`.
+         */
+        get: operations["getExpediaListingCheckoutGuide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the closures
+         * @description The property's temporary closure and renovations.
+         */
+        get: operations["getExpediaListingClosures"];
+        put?: never;
+        /**
+         * Close the property temporarily
+         * @description Closes the WHOLE property for `start`–`end`: it shows closed, the calendar is blocked, and Partner Central emails every guest with a stay in those dates (not reversible). Requires `confirm: true`.
+         */
+        post: operations["createExpediaListingClosure"];
+        /**
+         * Remove the temporary closure
+         * @description Reopens the property.
+         */
+        delete: operations["removeExpediaListingClosure"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/connectivity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the connectivity settings
+         * @description Which channel manager Partner Central has connected (if any) and whether automatic rate match is offered.
+         */
+        get: operations["getExpediaListingConnectivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read every content section of the Expedia property
+         * @description Photos, labels, video, amenities (property and rooms), room types (with rate plans, edit form and name options), fees & policies, guest & occupancy fees, check-out instructions, check-in/out, regulatory, points of interest, closures and the content score — one Partner Central read. A section Partner Central could not read comes back as `{error}`.
+         */
+        get: operations["getExpediaListingContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/descriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descriptions (not editable on Expedia)
+         * @description Always `422 not_editable_on_expedia`: Expedia writes the property description itself; Partner Central has no description field.
+         */
+        get: operations["getExpediaListingDescriptions"];
+        /**
+         * Descriptions (not editable on Expedia)
+         * @description Always `422 not_editable_on_expedia`, with what to change instead.
+         */
+        put: operations["updateExpediaListingDescriptions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the property details
+         * @description Name, status, business model and currency of the property, and the listing's room type.
+         */
+        get: operations["getExpediaListingDetails"];
+        /**
+         * Request a name or phone change
+         * @description Opens a case with Expedia support for the property name (`kind: name`) or phone (`kind: phone`); Expedia answers by email.
+         */
+        put: operations["requestExpediaListingDetailsChange"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the fees
+         * @description Mandatory and optional fees (fee modules), deposits, guest & occupancy fees, and taxes (read only — Partner Central changes taxes through support).
+         */
+        get: operations["getExpediaListingFees"];
+        /**
+         * Update a fee
+         * @description A fee module (`moduleId`: mandatoryFeesFacilitiesAndServices, mandatoryFeesResortFee, parking, internet, breakfast, pets, …, with `amenities`), or a guest & occupancy fee (`guestFee`, with `FeeSetID` to update one). Partner Central has no delete for a guest fee: one on no rate plan is inactive.
+         */
+        put: operations["updateExpediaListingFees"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/house-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the house rules
+         * @description Expedia's equivalent of house rules: "other policies" (smoking, events, …), age restrictions and groups catered to, health & safety. Free-text house rules do not exist on Expedia.
+         */
+        get: operations["getExpediaListingHouseRules"];
+        /**
+         * Update the house rules
+         * @description Writes the "other policies" module (`otherPolicies`) and / or the age policies & groups module (`ageAndGroups`), as amenity entries.
+         */
+        put: operations["updateExpediaListingHouseRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the property location
+         * @description Where the property is, as Repull holds it. Partner Central does not let a live property edit its address.
+         */
+        get: operations["getExpediaListingLocation"];
+        /**
+         * Request an address change
+         * @description Opens a case with Expedia support ("Request changes to basic property information"); Expedia answers by email. `description`: what should change.
+         */
+        put: operations["requestExpediaListingLocationChange"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/payment-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the payment terms
+         * @description The payment methods the property accepts and its deposits.
+         */
+        get: operations["getExpediaListingPaymentTerms"];
+        /**
+         * Update the payment methods
+         * @description The cards the property takes at the property (visa, mastercard, americanExpress, discover, jcb, dinersClub, carteBlanche, unionPay, debit) and cash.
+         */
+        put: operations["updateExpediaListingPaymentTerms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/permits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the registration / permits
+         * @description The property's regulatory form (registration numbers per room type, host declarations) as Partner Central holds it.
+         */
+        get: operations["getExpediaListingPermits"];
+        /**
+         * Update the registration / permits
+         * @description Saves Partner Central's regulatory settings (`settings`: the fields of GET …/permits with their values).
+         */
+        put: operations["updateExpediaListingPermits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Expedia photos
+         * @description The property's gallery: each photo with its label, caption (Expedia's alt text), cover flag, rank and the rooms it is on; `onRoomType` marks the ones on this listing's room type. `labels` are the label ids a photo can take.
+         */
+        get: operations["listExpediaListingPhotos"];
+        put?: never;
+        /**
+         * Add photos
+         * @description Uploads photos from https URLs. By default they are put on this listing's room type; `room_type: false` adds them to the property only. Expedia writes captions itself on processing — set one afterwards with PATCH.
+         */
+        post: operations["addExpediaListingPhotos"];
+        /**
+         * Delete photos
+         * @description Removes photos from the gallery (Partner Central keeps them restorable).
+         */
+        delete: operations["deleteExpediaListingPhotos"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a photo
+         * @description Caption (alt text), label (`labels` id; null clears) and the room types the photo is on (`room_type_ids`; [] takes it off every room).
+         */
+        patch: operations["updateExpediaListingPhoto"];
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/photos/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the cover photo
+         * @description Partner Central's "preferred primary photo" of the property.
+         */
+        put: operations["setExpediaListingCoverPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the photos
+         * @description Ranks the photos 1..n in this order. Partner Central stores the rank; for a live property Expedia may still order photos itself.
+         */
+        put: operations["reorderExpediaListingPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/points-of-interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the points of interest
+         * @description The points of interest shown with the property (up to 10).
+         */
+        get: operations["getExpediaListingPointsOfInterest"];
+        /**
+         * Set the points of interest
+         * @description The ids to show (Expedia place ids; up to 10). Ones left out are removed.
+         */
+        put: operations["updateExpediaListingPointsOfInterest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the content score
+         * @description Partner Central's content score (out of 100), next steps and subscores.
+         */
+        get: operations["getExpediaListingQuality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rate-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read rate insights
+         * @description Per date: your rate, the compset's, market demand.
+         */
+        get: operations["getExpediaListingRateInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the rate plans
+         * @description The rate plans of this listing's room type (`?withForms=true`: each plan's settings).
+         */
+        get: operations["listExpediaListingRatePlans"];
+        put?: never;
+        /**
+         * Create a rate plan
+         * @description A new rate plan on the room type: Partner Central makes the standalone plan and its linked package plan (10% package discount by default). Names may not contain "_".
+         */
+        post: operations["createExpediaListingRatePlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rates/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk rates & restrictions
+         * @description Rates, min/max stay, closed, closed to arrival / departure straight onto rate plans over date ranges (default: this room type's plans), read back from Partner Central's calendar. While sync is on, the next push of the same nights from the listing calendar overwrites these.
+         */
+        post: operations["bulkUpdateExpediaListingRates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rates/{ratePlanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a rate plan
+         * @description The plan's settings: cancellation policy, occupancy, restrictions, value-adds.
+         */
+        get: operations["getExpediaListingRatePlan"];
+        /**
+         * Update a rate plan
+         * @description Keys left out keep their value; null clears a restriction. The read-back and any field Partner Central did not take (`mismatches`) are returned.
+         */
+        put: operations["updateExpediaListingRatePlan"];
+        post?: never;
+        /**
+         * Delete a rate plan
+         * @description Deletes the plan on Expedia. The linked package plan Partner Central creates with a standard plan (`packageRatePlanId` in the create answer) is a plan of its own and stays until it is deleted too (seen live Dec 1).
+         */
+        delete: operations["deleteExpediaListingRatePlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rates/{ratePlanId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Activate or deactivate a rate plan
+         * @description `active: false` deactivates, `true` reactivates. A linked package plan follows its parent.
+         */
+        put: operations["setExpediaListingRatePlanStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the room type
+         * @description This listing's room type: its rate plans, its edit form (occupancy, smoking, spaces with beds), the room-name picklist (`nameOptions`) and the listings mapped as its units.
+         */
+        get: operations["getExpediaListingRoom"];
+        /**
+         * Update the room type
+         * @description Occupancy, smoking policy and spaces (bedrooms, beds), and the room name from Expedia's picklist (`name`: room type + up to 2 features — Expedia has no free-text room name). The unit count is never changed.
+         */
+        put: operations["updateExpediaListingRoom"];
+        post?: never;
+        /**
+         * Delete the room type on Expedia
+         * @description Deletes the room type — and its rate plans — on Expedia, for EVERY unit mapped to it. Requires `confirm: true`. To stop selling only this listing use POST /v1/listings/{id}/offline.
+         */
+        delete: operations["deleteExpediaListingRoom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/listings/{id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the property video
+         * @description The property's one video and its review status.
+         */
+        get: operations["listExpediaListingVideos"];
+        put?: never;
+        /**
+         * Add the property video
+         * @description Uploads the video at `url` (MP4/MOV/WEBM/AVI, < 5 GB). Expedia reviews it (up to 10 days).
+         */
+        post: operations["addExpediaListingVideo"];
+        /**
+         * Delete the property video
+         * @description Deletes the video.
+         */
+        delete: operations["deleteExpediaListingVideo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/offline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close the property's room types
+         * @description Closes the room types (default: all) in Partner Central for two years (or `start`–`end`) — Partner Central's open/close rooms. Rates, restrictions and units are left alone; POST …/online reopens them.
+         */
+        post: operations["setExpediaPropertyOffline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/properties/{propertyId}/online": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen the property's room types
+         * @description Reopens the room types (default: all) closed with POST …/offline.
+         */
+        post: operations["setExpediaPropertyOnline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/reservations/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an Expedia booking
+         * @description Re-reads the booking in Partner Central (guests, rate plan, amounts — guest total, Expedia's share, payout, taxes — payment lines, virtual card window, arrival time, requests, what Partner Central allows next) and applies it to the reservation. `?options=<action>`: Partner Central's pre-read for no_show, mark_cancelled, remove_nights, refund, charge, cancel_payment or resend_payment_request (original amount, reasons, refund limit) or why it refuses now.
+         */
+        get: operations["getExpediaReservation"];
+        put?: never;
+        /**
+         * Act on an Expedia booking
+         * @description `action`: accept / decline (booking requests), cancel (`reason`: guestRequested | propertyClosure), confirm (`confirmation_code`: the property's own number) — these change the booking at once and Expedia notifies the guest, so they take no `preview` — and no_show, mark_cancelled, refund (`amount`, `reason`), charge (`amount`), cancel_payment / resend_payment_request (`payment_id`), vr_cancel (`refund_level`), which Partner Central allows from check-in day and previews with `preview: true`.
+         */
+        post: operations["actOnExpediaReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/reservations/{code}/access-instructions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the arrival instructions
+         * @description The booking's access instructions. Expedia-model (hotel) bookings answer `supported: false`: Partner Central has them only for vacation-rental bookings.
+         */
+        get: operations["getExpediaReservationAccessInstructions"];
+        /**
+         * Set the arrival instructions
+         * @description Sets and reads back the booking's access instructions (`supported: false` on Expedia-model bookings).
+         */
+        put: operations["setExpediaReservationAccessInstructions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/reviews/{id}/request-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a guest for a review
+         * @description Sends `message` with Expedia's review request to the guest of the stay.
+         */
+        post: operations["requestExpediaReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/expedia/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments from Expedia
+         * @description Payments, invoices and statements from Partner Central's accounting pages (default: the last 12 months), read live. Pass `propertyId` when the workspace has several Expedia properties.
+         */
+        get: operations["listExpediaTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reservations/{id}/confirm": {
         parameters: {
             query?: never;
@@ -11234,7 +12338,7 @@ export interface components {
         AccountCalendarAccessChangedPayload: {
             workspaceId: number;
             /** @enum {string} */
-            provider: "vrbo";
+            provider: "vrbo" | "expedia";
             /** @description Vrbo's account number (`accounts[].externalAccountId` on `GET /v1/connect/vrbo-login`). */
             accountId: string | null;
             /** @description The workspace's Vrbo connection record. */
@@ -13354,6 +14458,252 @@ export interface components {
         };
         BookingPropertyListResponse: components["schemas"]["BookingProperty"][];
         BookingConversationListResponse: components["schemas"]["BookingConversation"][];
+        ExpediaJobAccepted: {
+            /** @description Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            jobId: string;
+        };
+        ExpediaJob: {
+            jobId: string;
+            /** @description What the job does, e.g. `create_property`, `update_content`, `save_room_type`, `add_photos`, `get_property`. */
+            op?: string;
+            /** @enum {string} */
+            status: "running" | "succeeded" | "failed";
+            /** @description On success. `create_property`: `{ propertyId, roomTypes:[{roomTypeId, roomTypeKey, units}], published }`. `save_room_type`: `{ roomTypeId, roomTypeKey }`. */
+            result?: {
+                [key: string]: unknown;
+            };
+            /** @description On failure: what Partner Central refused or why the job stopped. */
+            error?: string;
+        };
+        ExpediaPropertySummary: {
+            /** @example 139346196 */
+            propertyId?: string;
+            /** @example expedia:12 */
+            connectionId?: string;
+            name?: string | null;
+            city?: string | null;
+            country?: string | null;
+            currency?: string | null;
+            /** @description Partner Central's payment model, e.g. `ExpediaCollect` or `HotelCollect`. */
+            businessModel?: string | null;
+            /** @description `in_review` until Expedia approves a new property, then `live`. */
+            status?: string | null;
+            syncEnabled?: boolean;
+            /** Format: date-time */
+            lastSyncedAt?: string | null;
+        };
+        ExpediaPropertyDetail: {
+            property?: components["schemas"]["ExpediaPropertySummary"];
+            roomTypes?: {
+                roomTypeId?: string;
+                name?: string | null;
+                /** @description How many units this room type sells, when known. */
+                units?: number | null;
+                maxOccupancy?: number | null;
+                /** @description The standalone rate plan rates are pushed to. */
+                ratePlanId?: string | null;
+                packageRatePlanId?: string | null;
+                /** @description Listings mapped as this room type's units. */
+                listingIds?: number[];
+                /** @description The listing whose price the room type sells at; null = the lowest-priced free unit each night. */
+                rateSourceListingId?: number | null;
+            }[];
+        };
+        ExpediaRoomTypeInput: {
+            /** @description Update this room type; omit to create one. */
+            roomTypeId?: string;
+            /**
+             * @description apartment, bungalow, cabin, chalet, condo, cottage, duplex, house, loft, penthouse, room, studio, studio_suite, suite, townhome, villa (and the hotel room types: single_room, double_room, twin_room, double_or_twin_room, triple_room, quadruple_room…).
+             * @default condo
+             */
+            roomType: string;
+            /** @description How many identical units this room type sells. Each maps to one of your listings. */
+            units: number;
+            /** @default 1 */
+            bedrooms: number;
+            /** @default 0 */
+            livingRooms: number;
+            maxOccupancy: number;
+            /** @description Nightly base rate in the property's currency. Once sync is on, the mapped listings' prices replace it night by night. */
+            baseRate?: number;
+            /** @description Rooms and their beds. */
+            spaces: {
+                /**
+                 * @description `Bedroom` or `LivingRoom`.
+                 * @example Bedroom
+                 */
+                space: string;
+                /** @default 1 */
+                number: number;
+                beds: {
+                    /** @example QueenBed */
+                    type?: string;
+                    /** @example Queen */
+                    size?: string;
+                    /** @example 1 */
+                    quantity?: number;
+                }[];
+            }[];
+            /** @description Room amenities by Partner Central group (`bathroom-pco`, `kitchen-pco`, `climateControl-pco`, `roomView-pco`, …). */
+            amenities?: {
+                [key: string]: {
+                    elementId?: string;
+                    value?: string;
+                }[];
+            };
+        };
+        ExpediaPropertyUpdate: {
+            checkInOut?: {
+                /** @example 16:00 */
+                checkInFrom?: string;
+                /**
+                 * @description Omit or null for no end time.
+                 * @example 23:00
+                 */
+                checkInUntil?: string | null;
+                /** @example 11:00 */
+                checkOutBy?: string;
+                /** @enum {string|null} */
+                selfCheckIn?: "accessCode" | "keyRetrieval" | "lockBox" | "smartLockCode" | "expressCheckIn" | null;
+                frontDesk?: boolean;
+                /** @example 25 */
+                minimumAge?: number;
+            };
+            /** @description Cards the property accepts at the property (for stays it collects itself). */
+            paymentMethods?: {
+                cards?: ("visa" | "mastercard" | "americanExpress" | "discover" | "jcb" | "dinersClub" | "carteBlanche" | "unionPay" | "debit")[];
+                cash?: boolean;
+            };
+            parking?: {
+                available?: boolean;
+                /** @description Omit for free parking. */
+                price?: number;
+                /**
+                 * @default day
+                 * @enum {string}
+                 */
+                per: "day" | "night" | "stay" | "week";
+                covered?: boolean;
+            };
+            /** @description `{ freeCancellationHours: 24 | 48 | 72 }` (after that, the first night is charged) or `{ nonRefundable: true }`. */
+            cancellationPolicy?: {
+                /** @enum {integer} */
+                freeCancellationHours?: 24 | 48 | 72;
+                nonRefundable?: boolean;
+            };
+            /** @description Local registration and licence fields, as Partner Central names them for the property's jurisdiction (e.g. `registration_number.VACATION_RENTAL.REGISTRATION_NUMBER.ROOM_ID#{roomTypeId}`). `{roomTypeId}` is replaced per room type. */
+            regulatory?: {
+                name: string;
+                value: string;
+            }[];
+        };
+        ExpediaCreatePropertyRequest: {
+            /**
+             * @description The Expedia connection to create it under. Optional when the workspace has one.
+             * @example expedia:12
+             */
+            connectionId?: string;
+            property: {
+                /** @example Sable Ridge Resort */
+                name: string;
+                /**
+                 * @default condo
+                 * @enum {string}
+                 */
+                propertyType: "condo" | "apartment" | "hotel" | "aparthotel";
+                address: {
+                    line1: string;
+                    city: string;
+                    /** @description State or province code, e.g. `BC`. */
+                    province?: string;
+                    postalCode?: string;
+                    /** @description ISO 3166-1 alpha-2, e.g. `CA`. */
+                    country: string;
+                };
+                /** @example CAD */
+                currency: string;
+                /**
+                 * @default [
+                 *       "ENGLISH"
+                 *     ]
+                 */
+                languages: string[];
+                /** @description Who signs Expedia's contract. */
+                legalEntity: {
+                    name: string;
+                    /** @enum {string} */
+                    type: "BUSINESS" | "INDIVIDUAL";
+                };
+                /** @description Units across all room types must total 2 or more. */
+                roomTypes: components["schemas"]["ExpediaRoomTypeInput"][];
+                photos?: {
+                    /** Format: uri */
+                    url: string;
+                    /** @description Attach to this entry of `roomTypes`; omit for property photos. */
+                    roomTypeIndex?: number;
+                }[];
+                tax: {
+                    legalName: string;
+                    /** @description Registered for tax (VAT/GST) in the property's country. */
+                    registered: boolean;
+                    taxId?: string;
+                };
+                /**
+                 * @description Keep every night closed until sync is turned on, so nothing sells before the units are mapped.
+                 * @default true
+                 */
+                closeInventory: boolean;
+                /**
+                 * @description Submit for Expedia's review when done.
+                 * @default true
+                 */
+                publish: boolean;
+            } & {
+                checkInOut?: {
+                    /** @example 16:00 */
+                    checkInFrom?: string;
+                    /**
+                     * @description Omit or null for no end time.
+                     * @example 23:00
+                     */
+                    checkInUntil?: string | null;
+                    /** @example 11:00 */
+                    checkOutBy?: string;
+                    /** @enum {string|null} */
+                    selfCheckIn?: "accessCode" | "keyRetrieval" | "lockBox" | "smartLockCode" | "expressCheckIn" | null;
+                    frontDesk?: boolean;
+                    /** @example 25 */
+                    minimumAge?: number;
+                };
+                /** @description Cards the property accepts at the property (for stays it collects itself). */
+                paymentMethods?: {
+                    cards?: ("visa" | "mastercard" | "americanExpress" | "discover" | "jcb" | "dinersClub" | "carteBlanche" | "unionPay" | "debit")[];
+                    cash?: boolean;
+                };
+                parking?: {
+                    available?: boolean;
+                    /** @description Omit for free parking. */
+                    price?: number;
+                    /**
+                     * @default day
+                     * @enum {string}
+                     */
+                    per: "day" | "night" | "stay" | "week";
+                    covered?: boolean;
+                };
+                /** @description `{ freeCancellationHours: 24 | 48 | 72 }` (after that, the first night is charged) or `{ nonRefundable: true }`. */
+                cancellationPolicy?: {
+                    /** @enum {integer} */
+                    freeCancellationHours?: 24 | 48 | 72;
+                    nonRefundable?: boolean;
+                };
+                /** @description Local registration and licence fields, as Partner Central names them for the property's jurisdiction (e.g. `registration_number.VACATION_RENTAL.REGISTRATION_NUMBER.ROOM_ID#{roomTypeId}`). `{roomTypeId}` is replaced per room type. */
+                regulatory?: {
+                    name: string;
+                    value: string;
+                }[];
+            };
+        };
         VrboListingListResponse: components["schemas"]["VrboListing"][];
         VrboReservationListResponse: {
             data?: components["schemas"]["VrboReservation"][];
@@ -18896,7 +20246,7 @@ export interface operations {
                 /** @description Max items per page. Hard cap is 100. */
                 limit?: number;
                 /** @description Restrict to threads on a single channel. */
-                platform?: "airbnb" | "booking" | "vrbo" | "website" | "email";
+                platform?: "airbnb" | "booking" | "vrbo" | "expedia" | "website" | "email";
                 /**
                  * @description ISO 8601 instant. Only conversations whose record changed at or after it, oldest change first. Keep it on every page of the walk; use the last row's `updatedAt` as the next value.
                  * @example 2026-10-09T18:00:00Z
@@ -19119,7 +20469,7 @@ export interface operations {
                 /** @description First-class alias for cursor-based pagination. Mutually exclusive with `cursor` — passing both returns 422. Accepts integers in `[0, 10000]`; deeper walks must use `cursor` (constant per-page cost). The response always includes `pagination.nextCursor` so consumers can switch from offset → cursor mid-walk for deep pagination without re-keying. */
                 offset?: components["parameters"]["Offset"];
                 limit?: number;
-                platform?: "airbnb" | "booking" | "vrbo";
+                platform?: "airbnb" | "booking" | "vrbo" | "expedia";
                 /** @description Restrict to one internal Repull listing. */
                 listingId?: number;
                 rating_min?: number;
@@ -27510,6 +28860,18 @@ export interface operations {
                             /** @description The listing this markup applies to — always just this listing, since a Vrbo markup is per listing. */
                             listingIds?: string[];
                         }[];
+                        /** @description Expedia markups (Beta) — one per Expedia property, shared by every listing priced through it (like Booking.com). */
+                        expedia?: {
+                            /** @description Expedia property id (Partner Central). */
+                            propertyId?: string;
+                            /**
+                             * @description Percent added on Expedia, for every listing on this property.
+                             * @example 25
+                             */
+                            markupPercent?: number | null;
+                            /** @description Listings in this workspace priced through this property — all share this markup. */
+                            listingIds?: string[];
+                        }[];
                     };
                 };
             };
@@ -27538,7 +28900,7 @@ export interface operations {
                  */
                 "application/json": {
                     /** @enum {string} */
-                    channel: "airbnb" | "booking" | "vrbo";
+                    channel: "airbnb" | "booking" | "vrbo" | "expedia";
                     /** @description 15 = +15%; -2 = 2% below the listing's price. Above -100 and below 100. `null` removes the markup. */
                     markupPercent: number | null;
                     /** @description Booking.com property — required when the listing is on more than one. */
@@ -27548,6 +28910,8 @@ export interface operations {
                      * @description Ignored. The Vrbo markup is per listing, so there is no account to name; accepted so existing calls keep working.
                      */
                     accountId?: string;
+                    /** @description The Expedia property whose markup to set (or the property on another channel whose markup belongs to a property, other than Booking.com) — required when the listing is on more than one (refused otherwise with `409` listing the candidates). */
+                    propertyId?: string;
                 };
             };
         };
@@ -41860,6 +43224,6629 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    get_expedia_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJob"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    list_expedia_properties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Properties */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaPropertySummary"][];
+                };
+            };
+        };
+    };
+    create_expedia_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpediaCreatePropertyRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued. Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJobAccepted"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_expedia_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaPropertyDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    update_expedia_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpediaPropertyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Queued. Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJobAccepted"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    add_expedia_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photos: {
+                        /** Format: uri */
+                        url: string;
+                        /** @description Attach to this room type; omit for property photos. */
+                        roomTypeId?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Queued. Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJobAccepted"];
+                };
+            };
+        };
+    };
+    refresh_expedia_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJobAccepted"];
+                };
+            };
+        };
+    };
+    save_expedia_room_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    roomType: components["schemas"]["ExpediaRoomTypeInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description Queued. Poll `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpediaJobAccepted"];
+                };
+            };
+        };
+    };
+    set_expedia_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Expedia property ID (Partner Central). */
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Sync state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        propertyId?: string;
+                        syncEnabled?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    submitExpediaLoginCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sessionId: string;
+                    accountId: number;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Code handed to the sign-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    startExpediaLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sessionId: string;
+                    /** Format: email */
+                    email: string;
+                    password: string;
+                    /** @description Name for this login in the account list. Defaults to the email. */
+                    label?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accountId?: number;
+                        /** @enum {string} */
+                        status?: "connecting" | "awaiting_otp" | "active" | "error";
+                    };
+                };
+            };
+        };
+    };
+    getExpediaLoginStatus: {
+        parameters: {
+            query: {
+                /** @description The Connect session ID (capability token). */
+                sessionId: string;
+                accountId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accountId?: number;
+                        /** @enum {string} */
+                        status?: "pending" | "connecting" | "awaiting_otp" | "awaiting_otp_expired" | "awaiting_mfa" | "mfa_setup_required" | "active" | "expired" | "error";
+                        email?: string | null;
+                        errorMessage?: string | null;
+                        needsCode?: boolean;
+                        /**
+                         * @description `sign_in`: the code Expedia emails on a new device. `mfa`: a step-up verification code.
+                         * @enum {string|null}
+                         */
+                        codeKind?: "sign_in" | "mfa" | null;
+                        /** @description Where the code went, as Expedia shows it (e.g. `+1 ***-***-5350`, `i****a@repull.dev`). */
+                        codeSentTo?: string | null;
+                        /** @enum {string|null} */
+                        codeChannel?: "sms" | "email" | null;
+                        /** @description Expedia's own words for the step-up, to show the host. */
+                        codePrompt?: string | null;
+                        /** @description Signed in, and the session was opened with `mapping: api`: Connect is done. */
+                        completed?: boolean;
+                        awaitingMapping?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    getExpediaConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Expedia connection state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @enum {string} */
+                            status?: "connected" | "reconnect_required" | "disconnected" | "never_connected";
+                            accountCount?: number;
+                            accounts?: {
+                                /** @example expedia:1 */
+                                accountId?: string;
+                                accountName?: string | null;
+                                email?: string | null;
+                                /** @enum {string} */
+                                status?: "connected" | "reconnect_required";
+                                sessionStatus?: string | null;
+                                errorMessage?: string | null;
+                                properties?: number;
+                                syncingProperties?: number;
+                                linkedUnits?: number;
+                                connectedAt?: string | null;
+                                lastSuccessfulCallAt?: string | null;
+                                lastSyncedAt?: string | null;
+                                fixUrl?: string;
+                                /** @description Set while Expedia waits for a code (`sign_in`: emailed on a new device; `mfa`: a step-up verification by text or email) — send it to `POST /v1/connect/expedia-login/code`. */
+                                codeRequired?: {
+                                    /** @enum {string} */
+                                    kind?: "sign_in" | "mfa";
+                                    /** @enum {string|null} */
+                                    channel?: "sms" | "email" | null;
+                                    sentTo?: string | null;
+                                    prompt?: string | null;
+                                };
+                            }[];
+                            fixUrl?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getExpediaListingAvailability: {
+        parameters: {
+            query?: {
+                /** @description First night (default today). */
+                start_date?: string;
+                /** @description Last night (default 30 nights from `start_date`; at most 366 nights). */
+                end_date?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id (mapped as a unit of an Expedia room type). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nights */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        listingId?: number;
+                        channel?: string;
+                        /** @description The Expedia room type this listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            roomTypeName?: string | null;
+                            connectionId?: string | null;
+                            currency?: string | null;
+                            /** @description Rates & availability sync is on for the property: writes reach Expedia only when true. */
+                            syncEnabled?: boolean;
+                            /** @description The unit whose price and stay rules the room type uses; null = the lowest price among the free units. */
+                            rateSourceListingId?: number | null;
+                            unitListingIds?: number[];
+                        };
+                        currency?: string | null;
+                        range?: {
+                            start?: string;
+                            end?: string;
+                        };
+                        days?: {
+                            /** Format: date */
+                            date?: string;
+                            /** @description The unit is free (counts toward the room type's units on Expedia). */
+                            available?: boolean;
+                            availableUnits?: number;
+                            /** @description The price Expedia gets for this unit: the listing's Expedia price when set, else its base price. */
+                            price?: number | null;
+                            basePrice?: number | null;
+                            minNights?: number | null;
+                            maxNights?: number | null;
+                            closedToArrival?: boolean;
+                            closedToDeparture?: boolean;
+                        }[];
+                        coverage?: {
+                            missingDates?: string[];
+                        };
+                        warning?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` — the listing is not mapped to an Expedia room type. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateExpediaListingAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (mapped as a unit of an Expedia room type). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dates: string[];
+                    /** @description Nightly base price. */
+                    price?: number;
+                    minNights?: number;
+                    maxNights?: number;
+                    /** @description Open (true) or close (false) the nights: a closed unit is not counted in the room type's units. */
+                    available?: boolean;
+                    closedToArrival?: boolean;
+                    closedToDeparture?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Written; `synced` reports each channel, `expedia` the room type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` — the listing is not mapped to an Expedia room type. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getExpediaListingPricing: {
+        parameters: {
+            query?: {
+                /** @description First night (default today). */
+                start_date?: string;
+                /** @description Last night (default 30 nights from `start_date`; at most 366 nights). */
+                end_date?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id (mapped as a unit of an Expedia room type). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nights */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        listingId?: number;
+                        channel?: string;
+                        /** @description The Expedia room type this listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            roomTypeName?: string | null;
+                            connectionId?: string | null;
+                            currency?: string | null;
+                            /** @description Rates & availability sync is on for the property: writes reach Expedia only when true. */
+                            syncEnabled?: boolean;
+                            /** @description The unit whose price and stay rules the room type uses; null = the lowest price among the free units. */
+                            rateSourceListingId?: number | null;
+                            unitListingIds?: number[];
+                        };
+                        currency?: string | null;
+                        range?: {
+                            start?: string;
+                            end?: string;
+                        };
+                        days?: {
+                            /** Format: date */
+                            date?: string;
+                            price?: number | null;
+                            basePrice?: number | null;
+                            minNights?: number | null;
+                            maxNights?: number | null;
+                        }[];
+                        coverage?: {
+                            missingDates?: string[];
+                        };
+                        warning?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` — the listing is not mapped to an Expedia room type. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateExpediaListingPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (mapped as a unit of an Expedia room type). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dates: string[];
+                    /** @description Nightly base price. */
+                    price?: number;
+                    minNights?: number;
+                    maxNights?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Written; `synced` reports each channel, `expedia` the room type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` — the listing is not mapped to an Expedia room type. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_listing_publish_expedia: {
+        parameters: {
+            query: {
+                /** @description `result.publishId` from the POST. */
+                publishId: string;
+                /** @description A finished property refresh job, for the read-back. */
+                refreshJobId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The publish: `plan`, `steps`, `readback`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    publish_listing_expedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The Expedia connection (`expedia:<id>`, from `GET /v1/connect`). Needed only when the workspace has several. */
+                    connectionId?: string;
+                    /** @description Existing Expedia property to fill. Omit to create a property. */
+                    propertyId?: string;
+                    /** @description Existing room type to update (with `propertyId`). Omit to create one. */
+                    roomTypeId?: string;
+                    /** @description Units the room type sells (the listing is one of them). */
+                    units?: number;
+                    /** @description Return the payloads and `missing` only; nothing is sent. */
+                    dryRun?: boolean;
+                    /** @description Creating a property: the legal entity Partner Central asks for. */
+                    legalEntity?: {
+                        [key: string]: unknown;
+                    };
+                    /** @description Creating a property: its tax registration. */
+                    tax?: {
+                        [key: string]: unknown;
+                    };
+                    cancellationPolicy?: {
+                        window: (24 | 48 | 72) | "nonrefundable";
+                    };
+                    /** @description Cards the property accepts, e.g. `{ "cards": ["Visa"] }`. */
+                    paymentMethods?: {
+                        [key: string]: unknown;
+                    };
+                    /** @description Creating a property: submit it for Expedia's review when done. */
+                    publish?: boolean;
+                    /** @description Registration form's apartment or unit number (default: the listing's). */
+                    unitNumber?: string;
+                    /**
+                     * @description Registration form's host type (also acknowledges the registration statement).
+                     * @enum {string}
+                     */
+                    hostType?: "professional" | "private";
+                };
+            };
+        };
+        responses: {
+            /** @description Dry run: the payloads and `missing`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Publish started: `result.publishId`, `result.jobs`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            /** @description `no_connection` — no Expedia connection. `expedia_property_onboarding` — the property's contract is not signed yet; content and property photos were sent, the room type was not. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (field named) or `listing_incomplete` with `missing`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createExpediaAlteration: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirmation_code: string;
+                    /** Format: date */
+                    check_in: string;
+                    /** Format: date */
+                    check_out?: string;
+                    reason?: string;
+                    preview?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingAmenities: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingAmenities: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    moduleId: string;
+                    amenities: {
+                        amenityId: string;
+                        value?: (string | number | boolean) | null;
+                        /** @description `false` = Partner Central's "no" for this amenity. */
+                        exist?: boolean;
+                        /** @description With `exist: false`: `{exist: false}` clears the answer (unanswered) instead of answering "no". */
+                        negativeState?: {
+                            exist?: boolean;
+                        };
+                    }[];
+                    /** @enum {string} */
+                    scope?: "property" | "room";
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingBookingSettings: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingBookingSettings: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    checkInOut?: {
+                        /** @example 16:00 */
+                        checkInFrom?: string;
+                        checkInUntil?: string | null;
+                        /** @example 10:00 */
+                        checkOutBy?: string;
+                        selfCheckIn?: string;
+                        frontDesk?: boolean;
+                        minimumAge?: number;
+                    };
+                    cutoffTimes?: {
+                        /** @example 18:00 */
+                        cancellationTime?: string;
+                        /** @example 23:00 */
+                        bookingCutoffTime?: string;
+                        /** @enum {string} */
+                        bookingCutoffDay?: "SameDay" | "NextDay";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExpediaListingCancellationPolicies: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingCancellationPolicy: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policyId?: string;
+                    name?: string;
+                    window: number | string;
+                    penalty?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createExpediaListingCancellationPolicy: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    window: number | string;
+                    penalty?: string;
+                    ratePlanIds?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingCheckinGuide: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingCheckinGuide: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    checkInOut?: {
+                        /** @example 16:00 */
+                        checkInFrom?: string;
+                        checkInUntil?: string | null;
+                        /** @example 10:00 */
+                        checkOutBy?: string;
+                        selfCheckIn?: string;
+                        frontDesk?: boolean;
+                        minimumAge?: number;
+                    };
+                    checkOut?: {
+                        tasks?: {
+                            [key: string]: boolean;
+                        };
+                        instructions?: string[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingCheckoutGuide: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingClosures: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createExpediaListingClosure: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    start: string;
+                    /** Format: date */
+                    end: string;
+                    confirm: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Closed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeExpediaListingClosure: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingConnectivity: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingContent: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingDescriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingDescriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestExpediaListingDetailsChange: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "name" | "phone";
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingFees: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingFees: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    moduleId?: string;
+                    amenities?: {
+                        amenityId: string;
+                        value?: (string | number | boolean) | null;
+                        /** @description `false` = Partner Central's "no" for this amenity. */
+                        exist?: boolean;
+                        /** @description With `exist: false`: `{exist: false}` clears the answer (unanswered) instead of answering "no". */
+                        negativeState?: {
+                            exist?: boolean;
+                        };
+                    }[];
+                    guestFee?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingHouseRules: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingHouseRules: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    otherPolicies?: {
+                        amenityId: string;
+                        value?: (string | number | boolean) | null;
+                        /** @description `false` = Partner Central's "no" for this amenity. */
+                        exist?: boolean;
+                        /** @description With `exist: false`: `{exist: false}` clears the answer (unanswered) instead of answering "no". */
+                        negativeState?: {
+                            exist?: boolean;
+                        };
+                    }[];
+                    ageAndGroups?: {
+                        amenityId: string;
+                        value?: (string | number | boolean) | null;
+                        /** @description `false` = Partner Central's "no" for this amenity. */
+                        exist?: boolean;
+                        /** @description With `exist: false`: `{exist: false}` clears the answer (unanswered) instead of answering "no". */
+                        negativeState?: {
+                            exist?: boolean;
+                        };
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestExpediaListingLocationChange: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingPaymentTerms: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingPaymentTerms: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cards: string[];
+                    cash?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingPermits: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingPermits: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    settings: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExpediaListingPhotos: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            photos?: {
+                                id?: string;
+                                url?: string | null;
+                                label?: string | null;
+                                cover?: boolean;
+                                status?: string | null;
+                                caption?: string | null;
+                                rank?: number | null;
+                                onRoomType?: boolean;
+                                rooms?: {
+                                    roomContentId?: string;
+                                    roomTypeId?: string | null;
+                                    roomCover?: boolean;
+                                }[];
+                            }[];
+                            rooms?: {
+                                [key: string]: unknown;
+                            }[];
+                            labels?: {
+                                id?: string;
+                                name?: string | null;
+                                category?: string | null;
+                                section?: string | null;
+                            }[];
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addExpediaListingPhotos: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photos: {
+                        url: string;
+                    }[];
+                    room_type?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteExpediaListingPhotos: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photo_ids?: string[];
+                    photo_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingPhoto: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photo_id: string;
+                    caption?: string;
+                    label?: string | null;
+                    room_type_ids?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setExpediaListingCoverPhoto: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photo_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reorderExpediaListingPhotos: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    photo_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingPointsOfInterest: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingPointsOfInterest: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    poiIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingQuality: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingRateInsights: {
+        parameters: {
+            query?: {
+                adults?: number;
+                lengthOfStay?: number;
+                countryCode?: string;
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExpediaListingRatePlans: {
+        parameters: {
+            query?: {
+                withForms?: boolean;
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createExpediaListingRatePlan: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    baseRate: number;
+                    occupants?: number;
+                    cancelPolicyId?: string;
+                    minStay?: number | null;
+                    maxStay?: number | null;
+                    advanceBooking?: {
+                        min?: number;
+                        max?: number;
+                    } | null;
+                    membersOnly?: boolean;
+                    mobileOnly?: boolean;
+                    breakfast?: boolean;
+                    valueAdds?: string[];
+                    packageDiscount?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bulkUpdateExpediaListingRates: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    updates: {
+                        /** Format: date */
+                        start: string;
+                        /** Format: date */
+                        end: string;
+                        days?: string[];
+                        rate?: number;
+                        minStay?: number;
+                        maxStay?: number;
+                        closed?: boolean;
+                        closedToArrival?: boolean;
+                        closedToDeparture?: boolean;
+                        ratePlanIds?: string[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingRatePlan: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+                /** @description Expedia rate plan id (GET …/rates). */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingRatePlan: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+                /** @description Expedia rate plan id (GET …/rates). */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    baseRate?: number;
+                    occupants?: number;
+                    cancelPolicyId?: string;
+                    minStay?: number | null;
+                    maxStay?: number | null;
+                    advanceBooking?: {
+                        min?: number;
+                        max?: number;
+                    } | null;
+                    membersOnly?: boolean;
+                    mobileOnly?: boolean;
+                    breakfast?: boolean;
+                    valueAdds?: string[];
+                    packageDiscount?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteExpediaListingRatePlan: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+                /** @description Expedia rate plan id (GET …/rates). */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setExpediaListingRatePlanStatus: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+                /** @description Expedia rate plan id (GET …/rates). */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    active: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaListingRoom: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateExpediaListingRoom: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    maxOccupancy?: number;
+                    adultOccupancy?: number;
+                    childOccupancy?: number;
+                    smokingPolicy?: string;
+                    spaces?: {
+                        [key: string]: unknown;
+                    }[];
+                    name?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteExpediaListingRoom: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirm: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExpediaListingVideos: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addExpediaListingVideo: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                    file_name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteExpediaListingVideo: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id, mapped as a unit of an Expedia room type. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    video_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setExpediaPropertyOffline: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    roomTypeIds?: string[];
+                    /** Format: date */
+                    start?: string;
+                    /** Format: date */
+                    end?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setExpediaPropertyOnline: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    roomTypeIds?: string[];
+                    /** Format: date */
+                    start?: string;
+                    /** Format: date */
+                    end?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaReservation: {
+        parameters: {
+            query?: {
+                options?: string;
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The Expedia booking: its confirmation code (`EXP-…`) or Expedia reservation number. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    actOnExpediaReservation: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The Expedia booking: its confirmation code (`EXP-…`) or Expedia reservation number. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "accept" | "decline" | "cancel" | "confirm" | "no_show" | "mark_cancelled" | "refund" | "charge" | "cancel_payment" | "resend_payment_request" | "vr_cancel";
+                    name?: string;
+                    reason?: string;
+                    reason_code?: string;
+                    confirmation_code?: string;
+                    amount?: number;
+                    payment_id?: string;
+                    refund_level?: string;
+                    preview?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExpediaReservationAccessInstructions: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The Expedia booking: its confirmation code (`EXP-…`) or Expedia reservation number. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setExpediaReservationAccessInstructions: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The Expedia booking: its confirmation code (`EXP-…`) or Expedia reservation number. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    instructions: string;
+                    access_type?: string;
+                    code?: string;
+                    locale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestExpediaReview: {
+        parameters: {
+            query?: {
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull review id (GET /v1/reviews?platform=expedia). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExpediaTransactions: {
+        parameters: {
+            query?: {
+                propertyId?: string;
+                start_date?: string;
+                end_date?: string;
+                /** @description `false`: queue the Partner Central job and answer 202 at once. */
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        /** @description The Partner Central job that answered. */
+                        jobId?: string;
+                    };
+                };
+            };
+            /** @description Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        poll?: string;
+                        /** @description The Expedia property and room type the listing is a unit of. */
+                        expedia?: {
+                            listingId?: number;
+                            propertyId?: string;
+                            roomTypeId?: string;
+                            connectionId?: string | null;
+                        };
+                        message?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            /** @description `listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `expedia_error` — Partner Central did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     confirm_reservation: {
