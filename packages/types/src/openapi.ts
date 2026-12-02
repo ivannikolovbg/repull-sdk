@@ -998,9 +998,9 @@ export interface paths {
         };
         /**
          * Price a stay
-         * @description Returns the full price breakdown for a stay — nightly total, length-of-stay discount, cleaning fee, pet and other fees, taxes, and the total.
+         * @description Returns the full price breakdown for a stay — nightly total, length-of-stay discount, cleaning fee, pet and other fees, taxes, and the total. Works for every workspace.
          *
-         *     A quote is priced against a booking website, because the markup, custom fees and tax overrides that decide what a guest is actually charged live there. A workspace with no booking site receives `422 quote_unavailable` rather than a number computed from different rules than the ones applied at checkout.
+         *     `pricingSource` says what the price is based on. `website`: the workspace has a booking website, and the quote is what a guest is charged there, with the site's markup, custom fees and tax overrides. `listing`: the workspace has no booking website (and no `website_id` was sent), so the quote is the host's own price for the listing: its nightly rates, length-of-stay discount, cleaning, pet and other fees, and its taxes. A listing-based quote does not include the guest fees a channel adds on its own side, such as Airbnb's or Booking.com's service fees, so it can be lower than the price a guest sees there.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
@@ -16285,7 +16285,13 @@ export interface components {
         };
         Quote: {
             listingId?: string;
-            websiteId?: string;
+            /** @description The booking website the stay was priced against. Null when `pricingSource` is `listing`. */
+            websiteId?: string | null;
+            /**
+             * @description What the price is based on. `website`: the workspace's booking website, with its markup, custom fees and tax overrides. `listing`: the host's own rates, fees and taxes for the listing (the workspace has no booking website). A listing price does not include the guest fees a channel such as Airbnb or Booking.com adds on its side.
+             * @enum {string}
+             */
+            pricingSource?: "website" | "listing";
             /** Format: date */
             checkIn?: string;
             /** Format: date */
@@ -16299,6 +16305,7 @@ export interface components {
             currency?: string;
             availableUnits?: number | null;
             pricing?: {
+                /** @description The nights, after the length-of-stay discount. */
                 nightlyTotal?: number | null;
                 lengthOfStayDiscount?: number | null;
                 lengthOfStayDiscountPercent?: number | null;
@@ -19659,9 +19666,10 @@ export interface operations {
                 property_id: number;
                 check_in: string;
                 check_out: string;
+                /** @description Party size. When sent, the listing must sleep at least this many; omit it to price the stay without a capacity check. */
                 guests?: number;
                 pets?: number;
-                /** @description Which booking site to price against. Defaults to the workspace's only site. */
+                /** @description Which booking website to price against. Defaults to the workspace's first website; a workspace with no website gets the listing's own price (`pricingSource: listing`). */
                 website_id?: number;
             };
             header?: never;
