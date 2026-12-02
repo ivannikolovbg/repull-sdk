@@ -692,6 +692,23 @@ export type HotelListResponse = operations['listHotels']['responses'][200]['cont
 export type Hotel = NonNullable<HotelListResponse['data']>[number];
 /** `GET /v1/hotels/{id}` — one hotel and its room types. */
 export type HotelDetail = operations['getHotel']['responses'][200]['content']['application/json'];
+// ─── Hotel inventory: several units in one booking, unit blocks, group holds ───
+/** One line of `units` on `POST /v1/reservations` — a listing (room type), how many units of it, and its guests. */
+export type ReservationUnitLine = components['schemas']['ReservationUnitLine'];
+/** `capabilities.inventory` — whether unit blocks and group holds can be written for a listing or connection. */
+export type InventoryCapabilities = components['schemas']['InventoryCapabilities'];
+/** A unit block (rooms taken out of sale) — `/v1/unit-blocks`. */
+export type UnitBlock = components['schemas']['UnitBlock'];
+export type UnitBlockCreateRequest = components['schemas']['UnitBlockCreateRequest'];
+export type UnitBlockListResponse = operations['listUnitBlocks']['responses'][200]['content']['application/json'];
+export type UnitBlockListQuery = NonNullable<operations['listUnitBlocks']['parameters']['query']>;
+/** A group hold (an allotment of rooms held for a group) — `/v1/group-holds`. */
+export type GroupHold = components['schemas']['GroupHold'];
+export type GroupHoldCreateRequest = components['schemas']['GroupHoldCreateRequest'];
+export type GroupHoldListResponse = operations['listGroupHolds']['responses'][200]['content']['application/json'];
+export type GroupHoldListQuery = NonNullable<operations['listGroupHolds']['parameters']['query']>;
+/** `DELETE /v1/unit-blocks/{id}` and `DELETE /v1/group-holds/{id}`. */
+export type InventoryDeleted = components['schemas']['InventoryDeleted'];
 /** A customer workspace opened by `POST /v1/connect` with `workspace`, or by Repull Migrate. */
 export type Workspace = components['schemas']['Workspace'];
 export type WorkspaceListResponse = operations['listWorkspaces']['responses'][200]['content']['application/json'];
