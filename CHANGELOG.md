@@ -3,6 +3,12 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.74 — 2026-12-02
+
+- New: `pricingSource` (`"website" | "listing"`) on `Quote` from `GET /v1/quotes`. A workspace with no booking website now gets a quote priced from the listing's own rates, fees and taxes (`pricingSource: "listing"`, `websiteId: null`) instead of `422 quote_unavailable`. `websiteId` is now `string | null`.
+- `guests` on `GET /v1/quotes` documented: omit it to price the stay without a capacity check.
+- Regenerated from the live spec.
+
 ## 0.2.73 — 2026-12-01
 
 - New: `country` (ISO 3166-1 alpha-2) and `address` (`PostalAddress`) on the reservation's `primaryGuest`. Both nullable; Booking.com reports them for the booker.
