@@ -11773,12 +11773,12 @@
                 "listingIds": {
                   "type": "array",
                   "items": {
-                    "type": "integer"
+                    "type": "string"
                   },
                   "description": "Listings mapped as this room type's units."
                 },
                 "rateSourceListingId": {
-                  "type": "integer",
+                  "type": "string",
                   "nullable": true,
                   "description": "The listing whose price the room type sells at; null = the lowest-priced free unit each night."
                 }
@@ -79294,7 +79294,7 @@
                   "type": "object",
                   "properties": {
                     "listingId": {
-                      "type": "integer"
+                      "type": "string"
                     },
                     "channel": {
                       "type": "string"
@@ -79304,7 +79304,7 @@
                       "description": "The Expedia room type this listing is a unit of.",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -79329,14 +79329,14 @@
                           "description": "Rates & availability sync is on for the property: writes reach Expedia only when true."
                         },
                         "rateSourceListingId": {
-                          "type": "integer",
+                          "type": "string",
                           "nullable": true,
                           "description": "The unit whose price and stay rules the room type uses; null = the lowest price among the free units."
                         },
                         "unitListingIds": {
                           "type": "array",
                           "items": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         }
                       }
@@ -79586,7 +79586,7 @@
                   "type": "object",
                   "properties": {
                     "listingId": {
-                      "type": "integer"
+                      "type": "string"
                     },
                     "channel": {
                       "type": "string"
@@ -79596,7 +79596,7 @@
                       "description": "The Expedia room type this listing is a unit of.",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -79621,14 +79621,14 @@
                           "description": "Rates & availability sync is on for the property: writes reach Expedia only when true."
                         },
                         "rateSourceListingId": {
-                          "type": "integer",
+                          "type": "string",
                           "nullable": true,
                           "description": "The unit whose price and stay rules the room type uses; null = the lowest price among the free units."
                         },
                         "unitListingIds": {
                           "type": "array",
                           "items": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         }
                       }
@@ -80110,7 +80110,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80157,7 +80157,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80263,7 +80263,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80310,7 +80310,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80481,7 +80481,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80528,7 +80528,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80634,7 +80634,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80681,7 +80681,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80845,7 +80845,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80892,7 +80892,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -80998,7 +80998,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81045,7 +81045,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81183,7 +81183,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81230,7 +81230,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81372,7 +81372,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81419,7 +81419,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81525,7 +81525,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81572,7 +81572,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81732,7 +81732,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81779,7 +81779,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81885,7 +81885,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -81932,7 +81932,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82038,7 +82038,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82085,7 +82085,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82217,7 +82217,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82264,7 +82264,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82368,7 +82368,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82415,7 +82415,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82521,7 +82521,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82568,7 +82568,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82674,7 +82674,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82721,7 +82721,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82818,7 +82818,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82865,7 +82865,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -82960,7 +82960,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83007,7 +83007,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83104,7 +83104,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83151,7 +83151,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83289,7 +83289,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83395,7 +83395,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83442,7 +83442,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83606,7 +83606,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83653,7 +83653,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83759,7 +83759,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -83806,7 +83806,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84004,7 +84004,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84051,7 +84051,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84148,7 +84148,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84195,7 +84195,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84325,7 +84325,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84431,7 +84431,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84478,7 +84478,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84606,7 +84606,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84653,7 +84653,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84759,7 +84759,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84806,7 +84806,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84929,7 +84929,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -84976,7 +84976,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85168,7 +85168,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85215,7 +85215,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85351,7 +85351,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85398,7 +85398,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85533,7 +85533,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85580,7 +85580,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85705,7 +85705,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85752,7 +85752,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85876,7 +85876,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -85923,7 +85923,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86050,7 +86050,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86097,7 +86097,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86203,7 +86203,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86250,7 +86250,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86375,7 +86375,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86422,7 +86422,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86528,7 +86528,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86575,7 +86575,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86705,7 +86705,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86752,7 +86752,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86866,7 +86866,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -86913,7 +86913,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87084,7 +87084,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87131,7 +87131,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87302,7 +87302,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87349,7 +87349,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87464,7 +87464,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87511,7 +87511,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87687,7 +87687,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87734,7 +87734,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87847,7 +87847,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -87894,7 +87894,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88027,7 +88027,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88074,7 +88074,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88180,7 +88180,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88227,7 +88227,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88368,7 +88368,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88415,7 +88415,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88537,7 +88537,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88584,7 +88584,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88690,7 +88690,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88737,7 +88737,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88862,7 +88862,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -88909,7 +88909,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89031,7 +89031,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89078,7 +89078,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89209,7 +89209,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89256,7 +89256,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89387,7 +89387,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89434,7 +89434,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89548,7 +89548,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89595,7 +89595,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89754,7 +89754,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89801,7 +89801,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89907,7 +89907,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -89954,7 +89954,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90085,7 +90085,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90132,7 +90132,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90256,7 +90256,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90303,7 +90303,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90426,7 +90426,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"
@@ -90473,7 +90473,7 @@
                       "type": "object",
                       "properties": {
                         "listingId": {
-                          "type": "integer"
+                          "type": "string"
                         },
                         "propertyId": {
                           "type": "string"

@@ -14504,9 +14504,9 @@ export interface components {
                 ratePlanId?: string | null;
                 packageRatePlanId?: string | null;
                 /** @description Listings mapped as this room type's units. */
-                listingIds?: number[];
+                listingIds?: string[];
                 /** @description The listing whose price the room type sells at; null = the lowest-priced free unit each night. */
-                rateSourceListingId?: number | null;
+                rateSourceListingId?: string | null;
             }[];
         };
         ExpediaRoomTypeInput: {
@@ -43653,11 +43653,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        listingId?: number;
+                        listingId?: string;
                         channel?: string;
                         /** @description The Expedia room type this listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             roomTypeName?: string | null;
@@ -43666,8 +43666,8 @@ export interface operations {
                             /** @description Rates & availability sync is on for the property: writes reach Expedia only when true. */
                             syncEnabled?: boolean;
                             /** @description The unit whose price and stay rules the room type uses; null = the lowest price among the free units. */
-                            rateSourceListingId?: number | null;
-                            unitListingIds?: number[];
+                            rateSourceListingId?: string | null;
+                            unitListingIds?: string[];
                         };
                         currency?: string | null;
                         range?: {
@@ -43784,11 +43784,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        listingId?: number;
+                        listingId?: string;
                         channel?: string;
                         /** @description The Expedia room type this listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             roomTypeName?: string | null;
@@ -43797,8 +43797,8 @@ export interface operations {
                             /** @description Rates & availability sync is on for the property: writes reach Expedia only when true. */
                             syncEnabled?: boolean;
                             /** @description The unit whose price and stay rules the room type uses; null = the lowest price among the free units. */
-                            rateSourceListingId?: number | null;
-                            unitListingIds?: number[];
+                            rateSourceListingId?: string | null;
+                            unitListingIds?: string[];
                         };
                         currency?: string | null;
                         range?: {
@@ -44055,7 +44055,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44078,7 +44078,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44145,7 +44145,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44168,7 +44168,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44253,7 +44253,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44276,7 +44276,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44343,7 +44343,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44366,7 +44366,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44456,7 +44456,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44479,7 +44479,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44546,7 +44546,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44569,7 +44569,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44645,7 +44645,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44668,7 +44668,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44744,7 +44744,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44767,7 +44767,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44834,7 +44834,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44857,7 +44857,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44945,7 +44945,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -44968,7 +44968,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45035,7 +45035,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45058,7 +45058,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45125,7 +45125,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45148,7 +45148,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45225,7 +45225,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45248,7 +45248,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45315,7 +45315,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45338,7 +45338,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45405,7 +45405,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45428,7 +45428,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45495,7 +45495,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45518,7 +45518,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45582,7 +45582,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45605,7 +45605,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45669,7 +45669,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45692,7 +45692,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45756,7 +45756,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45779,7 +45779,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45855,7 +45855,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45922,7 +45922,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -45945,7 +45945,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46031,7 +46031,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46054,7 +46054,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46121,7 +46121,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46144,7 +46144,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46236,7 +46236,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46259,7 +46259,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46323,7 +46323,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46346,7 +46346,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46420,7 +46420,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46487,7 +46487,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46510,7 +46510,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46584,7 +46584,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46607,7 +46607,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46674,7 +46674,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46697,7 +46697,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46772,7 +46772,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46795,7 +46795,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46885,7 +46885,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46908,7 +46908,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -46984,7 +46984,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47007,7 +47007,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47081,7 +47081,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47104,7 +47104,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47180,7 +47180,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47203,7 +47203,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47276,7 +47276,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47299,7 +47299,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47372,7 +47372,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47395,7 +47395,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47462,7 +47462,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47485,7 +47485,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47558,7 +47558,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47581,7 +47581,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47648,7 +47648,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47671,7 +47671,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47741,7 +47741,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47764,7 +47764,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47832,7 +47832,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47855,7 +47855,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47942,7 +47942,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -47965,7 +47965,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48051,7 +48051,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48074,7 +48074,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48143,7 +48143,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48166,7 +48166,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48255,7 +48255,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48278,7 +48278,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48347,7 +48347,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48370,7 +48370,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48445,7 +48445,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48468,7 +48468,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48535,7 +48535,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48558,7 +48558,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48638,7 +48638,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48661,7 +48661,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48734,7 +48734,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48757,7 +48757,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48824,7 +48824,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48847,7 +48847,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48921,7 +48921,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -48944,7 +48944,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49017,7 +49017,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49040,7 +49040,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49116,7 +49116,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49139,7 +49139,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49215,7 +49215,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49238,7 +49238,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49306,7 +49306,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49329,7 +49329,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49411,7 +49411,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49434,7 +49434,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49501,7 +49501,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49524,7 +49524,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49600,7 +49600,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49623,7 +49623,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49696,7 +49696,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49719,7 +49719,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49786,7 +49786,7 @@ export interface operations {
                         };
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
@@ -49809,7 +49809,7 @@ export interface operations {
                         poll?: string;
                         /** @description The Expedia property and room type the listing is a unit of. */
                         expedia?: {
-                            listingId?: number;
+                            listingId?: string;
                             propertyId?: string;
                             roomTypeId?: string;
                             connectionId?: string | null;
