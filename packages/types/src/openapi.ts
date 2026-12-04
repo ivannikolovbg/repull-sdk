@@ -3403,7 +3403,7 @@ export interface paths {
         };
         /**
          * Get usage summary
-         * @description Aggregated usage over the requested `range` — tier + plan limits, quota used/remaining, next reset, a per-operation breakdown (request/error counts, error rate, avg latency), a daily timeline, status-class distribution, and range totals. Two request quotas are reported and they reset at different times: `dailyRequests` is the daily circuit breaker that stops runaway client loops (resets at `dailyResetsAt`, the next UTC midnight) and `monthlyRequests` is the billing quota (resets at `resetsAt`). `null` limits mean unlimited on that dimension.
+         * @description Aggregated usage over the requested `range` — tier + plan limits, quota used/remaining, next reset, a per-operation breakdown (request/error counts, error rate, avg latency), a daily timeline, status-class distribution, and range totals. Two request quotas are reported and they reset at different times: `dailyRequests` is the daily circuit breaker that stops runaway client loops (resets at `dailyResetsAt`, the next UTC midnight) and `monthlyRequests` is the billing quota (resets at `resetsAt`). `null` limits mean unlimited on that dimension. `spendCap` reports the monthly cap on spend beyond the quota (set it with `PUT /v1/usage/spend-cap`).
          */
         get: operations["get_usage_summary"];
         put?: never;
@@ -8524,6 +8524,26 @@ export interface paths {
          * @description Puts the block's units back on sale: removed in the PMS first, then here. A block the PMS no longer has is removed here too. Refused with `422 pms_write_unsupported` where the provider cannot remove blocks, and `409 pms_writes_off` when the connection's write policy turns API writes off.
          */
         delete: operations["deleteUnitBlock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage/spend-cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the monthly spend cap
+         * @description Set, change or remove (`null`) the hard monthly cap on what the account spends on requests beyond its plan's included quota (billed from credits at $1 per 1,000 requests). Once this month's overage spend reaches the cap, requests past the quota get `402 spend_cap_reached` until the cap is raised or removed, or the month resets (UTC). Usage, billing, Connect and webhook deliveries are never blocked, so this call always works, even with the cap reached. A new cap applies within a minute. The cap covers the account and all its sub-workspaces; the account owner is emailed at 80% and 100% of it. `0` allows no spend beyond the quota. Also settable in Dashboard → Billing.
+         */
+        put: operations["set_usage_spend_cap"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13902,6 +13922,16 @@ export interface components {
                  */
                 resets_at?: string;
                 /**
+                 * @description Your monthly spend cap in USD. Present on `spend_cap_reached`.
+                 * @example 50
+                 */
+                spend_cap_usd?: number;
+                /**
+                 * @description Spent this month on requests beyond your plan's quota, in USD. Present on `spend_cap_reached`.
+                 * @example 50
+                 */
+                spent_usd?: number;
+                /**
                  * @description This month's requests extrapolated to the whole month — the usage `upgrade` was sized for. Present with `upgrade`.
                  * @example 2858
                  */
@@ -15219,6 +15249,35 @@ export interface components {
              * @example https://repull.dev/dashboard/billing?upgrade=starter
              */
             checkoutUrl?: string;
+        };
+        /** @description Your monthly cap on API spend beyond the plan's included requests (billed from credits at $1 per 1,000). Once `spentUsd` reaches `monthlyCapUsd`, requests past the quota get `402 spend_cap_reached` until the cap is raised or removed, or the month resets at `resetsAt`. Usage, billing, Connect and webhook deliveries are never blocked. Set it with `PUT /v1/usage/spend-cap` or in Dashboard → Billing. The account owner is emailed at 80% and 100% of the cap. The cap covers the account and all its sub-workspaces. */
+        SpendCap: {
+            /**
+             * @description The cap in USD; null = no cap.
+             * @example 50
+             */
+            monthlyCapUsd: number | null;
+            /**
+             * @description Spent this month (UTC) on requests beyond the plan's quota, in USD.
+             * @example 12.4
+             */
+            spentUsd: number;
+            /**
+             * @description Cap minus spend, never below 0; null without a cap.
+             * @example 37.6
+             */
+            remainingUsd: number | null;
+            /**
+             * @description Requests past the quota are being refused with `402 spend_cap_reached`.
+             * @example false
+             */
+            reached: boolean;
+            /**
+             * Format: date-time
+             * @description When the month, and the spend, reset.
+             * @example 2027-01-01T00:00:00.000Z
+             */
+            resetsAt: string;
         };
         /** @description Added to the body of every successful (2xx) JSON object response while the plan's last renewal payment failed (the subscription is past_due or unpaid). It never blocks a request: API access keeps working while Stripe retries the card. Tell the user: pay the invoice at `payUrl`, or update the card at `billingUrl`. It disappears once the invoice is paid. */
         BillingNotice: {
@@ -26165,6 +26224,7 @@ export interface operations {
                             /** @description Requests beyond your quota the current balance pays for. */
                             requestsCovered?: number;
                         };
+                        spendCap?: components["schemas"]["SpendCap"];
                         /** Format: date-time */
                         dailyResetsAt?: string;
                         /** Format: date-time */
@@ -50321,6 +50381,39 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_usage_spend_cap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The cap in USD (rounded to cents). `null` removes the cap.
+                     * @example 50
+                     */
+                    monthlyCapUsd: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The cap now in force, with this month's spend. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendCap"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
         };
     };
 }
