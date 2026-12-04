@@ -8970,8 +8970,8 @@ export interface components {
          *     The canonical (post-2026-05) shape uses nested `primaryGuest`, `occupancy`, `financials` blocks. The legacy flat fields (`guestId`, `totalPrice`, `currency`, `guestDetails`) remain populated for back-compat and are marked `deprecated` here. New consumers should read from the nested blocks; existing consumers continue to work unchanged.
          */
         Reservation: {
-            /** @description The connected account this reservation belongs to. List endpoint. */
-            account?: components["schemas"]["RecordAccount"];
+            /** @description The connected account this reservation belongs to. On the list and on `GET /v1/reservations/{id}`, resolved the same way for every platform. Null when it cannot be resolved. */
+            account?: components["schemas"]["RecordAccount"] | null;
             /** @description Internal Repull reservation ID */
             id: string;
             /** @description Internal Repull listing ID this reservation is on. */
