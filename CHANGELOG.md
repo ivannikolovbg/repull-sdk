@@ -3,6 +3,10 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.77 — 2026-12-04
+
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.76 — 2026-12-03
 
 - New: `DELETE /v1/channels/expedia/listings/{id}/closures`
