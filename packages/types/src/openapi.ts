@@ -1381,7 +1381,7 @@ export interface paths {
          *
          *     Pass `?include=thumbnail` to add `thumbnailUrl` to each listing — one extra column on the query that already runs, so a selection screen renders from a single request instead of one call per listing. `null` when the listing has no thumbnail stored. Combine comma-separated, e.g. `?include=amenities,thumbnail`.
          *
-         *     **Can this listing be written to?** Every connection carries `syncCategory` — Airbnb's own per-listing API sync decision (`sync_all`, `sync_rates_and_availability`, or `none`) — and `writable`, which is `false` exactly when that category is `none`. Airbnb authorises sync one listing at a time, so a connected account can still hold listings Airbnb refuses every write to; a write to one of those returns `403 listing_not_api_connected` before anything is sent, and reconnecting the account does not change it (the host must switch the listing on in Airbnb). Check `writable` here before a portfolio-wide push instead of discovering it one 403 at a time.
+         *     **Can this listing be written to?** Every connection carries `syncCategory` — Airbnb's own per-listing API sync decision (`sync_all`, `sync_rates_and_availability`, or `none`) — and `writable`, which is `false` exactly when that category is `none`. Airbnb authorises sync one listing at a time, so a connected account can still hold listings Airbnb refuses every write to; a write to one of those returns `403 listing_not_api_connected` before anything is sent, until Repull switches the listing on: reconnect the account with Full access (the import that follows switches every listing on), or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}` for one listing. There is no setting for it in Airbnb. Check `writable` here before a portfolio-wide push instead of discovering it one 403 at a time.
          *
          *     Inactive listings are left out unless `?status=inactive|all` asks for them; they then come back with identity fields only — `listingId`, `name`, `city`, `status`, `inactiveReason` (`plan_limit`, `unlisted_on_airbnb` or `deactivated`) and each connection's ids and account — so you can show the user what to activate. They keep syncing and are complete again once activated.
          *
@@ -1500,7 +1500,7 @@ export interface paths {
          *
          *     **Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `"unavailable"`. If an operation leaves it out, Repull sends `busy_subtype: "BLOCKED_BY_HOST"`; send `"OUTSIDE_RESERVATION"` for dates held by a booking made on another channel.
          *
-         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); the host must switch API sync on for it in Airbnb, reconnecting the account will not help. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
+         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
          *
          *     **Nights a reservation holds.** Airbnb receives every operation as sent, but Repull's calendar never opens a night a reservation (from any channel) holds, so the next calendar push from Repull closes that night on Airbnb again. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          */
@@ -1540,7 +1540,7 @@ export interface paths {
          *
          *     **Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `"unavailable"`. If an operation leaves it out, Repull sends `busy_subtype: "BLOCKED_BY_HOST"`; send `"OUTSIDE_RESERVATION"` for dates held by a booking made on another channel.
          *
-         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); the host must switch API sync on for it in Airbnb, reconnecting the account will not help. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
+         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
          *
          *     **Nights a reservation holds.** Airbnb receives every operation as sent, but Repull's calendar never opens a night a reservation (from any channel) holds, so the next calendar push from Repull closes that night on Airbnb again. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          */
@@ -9526,7 +9526,7 @@ export interface components {
             /** @example hostaway */
             provider?: string;
             /**
-             * @description `active` — connected and working. `pending` — still settling. `needs_permissions` — connected but the host must grant more access before it works (see `action`/`fixUrl`). An `active` connection can also carry an `action` (e.g. a Smoobu legacy API key that must be replaced with a key + secret before October 31, 2026). `error` — the last operation failed. `disconnected` — revoked or superseded.
+             * @description `active` — connected and working. `pending` — still settling. `needs_permissions` — connected but the host must grant more access before it works (see `action`/`fixUrl`). An `active` connection can also carry an `action` (e.g. a Smoobu legacy API key that must be replaced with a key + secret before October 31, 2026). `error` — the last operation failed. `disconnected` — revoked or superseded, or a Booking.com connection Booking.com stopped for every hotel (it syncs nothing until the hotel is reconnected).
              * @example active
              * @enum {string}
              */
@@ -13065,7 +13065,7 @@ export interface components {
              *
              *     - `sync_all` — Repull manages content, rates and availability.
              *     - `sync_rates_and_availability` — Repull manages rates and availability; listing content is managed by the host on Airbnb.
-             *     - `none` — the listing is **not** connected to Repull on Airbnb's side. Every write to it is refused with `403 listing_not_api_connected`; reconnecting the Airbnb account does not change this, the host must switch the listing on in Airbnb.
+             *     - `none` — the listing is **not** connected to Repull on Airbnb's side. Every write to it is refused with `403 listing_not_api_connected`; Repull switches it on through Airbnb's API (there is no setting for it in Airbnb): reconnect the account with Full access, or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}` for one listing.
              *
              *     `null` when the listing has not synced yet. Not to be confused with `syncEnabled`, which is a Repull-side flag and says nothing about what Airbnb accepts.
              * @example sync_all
@@ -13896,7 +13896,7 @@ export interface components {
                  */
                 retry_after?: number;
                 /**
-                 * @description The plan the request was counted against. Present on quota refusals (`rate_limit_exceeded`, `daily_limit_exceeded`, `credits_exhausted`).
+                 * @description The plan the request was counted against. Present on quota refusals (`rate_limit_exceeded`, `daily_limit_exceeded`, `credits_exhausted`) and on `billing_required`.
                  * @example free
                  */
                 tier?: string;
@@ -13931,6 +13931,12 @@ export interface components {
                  * @example 50
                  */
                 spent_usd?: number;
+                /**
+                 * Format: uri
+                 * @description Where to pay for the plan: the payment link set for your account, or the dashboard billing page. Present on `billing_required` (HTTP 402).
+                 * @example https://repull.dev/dashboard/billing
+                 */
+                billing_url?: string;
                 /**
                  * @description This month's requests extrapolated to the whole month — the usage `upgrade` was sized for. Present with `upgrade`.
                  * @example 2858
@@ -19436,7 +19442,7 @@ export interface components {
         /**
          * @description The write cannot be made through the API, and retrying will not change that. Three cases:
          *
-         *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. **Reconnecting the Airbnb account does not fix this** — the host must open the listing in Airbnb and connect it there. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
+         *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. There is no setting for this in Airbnb: Repull switches sync on through Airbnb's API, which needs a Full access connection. If the account is connected Read only or with Messaging & reviews, reconnect it with Full access; the import that follows switches every listing on. On a Full access account, `POST /v1/channels/airbnb/listings/{id}` with `{"action": "relist", "airbnbConnectionId": <id>}` switches one listing on. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
          *     - `connection_reauth_required` — Airbnb no longer accepts this connection at all: the host's authorization expired or was revoked, or a token refresh was refused. Reconnect Airbnb at https://repull.dev/dashboard/connections (or `POST /v1/connect/airbnb`), then retry.
          *     - `listing_inactive` — the listing is inactive. It keeps syncing, but cannot be read or changed through the API until it is activated with `PATCH /v1/listings/{id}` `{"active": true}`.
          */
@@ -19532,6 +19538,19 @@ export interface components {
          *     No `Retry-After` header — backoff doesn't fix this.
          */
         PaymentRequired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
+         * @description This account needs a paid plan to keep using the API (`billing_required`). The account is on the Free plan and has been marked as needing a paid plan for how it uses Repull. Every API request is refused with this 402, and webhook deliveries are paused, until the plan is paid; then requests resume within a minute and the held webhook events are delivered, with nothing to clear by hand.
+         *
+         *     `billing_url` is where to pay (the payment link set for your account, or `https://repull.dev/dashboard/billing`). `GET`/`POST /v1/billing`, `/v1/usage/*`, `/v1/health` and read-only `GET /v1/connect/*` keep working. Your connections keep syncing meanwhile, so no data is lost. No `Retry-After`: waiting does not change the answer.
+         */
+        BillingRequired: {
             headers: {
                 [name: string]: unknown;
             };
