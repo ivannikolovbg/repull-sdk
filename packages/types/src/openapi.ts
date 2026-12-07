@@ -1954,7 +1954,7 @@ export interface paths {
          *
          *     **Pure DB read** — never calls Airbnb. Refresh with `POST` on this path. `dataFreshness` reports when each account's ledger was last refreshed.
          *
-         *     Lines on listings that are inactive in Repull (not billed) are not served: each payout's lines on them collapse into ONE `type: "inactive_listings"` line with their count (`collapsedLineCount`) and summed `amount`, and no confirmation code, reservation, guest or listing — so the payout keeps its `paidOutAmount` and its lines still sum to it. Unpaid lines on inactive listings are left out. Activate the listings to see each line. Lines Repull cannot match to a reservation keep `reservationId: null`.
+         *     Nothing about a listing that is inactive in Repull (not billed) is served — no lines, no counts, no totals: its lines are left out, paid or not; a payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A line tied to no listing (an account-level adjustment) is served only when its account has an active listing; a line on an Airbnb listing not in Repull at all is served. Activate the listings to see each line. Lines Repull cannot match to a reservation keep `reservationId: null`.
          *
          *     **Not in Airbnb's transaction history** (listed in `unavailableFields`): taxes Airbnb collects and remits itself, and the guest-paid total (see the reservation's financial breakdown); pass-through occupancy tax paid to the host does appear, as its own `Pass Through Tot` lines, the original line a refund or reversal reverses (it names the stay and the resolution), and currency-conversion amounts (only the payout currency is reported).
          */
@@ -2665,6 +2665,8 @@ export interface paths {
          *
          *     `amenities` is accepted as another name for `facilities`, and `descriptions` for `description`.
          *
+         *     **Properties connected through the Booking.com Extranet login.** Booking.com's content API does not answer for them, so `facilities` and `policies` come from what Repull reads off the Extranet once a day, in the same shape, with `source: "extranet"` and `readAt`. Facilities list only what is present, with each one's `name` and `category`; `room_id` returns that room's amenities. Policies add each policy's `name`, `prepaymentDescription`, `nonRefundable` and the `ratePlans` that use it (`policyCode` is null), and the response adds `rules`: check-in and check-out times, house rules, children, age limit, internet, parking, damage deposit, extra charges, accepted cards and how guests get in. Other types, and every write, answer `422 not_available_on_extranet`; before the first read, `409 content_not_synced`. Neither means the connection needs reconnecting.
+         *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
          *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
@@ -2691,7 +2693,7 @@ export interface paths {
          *     What each `type` takes:
          *
          *     - `description`: `text`, optional `language` (default `en`).
-         *     - `facilities`: `facilities: [{ facility_id | room_facility_id, state: "PRESENT" | "MISSING", instances? }]`. Facilities you do not send stay as they are.
+         *     - `facilities`: `facilities: [{ facilityId | roomFacilityId, state: "PRESENT" | "MISSING", instances? }]` — the ids `GET ?type=facilities` returns. Facilities you do not send stay as they are.
          *     - `photos`: `photos: [{ url }]`, uploaded in the background. With `room_id`, send `photo_ids` instead to add photos that have finished processing to that room.
          *     - `settings`: `settings: { <block>: {…} }`, for example `{ "pets": { "pets_allowed": "PETS_ALLOWED" } }`. Each block is written separately and reported in `results`.
          *     - `policies`: `policyCode` (152 = free cancellation at any time, 1 = non-refundable, …), optional `prepaymentRequired`; add `policyId` to change an existing policy. A property holds at most 7 policies and none can be deleted.
@@ -5008,7 +5010,7 @@ export interface paths {
         };
         /**
          * List Booking.com transactions (settlement ledger)
-         * @description The Booking.com settlement ledger for this workspace: every payout (Payments by Booking.com → bank transfer) and reservation charge, with the gross the guest paid, Booking's commission and payments service fee, and the net paid out, each tied to its reservation. Official Connectivity-API and extranet-connected accounts are returned together as one Booking.com — there is no `booking_extranet` distinction and nothing extra to request. Cursor-paginated, newest first. (For all channels at once, use `/v1/transactions`.) Rows on listings that are inactive in Repull (not billed) are not served: a payout's rows on them collapse into ONE `type: "inactive_listings"` row with their count (`collapsedLineCount`) and summed `amount`, and no confirmation code, reservation or listing — so a payout's rows still sum to it; rows on inactive listings that belong to no payout are left out. A payout statement that lists an inactive listing's booking is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see each row.
+         * @description The Booking.com settlement ledger for this workspace: every payout (Payments by Booking.com → bank transfer) and reservation charge, with the gross the guest paid, Booking's commission and payments service fee, and the net paid out, each tied to its reservation. Official Connectivity-API and extranet-connected accounts are returned together as one Booking.com — there is no `booking_extranet` distinction and nothing extra to request. Cursor-paginated, newest first. (For all channels at once, use `/v1/transactions`.) Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; an Airbnb payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see their rows.
          */
         get: operations["list_booking_transactions"];
         put?: never;
@@ -5028,7 +5030,7 @@ export interface paths {
         };
         /**
          * List transactions & payments (unified ledger)
-         * @description Every channel's money in one ledger: payouts that reached the host, reservation charges, refunds and adjustments, across Airbnb, Booking.com and Vrbo. Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them. A payout row's `amount` is the net the host received; `grossAmount` is what the guest paid and `fees` the deductions (commission, payments service fee, processing fee). Cursor-paginated, newest first. Rows on listings that are inactive in Repull (not billed) are not served: a payout's rows on them collapse into ONE `type: "inactive_listings"` row with their count (`collapsedLineCount`) and summed `amount`, and no confirmation code, reservation or listing — so a payout's rows still sum to it; rows on inactive listings that belong to no payout are left out. A payout statement that lists an inactive listing's booking is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see each row.
+         * @description Every channel's money in one ledger: payouts that reached the host, reservation charges, refunds and adjustments, across Airbnb, Booking.com and Vrbo. Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them. A payout row's `amount` is the net the host received; `grossAmount` is what the guest paid and `fees` the deductions (commission, payments service fee, processing fee). Cursor-paginated, newest first. Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; an Airbnb payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see their rows.
          */
         get: operations["list_transactions"];
         put?: never;
@@ -5048,7 +5050,7 @@ export interface paths {
         };
         /**
          * Download the original payout statement
-         * @description Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_5463377687_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). Returns `403 listing_inactive` (with `reason: "statement_covers_inactive_listings"`) when the payout paid a booking on a listing that is inactive in Repull: a statement is the channel's original document and cannot be redacted, so it is served only when every listing it covers is active. The ledger shows that payout with its lines on inactive listings summed into one line.
+         * @description Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_5463377687_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). A statement is the channel's original document and cannot be redacted, so it is served only when every booking it lists is on an active listing: `404 not_found` when the payout paid only bookings on listings inactive in Repull (the ledger does not serve that payout either), and `403 listing_inactive` (with `reason: "statement_covers_inactive_listings"`) when it also paid some on active listings (the ledger shows those only).
          */
         get: operations["get_transaction_statement"];
         put?: never;
@@ -5068,7 +5070,7 @@ export interface paths {
         };
         /**
          * List Airbnb Resolution Center cases
-         * @description The host's Airbnb Resolution Center cases (AirCover / damage, extra-guest, refund and change requests), open and closed. Served from the database; `POST` this path to refresh from Airbnb. READ-ONLY upstream — Airbnb's Resolutions API is read-only; a claim is created, evidence added and status changed only in Airbnb's Resolution Center UI, not via API. Use this for visibility and action tracking (`suggestedActionText`). The money a resolution moved is in the transactions ledger as `Resolution Payout` / `Resolution Adjustment` rows sharing the same reference — join on `resolutionId`. Cursor-paginated, newest first. Cases whose stay is on a listing that is inactive in Repull are left out (they name the stay, the guest and the listing); activate the listing to see them.
+         * @description The host's Airbnb Resolution Center cases (AirCover / damage, extra-guest, refund and change requests), open and closed. Served from the database; `POST` this path to refresh from Airbnb. READ-ONLY upstream — Airbnb's Resolutions API is read-only; a claim is created, evidence added and status changed only in Airbnb's Resolution Center UI, not via API. Use this for visibility and action tracking (`suggestedActionText`). The money a resolution moved is in the transactions ledger as `Resolution Payout` / `Resolution Adjustment` rows sharing the same reference — join on `resolutionId`. Cursor-paginated, newest first. Cases whose stay is on a listing that is inactive in Repull are left out (they name the stay, the guest and the listing); activate the listing to see them. A case tied to no listing in the workspace is listed only when its Airbnb account has an active listing.
          */
         get: operations["list_airbnb_resolutions"];
         put?: never;
@@ -5092,7 +5094,7 @@ export interface paths {
         };
         /**
          * Get an Airbnb Resolution Center case
-         * @description One Airbnb Resolution Center case. `{id}` is the Airbnb resolution id (the `resolutionId` from the list, also a transaction's `reference`). Read-only (see the list endpoint). The amounts moved are in the transactions ledger — join `resolutionId` to a transaction's `reference`. 404 when it isn't in this workspace (POST the list endpoint to refresh first). Returns `403 listing_inactive` when the case's stay is on a listing that is inactive in Repull.
+         * @description One Airbnb Resolution Center case. `{id}` is the Airbnb resolution id (the `resolutionId` from the list, also a transaction's `reference`). Read-only (see the list endpoint). The amounts moved are in the transactions ledger — join `resolutionId` to a transaction's `reference`. 404 when it isn't in this workspace (POST the list endpoint to refresh first). Returns `403 listing_inactive` when the case's stay is on a listing that is inactive in Repull, and `404` for a case tied to no listing in the workspace when its Airbnb account has no active listing.
          */
         get: operations["get_airbnb_resolution"];
         put?: never;
@@ -6828,7 +6830,7 @@ export interface paths {
          *
          *     **From Repull's copy.** The ledger is read from the Vrbo account (the last 12 months of deposits, and the payouts scheduled for the next 6) and kept: a read answers from it at once. A copy over a day old — or never filled — answers and is refreshed in the background (`dataFreshness.reason`: `refreshing` / `never_synced`); `POST` refreshes it now.
          *
-         *     Lines on listings that are inactive in Repull (not billed) are not served: a deposit's bookings on them collapse into ONE `type: "inactive_listings"` line with their count (`collapsedLineCount`) and summed `amount`, and no booking, guest or listing — so the deposit keeps its `paidOutAmount` and its lines still sum to it. Scheduled payouts on inactive listings are left out. Activate the listings to see each line. **Not in Vrbo's payout reports** (`unavailableFields`): the fee split per booking, taxes, and the stay's nights and dates — see the reservation for those.
+         *     Nothing about a listing that is inactive in Repull (not billed) is served — no lines, no counts, no totals: its bookings and scheduled payouts are left out; a deposit that paid only such bookings is left out; a deposit that also paid active listings shows only those bookings, and its `amount` / `payout.paidOutAmount` are their sum, not the bank deposit. A line on no listing is served only when its Vrbo account has an active listing. Activate the listings to see their lines. **Not in Vrbo's payout reports** (`unavailableFields`): the fee split per booking, taxes, and the stay's nights and dates — see the reservation for those.
          */
         get: operations["listVrboTransactions"];
         put?: never;
@@ -8957,10 +8959,29 @@ export interface components {
             /** @description Payment lifecycle status (e.g. `pending`, `paid`, `refunded`). */
             paymentStatus?: string | null;
             /**
-             * @description Channel cancellation policy code, verbatim from the reservation. Airbnb codes look like `strict_14_with_grace_period`, `moderate`, `flexible`, `tiered_pricing_non_refundable`; Booking.com reports a numeric policy id. Omitted when the channel did not supply one.
+             * @description The cancellation policy the booking was made under, verbatim from the channel. Airbnb codes look like `strict_14_with_grace_period`, `moderate`, `flexible`, `tiered_pricing_non_refundable`. Booking.com reports a numeric policy id on an official connection, and on an Extranet connection the policy exactly as Booking.com shows it on the reservation (e.g. `The guest can cancel free of charge until 7 days before arrival. The guest will be charged 50% of the total price if they cancel in the 7 days before arrival.`). Omitted when the channel did not supply one.
              * @example strict_14_with_grace_period
              */
             cancellationPolicy?: string;
+            /**
+             * Format: date-time
+             * @description The last moment the guest can cancel free of charge (ISO 8601, UTC), worked out from the policy against the check-in date in the property's own time zone. `null` when cancelling is never free (non-refundable, or charged from the moment of booking) or the channel did not state the policy. Filled for Booking.com Extranet reservations.
+             * @example 2026-12-18T22:00:00.000Z
+             */
+            freeCancellationUntil?: string | null;
+            /** @description The channel rate plan the booking was sold on. `null` when the channel did not state it. Filled for Booking.com Extranet reservations; `id` is the Booking.com rate id, or `null` when the rate plan no longer exists on the property. */
+            ratePlan?: {
+                /**
+                 * @description Channel rate plan id (Booking.com rate id).
+                 * @example 70403228
+                 */
+                id: string | null;
+                /**
+                 * @description Rate plan name as the channel shows it, without the deals applied to the booking.
+                 * @example 3Nights Rate
+                 */
+                name: string | null;
+            } | null;
             host?: components["schemas"]["ReservationHostFinancials"];
             guest?: components["schemas"]["ReservationGuestFinancials"];
         };
@@ -13552,6 +13573,143 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description One Booking.com facility. `facilityId` is Booking.com's own facility id (the same ids `POST /v1/channels/booking/content` with `type: "facilities"` takes). With `room_id`, items carry `roomFacilityId` instead of `facilityId`. */
+        BookingContentFacility: {
+            /** @description Booking.com facility id, e.g. `109` (Air conditioning). Property facilities only. */
+            facilityId?: string;
+            /** @description Booking.com room facility id. Room facilities only (`room_id` sent). */
+            roomFacilityId?: string;
+            /**
+             * @description `PRESENT` when the property has it. Extranet-connected properties list only facilities that are present.
+             * @enum {string}
+             */
+            state?: "PRESENT" | "MISSING";
+            /** @description English name, as Booking.com shows it. Extranet-connected properties only. */
+            name?: string | null;
+            /** @description Booking.com facility group, e.g. `Safety & security`. Extranet-connected properties only. */
+            category?: string | null;
+            /** @description Booking.com's per-instance details, when it sends them. Official connection only. */
+            instances?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description One cancellation and prepayment policy of a Booking.com property. */
+        BookingContentPolicy: {
+            /** @description Booking.com policy id — the `policyId` on `GET /v1/channels/booking/properties/{id}/rooms` rates. Null for an Extranet policy that no rate plan uses. */
+            id?: string | null;
+            /** @description Booking.com cancellation-policy code (152 = free cancellation at any time, 1 = non-refundable, …). Null for Extranet-connected properties, where Booking.com shows the policy's terms instead of its code. */
+            policyCode?: number | null;
+            /** @description The cancellation terms, in Booking.com's words. */
+            description?: string | null;
+            /** @description Whether the guest pays in advance. */
+            prepaymentRequired?: boolean;
+            /** @description The property's general (default) policy. */
+            isDefault?: boolean;
+            /** @description Policy name, e.g. `Flexible - 7 days`. Extranet-connected properties only. */
+            name?: string | null;
+            /** @description When and how much the guest prepays, in Booking.com's words. Extranet-connected properties only. */
+            prepaymentDescription?: string | null;
+            /** @description Extranet-connected properties only. */
+            nonRefundable?: boolean;
+            /** @description The rate plans that use this policy. Extranet-connected properties only. */
+            ratePlans?: {
+                /** @description Booking.com rate plan id. */
+                rateId?: string;
+                name?: string | null;
+                /** @description Booking.com room ids the rate plan is sold on. */
+                roomIds?: string[];
+            }[];
+        };
+        /** @description House rules and stay terms as the property's Booking.com policies page states them. Extranet-connected properties only; null until that page has been read. */
+        BookingContentRules: {
+            checkIn?: {
+                /** @description `HH:MM` */
+                from?: string | null;
+                /** @description `HH:MM` */
+                until?: string | null;
+            };
+            checkOut?: {
+                /** @description `HH:MM` */
+                from?: string | null;
+                /** @description `HH:MM` */
+                until?: string | null;
+            };
+            /** @description e.g. `Pets are not allowed.` */
+            houseRules?: string[];
+            children?: {
+                allowed?: boolean | null;
+                minAge?: number | null;
+                cribs?: boolean | null;
+                extraBeds?: boolean | null;
+                /** @description Per-age prices for children in existing beds, cribs and extra beds. */
+                rules?: {
+                    /** @description `existing_bed`, `crib` or `extra_bed`. */
+                    bed?: string;
+                    fromAge?: number | null;
+                    toAge?: number | null;
+                    price?: string | null;
+                    /** @description e.g. `free`. */
+                    priceType?: string | null;
+                    /** @description e.g. `per_night`. */
+                    priceMode?: string | null;
+                }[];
+            };
+            ageRestriction?: {
+                minAge?: number | null;
+                maxAge?: number | null;
+            } | null;
+            internet?: string | null;
+            parking?: string | null;
+            damageDeposit?: string | null;
+            /** @description e.g. a city or environment fee not included in the price. */
+            additionalCharges?: string[];
+            acceptedCards?: string[];
+            /** @description How guests get in, and what to do if that fails. */
+            checkInMethod?: string[];
+            /** @description Longest stay in nights. */
+            maxLengthOfStay?: number | null;
+        };
+        /** @description `GET /v1/channels/booking/content`. The content sits under a key named for `type`. For a property connected through the Booking.com Extranet login, `facilities` and `policies` come from what Repull reads off the Extranet once a day, in the same shape, with `source: "extranet"` and `readAt`; other types answer `422 not_available_on_extranet`. */
+        BookingContentResponse: {
+            type: string;
+            propertyId: string;
+            /** @description Echoed when `room_id` was sent. */
+            roomId?: string;
+            /**
+             * @description Present only for Extranet-connected properties.
+             * @enum {string}
+             */
+            source?: "extranet";
+            /**
+             * Format: date-time
+             * @description When the data was read off the Extranet. Extranet-connected properties only.
+             */
+            readAt?: string | null;
+            /** @description `type=facilities`. */
+            facilities?: components["schemas"]["BookingContentFacility"][];
+            /** @description `type=policies`. Null for an Extranet property whose cancellation policies have not been read yet (its `rules` may already be there). */
+            policies?: components["schemas"]["BookingContentPolicy"][] | null;
+            /** @description `type=policies`, Extranet-connected properties only. */
+            rules?: components["schemas"]["BookingContentRules"] | null;
+            /** @description `type=photos`. */
+            photos?: {
+                [key: string]: unknown;
+            }[];
+            /** @description `type=description`. */
+            description?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description `type=settings`. */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description `type=contacts`. */
+            contacts?: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
         /** @description A single Airbnb amenity from the local cache. */
         AirbnbAmenity: {
             /** @description Airbnb amenity id (e.g. `wifi`, `bathroom_step_free_access`). */
@@ -14117,7 +14275,7 @@ export interface components {
             pagination: components["schemas"]["Pagination"];
             dataFreshness: components["schemas"]["AirbnbDataFreshness"];
         };
-        /** @description One line of the Airbnb settlement ledger: a Payout row (`isPayout: true`) or a line it paid. Money is in the payout currency; `amount` is signed (negative = taken back, e.g. an adjustment offset against this payout). A payout's lines sum to its `payout.paidOutAmount`. */
+        /** @description One line of the Airbnb settlement ledger: a Payout row (`isPayout: true`) or a line it paid. Money is in the payout currency; `amount` is signed (negative = taken back, e.g. an adjustment offset against this payout). A payout's lines sum to its `payout.paidOutAmount`. Nothing about a listing inactive in Repull is served: its lines are left out, a payout that paid only such lines is left out, and a payout that also paid active listings carries the sum of its active lines as its `amount` / `paidOutAmount`. */
         AirbnbTransaction: {
             /**
              * @description Stable id. A Payout row: Airbnb's payout id. A settled line: `<payoutId>:<type>:<confirmationCode>:<n>`. An upcoming line: `upcoming:<accountId>:<type>:<confirmationCode>:<date>:<n>`. Identical on every refresh; upsert on it.
@@ -14137,7 +14295,7 @@ export interface components {
              */
             status: "COMPLETED" | "RELEASED" | "UPCOMING";
             /**
-             * @description Airbnb's line type, verbatim: `Payout`, `Reservation`, `Adjustment`, `Resolution Payout`, `Resolution Adjustment`, `Cancellation Fee`, `Pass Through Tot`, … — or `inactive_listings`: the one line that stands for a payout's lines on listings inactive in Repull (see `onInactiveListing`).
+             * @description Airbnb's line type, verbatim: `Payout`, `Reservation`, `Adjustment`, `Resolution Payout`, `Resolution Adjustment`, `Cancellation Fee`, `Pass Through Tot`, ….
              * @example Reservation
              */
             type: string;
@@ -14184,7 +14342,7 @@ export interface components {
                 payoutDate: string | null;
                 /** @description Position within the payout, from 1. `null` on the Payout row and on unpaid lines. */
                 lineIndex: number | null;
-                /** @description On the Payout row only: the amount paid out. Its lines sum to it. */
+                /** @description On the Payout row only: the amount paid out. Its lines sum to it. When the payout also paid lines on listings inactive in Repull (not served), the sum of the lines served, not the bank transfer. */
                 paidOutAmount: number | null;
             };
             /** @example HMRQ8FC4YN */
@@ -14194,10 +14352,14 @@ export interface components {
             /** @description Airbnb listing id. */
             listingId?: string | null;
             listingName?: string | null;
-            /** @description `true` only on a `type: "inactive_listings"` line. Lines on listings that are inactive in Repull (not billed) are not served: each payout's lines on them collapse into ONE `inactive_listings` line carrying their count (`collapsedLineCount`) and summed `amount`, with no confirmation code, reservation, guest or listing. The payout keeps its `paidOutAmount` and its lines still sum to it. Unpaid lines on inactive listings are left out. Activate the listings to see each line. `false` on every other line. */
+            /**
+             * @deprecated
+             * @description Deprecated: always `false`. Lines on listings inactive in Repull (not billed) are never served, so no line is on one. Activate the listings to see their lines.
+             */
             onInactiveListing: boolean;
             /**
-             * @description On a `type: "inactive_listings"` line: how many lines on inactive listings it stands for. `null` on every other line.
+             * @deprecated
+             * @description Deprecated: always `null`. Lines on inactive listings are no longer summed into one line.
              * @example null
              */
             collapsedLineCount?: number | null;
@@ -14230,7 +14392,7 @@ export interface components {
              */
             platform: string | null;
             /**
-             * @description Transaction type: `Payout`, `Reservation`, `Refund`, … — or `inactive_listings`: the one row that stands for a payout's rows on listings inactive in Repull (see `onInactiveListing`).
+             * @description Transaction type: `Payout`, `Reservation`, `Refund`, ….
              * @example Payout
              */
             type?: string | null;
@@ -14279,7 +14441,7 @@ export interface components {
                 payoutId: string | null;
                 payoutDate: string | null;
                 /**
-                 * @description On a payout row: the net paid out to the host.
+                 * @description On a payout row: the net paid out to the host. When an Airbnb payout also paid lines on listings inactive in Repull (not served), the sum of the lines served, not the bank transfer.
                  * @example 18597.12
                  */
                 paidOutAmount: number | null;
@@ -14296,7 +14458,7 @@ export interface components {
                  */
                 statementId?: string | null;
                 /**
-                 * @description Why `statementUrl` is null although a statement is stored: `covers_inactive_listings` — the statement lists bookings on listings inactive in Repull, and a statement cannot be redacted (`GET /v1/transactions/{id}/statement` answers `403 listing_inactive`). Activate those listings to download it. Null otherwise.
+                 * @description Why `statementUrl` is null although a statement is stored: `covers_inactive_listings` — the statement also lists bookings on listings inactive in Repull, and a statement cannot be redacted (`GET /v1/transactions/{id}/statement` answers `403 listing_inactive`). Activate those listings to download it. Null otherwise.
                  * @example null
                  * @enum {string|null}
                  */
@@ -14306,10 +14468,14 @@ export interface components {
             confirmationCode?: string | null;
             reservationId?: number | null;
             listingId?: number | null;
-            /** @description `true` only on a `type: "inactive_listings"` row. Rows on listings inactive in Repull (not billed) are not served: a payout's rows on them collapse into ONE `inactive_listings` row with their count (`collapsedLineCount`) and summed `amount`, and no confirmation code, reservation, listing or Booking.com breakdown, so a payout's rows still sum to it. Rows on inactive listings that belong to no payout are left out. Activate the listings to see each row. */
+            /**
+             * @deprecated
+             * @description Deprecated: always `false`. Rows on listings inactive in Repull (not billed) are never served, so no row is on one. Activate the listings to see their rows.
+             */
             onInactiveListing?: boolean;
             /**
-             * @description On a `type: "inactive_listings"` row: how many rows on inactive listings it stands for. `null` on every other row.
+             * @deprecated
+             * @description Deprecated: always `null`. Rows on inactive listings are no longer summed into one row.
              * @example null
              */
             collapsedLineCount?: number | null;
@@ -16698,12 +16864,17 @@ export interface components {
             /** @description Other Booking.com properties this listing is also published under. Empty in the normal case. Pass one as `?hotel_id=` to read its rooms instead. */
             otherHotelIds?: string[];
             /**
-             * @description Where the rooms came from. `booking` — read live from Booking.com just now. `mirror` — Booking.com returned nothing usable, so these are the rooms and rate plans recorded at the last import; the ids are Booking.com's own and are safe to write against, but they can be stale and `maxPersons`, `policy`, `policyId`, `pricingType` and `isChildRate` come back `null` because only the live feed states them.
+             * @description Where the rooms came from. `booking` — read live from Booking.com just now. `mirror` — Booking.com returned nothing usable, so these are the rooms and rate plans recorded at the last import; the ids are Booking.com's own and are safe to write against, but they can be stale and `maxPersons`, `policy`, `policyId`, `pricingType` and `isChildRate` come back `null` because only the live feed states them. `extranet` — the property is connected with the Booking.com Extranet login: rooms and rate plans, with each rate plan's `policy` and `policyId`, as last read off the Extranet (once a day, see `readAt`); `maxPersons` and `pricingType` are `null`.
              * @enum {string}
              */
-            source?: "booking" | "mirror";
-            /** @description Why the live read was not used. Null when `source` is `booking`. */
+            source?: "booking" | "mirror" | "extranet";
+            /** @description Why the live read was not used. Null when `source` is `booking`. With `source: extranet`, set only while the rate plans have not been read yet. */
             mirrorReason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the rooms and rate plans were read off the Extranet. Present only with `source: extranet`.
+             */
+            readAt?: string | null;
             /** @description Empty only when Booking.com reports no rooms for this property AND nothing was recorded at the last import. A failed read is never an empty list — it is an error. */
             rooms?: {
                 /** @description Booking.com room id — use as `roomId` in an ARI update. */
@@ -24926,11 +25097,22 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BookingContentResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            /** @description `content_not_synced` — an Extranet-connected property whose facilities or policies have not been read yet. They are read once a day; try again later. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["UnprocessableEntity"];
         };
     };
@@ -41898,9 +42080,15 @@ export interface operations {
                             reservationId?: number | null;
                             listingId?: number | null;
                             vrboListingNumber?: string | null;
-                            /** @description `true` only on a `type: "inactive_listings"` line: the one line that stands for a deposit's bookings on listings inactive in Repull (count in `collapsedLineCount`, amounts summed, no booking, guest or listing). `false` on every other line. */
+                            /**
+                             * @deprecated
+                             * @description Deprecated: always `false`. Lines on listings inactive in Repull are never served, so no line is on one.
+                             */
                             onInactiveListing?: boolean;
-                            /** @description On a `type: "inactive_listings"` line: how many lines it stands for. `null` on every other line. */
+                            /**
+                             * @deprecated
+                             * @description Deprecated: always `null`. Lines on inactive listings are no longer summed into one line.
+                             */
                             collapsedLineCount?: number | null;
                             guestName?: string | null;
                             /** @description On an UPCOMING line: Vrbo's status for the payout (`Scheduled`, `Blocked`, …). */
