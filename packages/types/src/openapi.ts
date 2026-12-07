@@ -30187,6 +30187,33 @@ export interface operations {
                     };
                 };
             };
+            /** @description `vrbo_session_expired` — Vrbo signed the account out. Reconnect it (`POST /v1/connect`, provider `vrbo-login`), then retry. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `vrbo_error` — Vrbo did not answer. Retry in a few minutes. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `vrbo_busy` — Vrbo is limiting requests from this account. Retry after `retry_after` seconds (also sent as the `Retry-After` header). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listConnectionUnits: {
@@ -30236,6 +30263,33 @@ export interface operations {
                         /** @description How many listings the workspace has to map to. */
                         listing_options_total?: number;
                     };
+                };
+            };
+            /** @description `vrbo_session_expired` — Vrbo signed the account out. Reconnect it (`POST /v1/connect`, provider `vrbo-login`), then retry. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `vrbo_error` — Vrbo did not answer. Retry in a few minutes. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `vrbo_busy` — Vrbo is limiting requests from this account. Retry after `retry_after` seconds (also sent as the `Retry-After` header). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
