@@ -13387,6 +13387,15 @@ export interface components {
             cancellationReason?: string | null;
             /** Format: date-time */
             cancellationDate?: string | null;
+            /**
+             * Format: date-time
+             * @description The last moment the guest can cancel free of charge; null when not stated. Same value as `financials.freeCancellationUntil` on `GET /v1/reservations/{id}`.
+             */
+            freeCancellationUntil?: string | null;
+            /** @description The channel rate plan id the booking was sold on; null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
+            ratePlanId?: string | null;
+            /** @description The rate plan's name; null when not stated. Same as `financials.ratePlan.name` on `GET /v1/reservations/{id}`. */
+            ratePlanName?: string | null;
             hostNotes?: string | null;
             guestNotes?: string | null;
             internalNotes?: string | null;

@@ -9503,6 +9503,22 @@
             "format": "date-time",
             "nullable": true
           },
+          "freeCancellationUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The last moment the guest can cancel free of charge; null when not stated. Same value as `financials.freeCancellationUntil` on `GET /v1/reservations/{id}`."
+          },
+          "ratePlanId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The channel rate plan id the booking was sold on; null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`."
+          },
+          "ratePlanName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The rate plan's name; null when not stated. Same as `financials.ratePlan.name` on `GET /v1/reservations/{id}`."
+          },
           "hostNotes": {
             "type": "string",
             "nullable": true
