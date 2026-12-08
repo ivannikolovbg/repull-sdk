@@ -2596,7 +2596,9 @@ export interface paths {
         };
         /**
          * Read current Booking.com rates/availability/restrictions
-         * @description Read the current rate, availability, and restriction state for a Booking.com property so you can reconcile before writing with the PUT on this path. Keyed by `property_id` (the Booking hotel id), symmetric with the PUT.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own rates and availability API, so it answers only for properties on the official Booking.com connection. To read a listing's calendar on any channel and connection type, use `GET /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Read the current rate, availability, and restriction state for a Booking.com property so you can reconcile before writing with the PUT on this path. Keyed by `property_id` (the Booking hotel id), symmetric with the PUT.
          *
          *     Proxies Booking's `getRoomRateAvailability` — the returned fields (price, rooms-to-sell, min/max stay, closed-to-arrival/departure, stop-sell) are whatever Booking.com emits for the window. A listing-id-keyed equivalent is available at `GET /v1/channels/booking/listings/{id}/pricing`.
          *
@@ -2607,7 +2609,9 @@ export interface paths {
         get: operations["get_booking_availability"];
         /**
          * Update Booking.com rates/availability
-         * @description Write rates, availability and restrictions to a Booking.com property. `type` selects the write:
+         * @description **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own rates and availability API, so it works only for properties on the official Booking.com connection. To change a listing's calendar on any channel, use `PUT /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Write rates, availability and restrictions to a Booking.com property. `type` selects the write:
          *
          *     - `rates` — nightly prices, plus any length-of-stay / arrival restrictions sent with them.
          *     - `availability` — inventory (`availableRooms`), the stop-sell flag (`closed`), and restrictions. Omit `availableRooms` and `closed` for a restriction-only write.
@@ -2723,7 +2727,9 @@ export interface paths {
         };
         /**
          * List Booking.com conversations
-         * @description List Booking.com guest conversations. Cursor-paginated. Use the messaging POST to send a reply.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own messaging API, so it answers only for properties on the official Booking.com connection. To read guest messages from every channel and connection type, use `GET /v1/conversations` (`platform=booking` for Booking.com only) and `GET /v1/conversations/{id}/messages`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     List Booking.com guest conversations. Cursor-paginated. Use the messaging POST to send a reply.
          *
          *     Scoped to this workspace. With `property_id`, the property must be connected to this workspace — any other id returns `404 not_found`. Without it, only messages for this workspace's own Booking.com properties are returned.
          *
@@ -2733,7 +2739,9 @@ export interface paths {
         put?: never;
         /**
          * Send Booking.com message
-         * @description Send a text message in a Booking.com conversation as the host. Booking enforces content rules similar to Airbnb.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This sends through Booking.com's own messaging API, so it works only for properties on the official Booking.com connection. To message a guest on any channel and connection type, use `POST /v1/conversations/{id}/messages`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Send a text message in a Booking.com conversation as the host. Booking enforces content rules similar to Airbnb.
          *
          *     **Text only.** To send photos, use `POST /v1/conversations/{id}/messages` with `attachments` (JPEG or PNG, up to 10 MB each, with message text) — it uploads the files to Booking.com and records them in the conversation. Passing `attachments`, `attachment_ids` or `mediaUrl` here returns `422 attachments_not_supported` and sends nothing.
          *
@@ -2757,7 +2765,9 @@ export interface paths {
         };
         /**
          * List Booking.com reviews
-         * @description List guest reviews for a Booking.com property. Pass `property_id` (the Booking.com hotel id) as a query param — required.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own reviews API, so it answers only for properties on the official Booking.com connection. To read reviews from every channel and connection type, use `GET /v1/reviews` (`platform=booking` for Booking.com only). For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     List guest reviews for a Booking.com property. Pass `property_id` (the Booking.com hotel id) as a query param — required.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -2767,7 +2777,9 @@ export interface paths {
         put?: never;
         /**
          * Reply to Booking.com review
-         * @description Post a public host reply to a guest review on Booking.com. Booking allows one host reply per review — repeated POSTs are rejected by upstream.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own reviews API, so it works only for properties on the official Booking.com connection. To reply on any channel and connection type, use `POST /v1/reviews/{id}/reply`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Post a public host reply to a guest review on Booking.com. Booking allows one host reply per review — repeated POSTs are rejected by upstream.
          *
          *     Booking.com does NOT support host-authored reviews of guests via the API (platform-level limitation), so this endpoint is reply-only.
          *
@@ -2833,7 +2845,9 @@ export interface paths {
         };
         /**
          * Get Booking.com charges
-         * @description Fetch the extra-charge set (cleaning fee, resort fee, city tax, etc.) configured for a Booking.com property. Pass the Booking.com `property_id` as a query param — required.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own charges API, which is available only on the official Booking.com connection; there is no unified equivalent. What a guest was charged on a stay is in the reservation's price breakdown on `GET /v1/reservations/{id}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Fetch the extra-charge set (cleaning fee, resort fee, city tax, etc.) configured for a Booking.com property. Pass the Booking.com `property_id` as a query param — required.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -2842,7 +2856,9 @@ export interface paths {
         get: operations["get_booking_charges"];
         /**
          * Set Booking.com charges
-         * @description Replace the extra-charge set for a Booking.com property. The body carries the target `property_id` and the full `charges` array — Booking treats the write as a full replacement, so include every charge you want to keep.
+         * @description **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own charges API, which is available only on the official Booking.com connection. On an Extranet connection, change charges in the Booking.com Extranet. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         *
+         *     Replace the extra-charge set for a Booking.com property. The body carries the target `property_id` and the full `charges` array — Booking treats the write as a full replacement, so include every charge you want to keep.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -2895,7 +2911,7 @@ export interface paths {
          * Get Booking.com connection for a listing
          * @description Return the Booking.com connection record(s) for a Repull listing — the linked Booking hotel id, sync flags, markup, sync category, suspension state, and the Booking room the mapping runs through.
          *
-         *     `id` is a **Repull listing id**, not a Booking.com hotel id, despite the `properties` segment. (The hotel-id surface is `/v1/channels/booking/availability`.) The mapping is read from wherever the Connect flow recorded it — `listings_booking_rooms` for anything mapped through `POST /v1/connect/booking/map-rooms`, which is essentially every live mapping.
+         *     `id` is a **Repull listing id**, not a Booking.com hotel id, despite the `properties` segment. (The hotel-id surface is `/v1/channels/booking/availability`.) The mapping is read from wherever the Connect flow recorded it — `listings_booking_rooms` for anything mapped through `POST /v1/connect/booking/map-rooms`, which is essentially every live mapping. A listing on a room of a property connected through the Booking.com Extranet login is returned the same way, as `GET /v1/channels/booking/properties` lists it (each row's `id` is then the Extranet connection's id).
          *
          *     An ARRAY, because one listing can be published under several Booking.com properties at once; `mappedVia` says which record carries each mapping. A listing with no Booking.com mapping returns 404, and the message says which id space the path takes.
          *
@@ -2969,7 +2985,9 @@ export interface paths {
         put?: never;
         /**
          * Booking.com property setup actions
-         * @description Action-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.
+         * @description **Official Booking.com connection only (raw Booking.com data).** Every action uses Booking.com's own property management API, so it works only for properties on the official Booking.com connection. An action on a `property_id` connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.
+         *
+         *     Action-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.
          *
          *     ## Opening a property
          *
@@ -9505,7 +9523,7 @@ export interface components {
             pms?: string | null;
             /** @description Internal Repull listing id the review is attached to. */
             listingId?: string | null;
-            /** @description The source channel's own listing/property id for this review (Booking.com hotel/property id, Airbnb listing id, …). Pass this as `property_id` to `POST /v1/channels/booking/reviews` to post a host reply — it is the bridge from a unified review straight to the provider-specific reply call. `null` when the source listing id has not been mirrored yet. */
+            /** @description The source channel's own listing/property id for this review (Booking.com hotel/property id, Airbnb listing id, …). To post a host reply on any channel and connection type, use `POST /v1/reviews/{id}/reply`; this id is what the raw `POST /v1/channels/booking/reviews` takes as `property_id` (official Booking.com connection only). `null` when the source listing id has not been mirrored yet. */
             providerPropertyId?: string | null;
             reservationId?: string | null;
             /** @description Channel-side confirmation code for the reservation being reviewed. */
@@ -25039,6 +25057,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["BookingUpstreamError"];
         };
@@ -25205,6 +25224,7 @@ export interface operations {
             };
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     send_booking_message: {
@@ -25238,7 +25258,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
-            /** @description `attachments_not_supported` — the body carried a file field. This endpoint sends text only; nothing was sent. */
+            /** @description `not_available_on_extranet` — the property is connected through the Booking.com Extranet login; `fix` names the endpoint to use instead. `attachments_not_supported` — the body carried a file field. This endpoint sends text only; nothing was sent. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25272,6 +25292,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -25420,6 +25441,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -25454,6 +25476,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -25695,7 +25718,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. */
+            /** @description `not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. */
             422: {
                 headers: {
                     [name: string]: unknown;
