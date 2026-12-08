@@ -18471,11 +18471,6 @@ export interface components {
             listingId: number;
             /** @description Optional. When present, must match the Airbnb listing's host id — guards against mapping the wrong host's listing. */
             hostId?: string;
-            /**
-             * @description Whether the resulting platform link has sync enabled.
-             * @default true
-             */
-            syncEnabled: boolean;
         };
         /** @description Id fields are strings (API-wide convention — bigint ids are stringified to avoid 53-bit JS-number precision loss). */
         MapAirbnbListingResponse: {
@@ -18501,11 +18496,6 @@ export interface components {
             listingId: number | null;
             /** @description Optional. When present, must be the Booking.com property the room belongs to — guards against mapping a room of the wrong property when looping over several. */
             hotelId?: string;
-            /**
-             * @description Whether the resulting channel link has sync enabled.
-             * @default true
-             */
-            syncEnabled: boolean;
         };
         /** @description Id fields are strings (API-wide convention — bigint ids are stringified to avoid 53-bit JS-number precision loss). */
         MapBookingRoomResponse: {
