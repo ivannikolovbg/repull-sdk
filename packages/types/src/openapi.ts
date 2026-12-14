@@ -216,7 +216,7 @@ export interface paths {
         };
         /**
          * Get reservation details
-         * @description Returns the full record for a single reservation, scoped to the authenticated workspace. Response shape is identical to a single row in `GET /v1/reservations` so SDK consumers can use the same type for both. Returns **404** if the id does not exist OR belongs to a different workspace — the API never differentiates the two so caller can't enumerate other workspaces' ids.
+         * @description Returns the full record for a single reservation, scoped to the authenticated workspace. Response shape is identical to a single row in `GET /v1/reservations` so SDK consumers can use the same type for both, plus `capabilities`: which reservation actions (accept, decline, cancel, report a no-show or an invalid card, change the stay, report misconduct) work on it right now, and the channel's time window for the window-bound ones. Returns **404** if the id does not exist OR belongs to a different workspace — the API never differentiates the two so caller can't enumerate other workspaces' ids.
          *
          *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
@@ -234,6 +234,8 @@ export interface paths {
          *
          *     **Any other stay** drives the same command path the dashboard does, so the side effects come with it: the change audit is appended, bound task due dates re-sync, the old calendar dates unblock and the new ones block, the conversation's cached listing is invalidated, and `reservation.updated` fires — which is what revokes and re-issues the door code.
          *
+         *     **A Booking.com booking after check-in** (connected directly on the official Booking.com connection, confirmed, check-in date today or earlier in the property's time zone): `checkOut` and/or `total` — and nothing else — change the stay **on Booking.com** (a stay change: the guest leaves earlier or later, at a new total for the whole stay). Booking.com does not recount availability for it, so Repull reprices and recounts the nights and pushes them to your channels; the response carries `stayChange` with Booking.com's answer. Booking.com refuses it for properties on Booking.com payments (Repull cannot see which those are): that comes back as `422 channel_rejected` with Booking.com's text, as does any other refusal. A property connected only through the Booking.com Extranet login answers `422 not_available_on_extranet`. Any other change to a Booking.com booking, and every change before check-in, is the channel's (`409 reservation_owned_by_channel`). `total` on any other reservation is refused by name (`422 unsupported_field`). `GET /v1/reservations/{id}` → `capabilities.canChangeStay` says whether it applies.
+         *
          *     Supply at least one field; an empty body returns 422 rather than a 200 that changed nothing.
          *
          *     **Moving and re-dating in one call is one operation.** Send `listingId` together with `checkIn`/`checkOut` and it is applied as a single move, so the access code is re-issued once rather than twice.
@@ -245,7 +247,7 @@ export interface paths {
          *     | Field | Why |
          *     |---|---|
          *     | `guest` / `guestDetails` | Guest name, email and phone live on the guest record. The underlying command has no branch for them, so accepting them would return a success that changed nothing. |
-         *     | `pricing` / `totalPrice` / `currency` | Repricing writes the price breakdown, the pricing row and a pricing-history entry. It belongs to its own endpoint. |
+         *     | `pricing` / `totalPrice` / `currency` | Repricing writes the price breakdown, the pricing row and a pricing-history entry. It belongs to its own endpoint. (The one exception is `total` in a Booking.com stay change, above.) |
          *     | `status` | Not a field. Cancelling, confirming and checking out are separate operations with materially different side effects — cancellation issues a credit refund and revokes access codes. |
          *     | `platform` | Immutable: it records where the booking actually originated. |
          *     | `notes` | `internal_notes` is an append-only audit trail the system writes on every change. |
@@ -2143,6 +2145,8 @@ export interface paths {
          *     Send `Idempotency-Key` to make a retry safe.
          *
          *     Returns `403 listing_inactive` when the listing is inactive.
+         *
+         *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId` on `GET /v1/channels/airbnb/listings/{id}`), `neighborhood_overview` and `transit` belong to the property: Repull writes them there, so they apply to **every room** of it — the property keeps one copy, not one per `locale` — and writes `name`, `summary`, `space`, `access`, `interaction`, `notes` and `house_rules` to this listing in `locale`. `appliedTo` says which went where.
          */
         put: operations["updateAirbnbListingDescription"];
         post?: never;
@@ -2345,7 +2349,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Deactivate or reactivate a listing
+         * Deactivate or reactivate a listing, or set its units (Airbnb multi-unit)
          * @description Toggle a listing's active state. Send `{ "active": false }` to **deactivate** (exclude the listing from Repull) or `{ "active": true }` to **reactivate** it.
          *
          *     "Deactivate" keeps the listing row — it is NOT a hard delete, and it NEVER touches the upstream channel (Airbnb / Hospitable / Booking.com). Repull only mutates its own copy of the inventory. Activating opens the listing's Booking.com property if Booking.com still has it in a build stage and its check passes; `bookingProperties` in the response says what happened. Deactivating is the self-serve way to get back under the plan-listings cap without paying.
@@ -2355,6 +2359,8 @@ export interface paths {
          *     Idempotent: setting a listing to the state it's already in returns 200.
          *
          *     To change many listings at once, all or nothing, use `POST /v1/listings/status`.
+         *
+         *     **Airbnb multi-unit (`unitCount`).** Send `{ "unitCount": N }` (2 or more) to make an Airbnb listing sell N identical units, in step with every other channel. The listing must be linked to Airbnb through a Full access connection and must not be an Airbnb `house`. Repull sets the total on Airbnb, tags the listing with the Repull hotel id, and in the same step pushes the recount of the whole calendar window to every channel in one batch, so nights holding reservations never reopen. From then on every booking, change or cancellation sends the units left to Airbnb (`available_count`) and Booking.com; channels without unit counts (Vrbo) stay open while at least 1 unit is left. Airbnb's and Booking.com's own counts never turn this on. `capabilities.inventory.unitsToSell` on `GET /v1/listings/{id}` reports the result. Refusals change nothing: `422 airbnb_rejected` (Airbnb `house`, or Airbnb refused the total), `409 managed_by_pms`, `403 listing_not_api_connected` (Read only or Messaging & reviews connection), `409 invalid_state` (units from another source), `403 forbidden` (not open to the workspace yet).
          */
         patch: operations["updateListingActive"];
         trace?: never;
@@ -2384,6 +2390,8 @@ export interface paths {
          *     Cross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403. This endpoint is served even when the account is over the plan-listings cap, since editing content on a listing you already own never grows the portfolio.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *
+         *     **Airbnb properties.** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), `appliedTo.property` names the changed sections Airbnb holds at the property level (`address`, `checkInOut`, `policies`): on Airbnb they are the same for every room of the property. `property` is `[]` for any other listing.
          */
         put: operations["updateListingContent"];
         post?: never;
@@ -3670,6 +3678,8 @@ export interface paths {
          *     **Not exposed by Airbnb.** The pre-reservation message and automatic stay extension have no field on Airbnb's `booking_settings` resource, so neither can be read or written here; set the pre-reservation message in the Airbnb host dashboard, and handle extensions through `/v1/channels/airbnb/alterations`. The same-day cutoff is Airbnb's advance-notice hours counted back from 11:59 PM on the check-in day: read it as `advanceNotice.sameDayCutoff` (e.g. `23:00`) or `advanceNotice.hours` (e.g. `1`), and write either one.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive — an inactive listing keeps syncing but cannot be read or changed through the API until it is activated.
+         *
+         *     **Grouped listings (Airbnb properties).** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), check-in/out, Instant Book and the cancellation settings (policies and the non-refundable option) are read live from the property — what guests actually see — and listed in `propertyFields`; everything else is Repull's stored copy.
          */
         get: operations["get_airbnb_booking_settings"];
         /**
@@ -3681,6 +3691,8 @@ export interface paths {
          *     The body is validated before anything reaches Airbnb, so a bad value is a `422` naming the field rather than a failed upstream call. Unknown fields are refused rather than dropped.
          *
          *     **Two groups, applied in order.** Instant Book, check-in/out and the cancellation fields go to Airbnb's booking-settings resource. Advance notice, preparation time and booking window go to Airbnb's availability rules — Airbnb replaces that whole document, so Repull reads the current rules first and merges your change onto them, which is why setting a preparation time does not blank the listing's min/max nights. The response's `applied` array names the groups that were written.
+         *
+         *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId` is set), Airbnb ignores a listing-level change of `instantBook`, `checkIn`, `checkOut` and `cancellation` (both policies and the non-refundable option), so Repull writes those to the property — **the change reaches every room of the property** — and the stay rules (`advanceNotice`, `preparationTime`, `bookingWindow`) to this listing. `appliedTo` says which went where. The property only accepts the cancellation policies it is eligible for: any other is a `422 invalid_params` with `valid_values`, and nothing is written.
          *
          *     **Non-refundable is a percentage here, a factor on Airbnb.** Airbnb stores `non_refundable_price_factor` between 0.7 and 1.0; send `cancellation.nonRefundable.discountPercent` (0-30) and Repull converts — 10% becomes 0.9. `enabled: false` sets the factor to 1.0.
          *
@@ -3786,6 +3798,8 @@ export interface paths {
          *     Canonical property type (the value Repull keeps and republishes) is set with `PUT /v1/listings/{id}/content` under `details`; this endpoint writes straight to Airbnb.
          *
          *     Send `Idempotency-Key` to make a retry safe.
+         *
+         *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId`), `house_manual` and `directions` belong to the property: Repull writes them there, so they apply to **every room** of it, and the other fields to this listing. `appliedTo` says which went where.
          */
         put: operations["updateAirbnbListingDetails"];
         post?: never;
@@ -4952,7 +4966,7 @@ export interface paths {
         };
         /**
          * List hotels
-         * @description Your workspace's hotels: hotels from a hotel PMS (Cloudbeds, Mews) and Booking.com properties with several room types or rooms. Each room type is a listing — `GET /v1/hotels/{id}` lists them with their room counts. A hotel itself is never booked: availability, prices and reservations live on its room types. See the Hotels & multi-unit guide.
+         * @description Your workspace's hotels: hotels from a hotel PMS (Cloudbeds, Mews), Booking.com properties with several room types or rooms, and Airbnb properties (listings Airbnb grouped by host and address, id `airbnb:<propertyId>`). Each room type is a listing — `GET /v1/hotels/{id}` lists them with their room counts. A hotel itself is never booked: availability, prices and reservations live on its room types. See the Hotels & multi-unit guide.
          */
         get: operations["listHotels"];
         put?: never;
@@ -6885,6 +6899,8 @@ export interface paths {
          * Update the Airbnb cancellation policy
          * @description Set any of `shortStayPolicy`, `longStayPolicy`, `nonRefundable` (`{ enabled, discountPercent }`, 0–30%). The same write as `PUT …/booking-settings` `{ "cancellation": … }`; the answer is the policy Airbnb holds after it.
          *
+         *     On a listing Airbnb has grouped into a property (`airbnbPropertyId`), the whole cancellation setting — both policies and the non-refundable option — is the property's: it is written there and applies to **every room** of it (`appliedTo.property`). Only policies the property is eligible for are accepted — any other is a `422 invalid_params` with `valid_values`, and nothing is written.
+         *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          */
         put: operations["update_airbnb_listing_cancellation"];
@@ -6935,6 +6951,8 @@ export interface paths {
          * @description The listing's house rules under the names Vrbo's `GET /v1/channels/vrbo/listings/{id}/house-rules` uses: check-in and check-out times, guest capacity, whether children, infants, pets, smoking and events are allowed, Airbnb's "things to know" (`expectations`), and the written rules per language. **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         *
+         *     **Grouped listings:** when Airbnb has grouped the listing into a property (`airbnbPropertyId`), the fields the property owns are read live from it and named in `propertyFields`.
          */
         get: operations["get_airbnb_house_rules"];
         /**
@@ -6942,6 +6960,8 @@ export interface paths {
          * @description Write the house rules text for one language — the same write as `PUT …/descriptions` `{ locale, description: { house_rules } }`, with the same answer (`written`, `blockedFields`). On Airbnb the check-in and check-out times are booking settings: set them with `PUT …/booking-settings`. Whether pets, smoking, events or children are allowed is set in the Airbnb app.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         *
+         *     On a listing Airbnb has grouped into a property (`airbnbPropertyId`), the written house rules still belong to the listing (the property keeps no written house rules), so `appliedTo.property` is `[]`; pets, events and check-in/out are the property's.
          */
         put: operations["update_airbnb_house_rules"];
         post?: never;
@@ -6963,6 +6983,8 @@ export interface paths {
          * @description The listing's address, map pin, directions and whether guests see the exact location — the same section as `GET /v1/channels/vrbo/listings/{id}/location`. Read-only: Airbnb changes a listed address only in its own flow in the host app (`addressEditable: false`). **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         *
+         *     **Grouped listings:** when Airbnb has grouped the listing into a property (`airbnbPropertyId`), the fields the property owns are read live from it and named in `propertyFields`.
          */
         get: operations["get_airbnb_location"];
         put?: never;
@@ -8573,6 +8595,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reservations/guest-misconduct-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List guest misconduct categories
+         * @description Booking.com's guest misconduct categories, with their subcategories and the extra fields a category takes (the property-damage category takes `damage` on `POST /v1/reservations/{id}/guest-misconduct`). The list is Booking.com's and the same for every property; Repull reads it from Booking.com at most once a day (`fetchedAt`).
+         */
+        get: operations["list_guest_misconduct_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reservations/{id}/guest-misconduct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report guest misconduct
+         * @description Report a guest's misconduct — property damage, house rules broken, and the other categories Booking.com lists — to **Booking.com**, on the official Booking.com connection. Pick the category (and subcategory) from `GET /v1/reservations/guest-misconduct-categories`; the property-damage category also takes `damage`. Booking.com takes it from the check-in date until 7 days after the check-out date. The booking itself does not change.
+         *
+         *     Expedia and other channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportMisconduct` says beforehand whether it applies.
+         *
+         *     Send `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.
+         */
+        post: operations["report_guest_misconduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reservations/{id}/invalid-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report an invalid card
+         * @description Report that the guest's card is invalid (expired, wrong number, declined), or cancel the booking because it is. **Booking.com** only, on the official Booking.com connection.
+         *
+         *     - **`{}`** (or `"cancel": false`): Booking.com emails and texts the guest asking for a new card. Booking.com takes it from the booking until 00:00 on the check-in date (property time), for the whole reservation. `financials.cardStatus` and `reservation.card.status_changed` follow what Booking.com does next.
+         *     - **`"cancel": true`**: Booking.com cancels the booking because the card is invalid (usually after the guest did not give a new one). The reservation becomes `status: cancelled` with `statusDetail: cancelled_invalid_card`, its nights reopen on your other channels (`released`), and `reservation.cancelled` fires with `cancelledIn: "channel"`.
+         *
+         *     Expedia and other channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportInvalidCard` says beforehand whether it applies.
+         *
+         *     Send `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.
+         */
+        post: operations["report_invalid_card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reservations/{id}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a no-show
+         * @description Report that the guest did not show up.
+         *
+         *     **Booking.com** (official Booking.com connection): sent to Booking.com as a no-show, for the whole reservation or for some of its rooms (`rooms`), optionally waiving the no-show fee (`waiveFees` — Booking.com then charges no commission for the booking). Booking.com takes it from 00:00 on the check-in date (property time) until 48 hours after the check-out date. **A no-show is final:** Booking.com releases the room and the booking cannot change any more, so the reservation becomes `status: cancelled` with `statusDetail: no_show`, its nights reopen on your other channels (`released`), and `reservation.cancelled` fires with `cancelledIn: "channel"`.
+         *
+         *     **Expedia**: Partner Central's no-show, the same as `POST /v1/channels/expedia/reservations/{code}` with `{"action":"no_show"}` (from check-in day). Send no body. While Partner Central is still working the answer is `202` with a `jobId` to read at `GET /v1/channels/expedia/jobs/{jobId}`.
+         *
+         *     Other channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportNoShow` says beforehand whether it applies, and `capabilities.windows.canReportNoShow` when.
+         *
+         *     Send `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.
+         */
+        post: operations["report_no_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8706,7 +8827,7 @@ export interface components {
              */
             minNights: number;
             /**
-             * @description Units still sellable that night. 1 or 0 for a single home. For a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing) the units left, e.g. 3 of 5 — see `GET /v1/listings/{id}/units`. `available` is false whenever this is 0.
+             * @description Units still sellable that night. 1 or 0 for a single home. For a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing, a Booking.com or Airbnb multi-unit listing) the units left, e.g. 3 of 5 — see `GET /v1/listings/{id}/units`. `available` is false whenever this is 0.
              * @example 1
              */
             availableUnits: number;
@@ -9006,6 +9127,12 @@ export interface components {
             } | null;
             host?: components["schemas"]["ReservationHostFinancials"];
             guest?: components["schemas"]["ReservationGuestFinancials"];
+            /**
+             * @description Booking.com bookings (Smart Pay at Property): Booking.com's view of the guest's card. `verified` — the card checked out; `check_failed` — Booking.com's first card check failed; `invalid` — the card was reported or found invalid; `pending_update` — the guest was asked for a new card and has not given one; `unknown` — Booking.com could not tell. `null` on every other channel, and on a Booking.com booking until Booking.com reports one. When it changes, `reservation.card.status_changed` fires.
+             * @example verified
+             * @enum {string|null}
+             */
+            cardStatus?: "verified" | "check_failed" | "invalid" | "pending_update" | "unknown" | null;
         };
         /** @description The rate plan the booking was sold on, with the inclusions the channel lists for it. */
         ReservationBookingRatePlan: {
@@ -9180,11 +9307,11 @@ export interface components {
              */
             status: "confirmed" | "pending" | "cancelled" | "completed";
             /**
-             * @description On a `cancelled` reservation: how it ended. `request_expired` — a booking request nobody answered in time (the channel's 24-hour window passed — Airbnb, Vrbo, Booking.com — or the check-in did), whether the channel reported it or we derived it. `declined` — the host declined the request. `request_voided` — the request was withdrawn or voided before anyone answered it. `verification_failed` — the guest failed Airbnb's identity verification. `hold_voided` — Airbnb voided a booking it was holding for the guest's payment or verification. `cancelled_by_guest` / `cancelled_by_host` / `cancelled_by_platform` — a booking cancelled by that party (`platform` is the channel itself, e.g. Airbnb support). Matches what the webhooks report for the same change. Absent on every other status, and on a cancellation whose channel gives no reason.
+             * @description On a `cancelled` reservation: how it ended. `no_show` — the host reported a no-show (`POST /v1/reservations/{id}/no-show`); Booking.com released the room and the booking cannot change any more. `cancelled_invalid_card` — the booking was cancelled because the guest's card was invalid (`POST /v1/reservations/{id}/invalid-card` with `cancel: true`). `request_expired` — a booking request nobody answered in time (the channel's 24-hour window passed — Airbnb, Vrbo, Booking.com — or the check-in did), whether the channel reported it or we derived it. `declined` — the host declined the request. `request_voided` — the request was withdrawn or voided before anyone answered it. `verification_failed` — the guest failed Airbnb's identity verification. `hold_voided` — Airbnb voided a booking it was holding for the guest's payment or verification. `cancelled_by_guest` / `cancelled_by_host` / `cancelled_by_platform` — a booking cancelled by that party (`platform` is the channel itself, e.g. Airbnb support). Matches what the webhooks report for the same change. Absent on every other status, and on a cancellation whose channel gives no reason.
              * @example declined
              * @enum {string}
              */
-            statusDetail?: "request_expired" | "declined" | "request_voided" | "verification_failed" | "hold_voided" | "cancelled_by_guest" | "cancelled_by_host" | "cancelled_by_platform";
+            statusDetail?: "request_expired" | "declined" | "request_voided" | "verification_failed" | "hold_voided" | "cancelled_by_guest" | "cancelled_by_host" | "cancelled_by_platform" | "no_show" | "cancelled_invalid_card";
             /**
              * @description Why a `pending` reservation is pending — who has to act next. `host_approval`: a booking request the host must accept or decline (see `respondBy`). `guest_payment`: Airbnb is waiting for the guest to pay, or the host approved a Booking.com inquiry and the guest has 24 hours to book (it reads `cancelled` / `request_expired` after that). `guest_verification`: Airbnb is holding the booking while the guest completes identity verification. The last two need no action from the host, and no `respondBy` is reported for them. Present only while `status` is `pending`; when it changes you receive `reservation.updated` with the previous raw status in `previousAttributes.status`, even if `status` stays `pending`.
              * @example guest_verification
@@ -9294,6 +9421,87 @@ export interface components {
             specialRequests?: string[];
             /** @description Who collects the guest's payment, and the virtual card the channel pays with. Filled for Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; Booking.com does not share the card's details, so a virtual card's fields are `null`). `null` when the channel did not state it. */
             paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
+            /** @description Only on `GET /v1/reservations/{id}` (absent on list rows and webhooks): which reservation actions work on it right now, and when the window-bound ones open and close. */
+            capabilities?: components["schemas"]["ReservationActionCapabilities"];
+        };
+        /**
+         * @description What the reservation actions can do on this reservation right now, so an app shows the right actions instead of learning from a `422` or `409`. Only on `GET /v1/reservations/{id}` (not on list rows or webhooks). The flags are booleans; for the actions a channel only takes inside a time window, `windows` carries that window under the same name, so an app can say when an action opens or closes. The channel still decides: a refusal comes back as `422 channel_rejected` with its reason.
+         *
+         *     Booking.com reports need the official Booking.com connection (not an Extranet login). Booking.com's windows, in the property's time zone: no-show from 00:00 on the check-in date until 48 hours after the check-out date; invalid card from the booking until 00:00 on the check-in date; stay change from 00:00 on the check-in date; guest misconduct from the check-in date until 7 days after the check-out date. Expedia: no-show from 00:00 on the check-in date.
+         * @example {
+         *       "canAccept": false,
+         *       "canDecline": false,
+         *       "canCancel": false,
+         *       "canReportNoShow": true,
+         *       "canReportInvalidCard": false,
+         *       "canChangeStay": true,
+         *       "canReportMisconduct": true,
+         *       "windows": {
+         *         "canReportNoShow": {
+         *           "from": "2026-12-19T23:00:00.000Z",
+         *           "until": "2026-12-24T23:00:00.000Z"
+         *         },
+         *         "canReportInvalidCard": {
+         *           "from": "2026-11-01T10:00:00.000Z",
+         *           "until": "2026-12-19T23:00:00.000Z"
+         *         },
+         *         "canChangeStay": {
+         *           "from": "2026-12-19T23:00:00.000Z",
+         *           "until": null
+         *         },
+         *         "canReportMisconduct": {
+         *           "from": "2026-12-19T23:00:00.000Z",
+         *           "until": "2026-12-29T23:00:00.000Z"
+         *         }
+         *       }
+         *     }
+         */
+        ReservationActionCapabilities: {
+            /** @description `POST /v1/reservations/{id}/accept` would accept it: a pending booking request (`pendingReason: host_approval`) that has not lapsed, on Airbnb, Vrbo, Booking.com (official connection) or a PMS that answers requests. */
+            canAccept: boolean;
+            /** @description `POST /v1/reservations/{id}/decline` would decline it (the same requests as `canAccept`). */
+            canDecline: boolean;
+            /** @description `POST /v1/reservations/{id}/cancel` cancels it where it lives: a direct, website or owner booking, or one made in a PMS whose API cancels, that has not checked out. A channel booking reads `false` — cancel it on the channel, or in Repull only with `scope: "repull"`. */
+            canCancel: boolean;
+            /** @description `POST /v1/reservations/{id}/no-show` would report a no-show now: a confirmed Booking.com (official connection) or Expedia booking inside `windows.canReportNoShow`, not already reported. */
+            canReportNoShow: boolean;
+            /** @description `POST /v1/reservations/{id}/invalid-card` would report the card invalid now: a confirmed Booking.com booking (official connection) inside `windows.canReportInvalidCard`, not already reported. Cancelling for the invalid card (`cancel: true`) is decided by Booking.com, usually after the guest did not give a new card. */
+            canReportInvalidCard: boolean;
+            /** @description `PATCH /v1/reservations/{id}` with `checkOut` and/or `total` would change the stay on Booking.com now: a confirmed Booking.com booking (official connection) from its check-in date. Booking.com refuses it for properties on Booking.com payments, which Repull cannot see — that refusal comes back as `422 channel_rejected`. */
+            canChangeStay: boolean;
+            /** @description `POST /v1/reservations/{id}/guest-misconduct` would report misconduct now: a Booking.com booking (official connection) inside `windows.canReportMisconduct`, not already reported. */
+            canReportMisconduct: boolean;
+            /** @description The channel's window for each window-bound action, under the flag's name. */
+            windows: {
+                /** @description The channel's time window for this action on this booking (ISO 8601, UTC; worked out in the property's time zone). `until: null` = no end we know of. `null` when the channel has no such action for this booking. */
+                canReportNoShow: {
+                    /** Format: date-time */
+                    from?: string | null;
+                    /** Format: date-time */
+                    until?: string | null;
+                } | null;
+                /** @description The channel's time window for this action on this booking (ISO 8601, UTC; worked out in the property's time zone). `until: null` = no end we know of. `null` when the channel has no such action for this booking. */
+                canReportInvalidCard: {
+                    /** Format: date-time */
+                    from?: string | null;
+                    /** Format: date-time */
+                    until?: string | null;
+                } | null;
+                /** @description The channel's time window for this action on this booking (ISO 8601, UTC; worked out in the property's time zone). `until: null` = no end we know of. `null` when the channel has no such action for this booking. */
+                canChangeStay: {
+                    /** Format: date-time */
+                    from?: string | null;
+                    /** Format: date-time */
+                    until?: string | null;
+                } | null;
+                /** @description The channel's time window for this action on this booking (ISO 8601, UTC; worked out in the property's time zone). `until: null` = no end we know of. `null` when the channel has no such action for this booking. */
+                canReportMisconduct: {
+                    /** Format: date-time */
+                    from?: string | null;
+                    /** Format: date-time */
+                    until?: string | null;
+                } | null;
+            };
         };
         /** @description Guest list-row shape returned by `GET /v1/guests`. Pre-resolved primary phone/email + display name + cumulative stay aggregates so list UIs can render without a per-row round-trip. */
         Guest: {
@@ -10417,7 +10625,7 @@ export interface components {
          * @description Canonical event type identifier. Every webhook delivery declares one of these in its `type` field; SDKs key the discriminated `WebhookEvent` union on this value.
          * @enum {string}
          */
-        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
+        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
         /**
          * @description Lightweight reservation snapshot delivered as `data.object` on every reservation webhook event. Stable across `reservation.created`, `reservation.updated`, and `reservation.cancelled`. Fetch the full reservation via `GET /v1/reservations/{id}` if you need pricing, guest contact info, or audit history — those are deliberately omitted to keep deliveries small.
          *
@@ -10468,6 +10676,11 @@ export interface components {
              * @example confirmed
              */
             status: string;
+            /**
+             * @description On a `cancelled` reservation: how it ended, as `Reservation.statusDetail` — including `no_show` (a reported no-show) and `cancelled_invalid_card` (cancelled because the card was invalid). Absent otherwise.
+             * @example no_show
+             */
+            statusDetail?: string;
             /**
              * @description Cancellation policy the booking was made under, **verbatim from the source channel** — not normalised, because the codes do not mean the same thing across channels.
              *
@@ -10545,7 +10758,7 @@ export interface components {
              */
             confirmedIn?: "repull";
         };
-        /** @description Payload for `reservation.cancelled`. A reservation was cancelled by the guest, host, or platform. `data.object` reflects the post-cancel snapshot (status will be `cancelled`); top-level fields capture cancellation metadata. */
+        /** @description Payload for `reservation.cancelled`. A reservation was cancelled by the guest, host, or platform. `data.object` reflects the post-cancel snapshot (status will be `cancelled`, `statusDetail` how it ended); top-level fields capture cancellation metadata. A reported no-show or a cancel for an invalid card arrives with `cancelledIn: "channel"` and `object.statusDetail` `no_show` / `cancelled_invalid_card`. */
         ReservationCancelledPayload: {
             object: components["schemas"]["ReservationWebhookObject"];
             /**
@@ -11934,6 +12147,57 @@ export interface components {
             workspaceId?: number;
             data: components["schemas"]["ReservationRequestUpdatedPayload"];
         };
+        /** @description Payload for `reservation.card.status_changed`. Booking.com changed its view of the guest's card on a booking (Smart Pay at Property). `data.object` is the reservation, filled out to the shape `GET /v1/reservations/{id}` returns; its `financials.cardStatus` is the new value. */
+        ReservationCardStatusChangedPayload: {
+            object: components["schemas"]["ReservationWebhookObject"];
+            /**
+             * @description The new card status.
+             * @example verified
+             * @enum {string}
+             */
+            cardStatus: "verified" | "check_failed" | "invalid" | "pending_update" | "unknown";
+            /**
+             * @description The card status before: `{ "cardStatus": … }` (`null` the first time).
+             * @example {
+             *       "cardStatus": "verified"
+             *     }
+             */
+            previousAttributes: {
+                /** @example verified */
+                cardStatus?: string | null;
+            };
+            /**
+             * Format: date-time
+             * @description The reservation's `updatedAt` — order two deliveries about it without parsing the body.
+             */
+            revision?: string | null;
+        };
+        ReservationCardStatusChangedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "reservation.card.status_changed";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["ReservationCardStatusChangedPayload"];
+        };
         /** @description Payload for `channel.sync.failed`. A push of availability, rates or content to a connected channel did not land. */
         ChannelSyncFailurePayload: {
             object: {
@@ -13182,7 +13446,7 @@ export interface components {
             data: components["schemas"]["MigrationImportPayload"];
         };
         /** @description The full event envelope POSTed to your webhook URL. Discriminated on `type` — narrow `event.data` by switching on `event.type`. Use the matching `*Event` variant directly if your SDK lacks discriminator support. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. */
-        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
+        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
         /** @description A listing paired with its Airbnb connections. The list endpoint groups every Airbnb connection of the same `listingId` under a single `connections[]` array. */
         AirbnbListing: {
             /**
@@ -13254,6 +13518,11 @@ export interface components {
              * @example true
              */
             writable?: boolean;
+            /**
+             * @description `GET /v1/channels/airbnb/listings/{id}`. The Airbnb property this listing is grouped into, else `null`. Airbnb groups B&B and serviced-apartment listings that share a host and an address into a property; the property then owns check-in/out, pets and events, Instant Book, the cancellation policy (non-refundable option included), the location, directions and the house manual, and a change to those reaches every room. Repull routes such writes to the property and reports it in `appliedTo`. Also the hotel id `airbnb:<propertyId>` in `GET /v1/hotels`. Refreshed daily.
+             * @example 900001
+             */
+            airbnbPropertyId?: string | null;
             /** Format: date-time */
             createdAt?: string;
             /**
@@ -15200,15 +15469,51 @@ export interface components {
             /** @description Nights of calendar written from the price you stated. `0` means the listing has no calendar and a publish will send no availability — state `defaultDailyPrice` on the create, or set it later with `PUT /v1/listings/{id}/content` under `pricing`. */
             calendarDaysSeeded?: number;
         };
+        /** @description Send `active`, `unitCount`, or both. */
         ListingActiveRequest: {
             /** @description Target active state. `false` deactivates the listing and removes it from your billable listing count; `true` reactivates it. Free-tier workspaces are still subject to their listing cap. */
-            active: boolean;
+            active?: boolean;
+            /**
+             * @description Airbnb multi-unit: the identical units this listing sells. On a listing linked to Airbnb through a Full access connection, Repull sets the total on Airbnb, tags it with the Repull hotel id, and in the same step pushes the recount of the whole calendar window (units − bookings − units out of service; closed nights stay closed) to every channel in one batch, so nights holding reservations never reopen. After that every booking, change or cancellation sends the units left to Airbnb and Booking.com. Never turned on by Airbnb's or Booking.com's own counts. Refused with `422 airbnb_rejected` for an Airbnb `house` property type, `409 managed_by_pms` when a PMS owns the count, `403 listing_not_api_connected` without Full access.
+             * @example 3
+             */
+            unitCount?: number;
         };
         ListingActiveResponse: {
             /** @description The listing id (id fields are serialized as strings to preserve precision). */
             id?: string;
             /** @description The resulting active state after the toggle. */
             active?: boolean;
+            /** @description Only with `unitCount` in the request: the units the listing now sells. */
+            unitCount?: number;
+            /**
+             * @description Only with `unitCount`: the listing is now a multi-unit listing.
+             * @enum {string}
+             */
+            kind?: "room_type";
+            /** @description Only with `unitCount`: what was sent to Airbnb and the recount pushed to every channel. */
+            multiUnit?: {
+                airbnb?: {
+                    /** @description The Airbnb listing id. */
+                    listingId?: string;
+                    /** @description The total units Airbnb now sells on the listing. */
+                    totalInventoryCount?: number;
+                    /** @description The Repull hotel id sent to Airbnb (shared by every multi-unit listing of one building); `null` when the listing has no hotel. */
+                    propertyExternalId?: string | null;
+                };
+                recount?: {
+                    /** Format: date */
+                    from?: string;
+                    /** Format: date */
+                    to?: string;
+                    /** @description Nights recounted. */
+                    nights?: number;
+                    /** @description Nights whose units changed. */
+                    changedNights?: number;
+                    /** @description Every channel accepted the push. */
+                    pushed?: boolean;
+                };
+            };
             /** @description Only when activating: what happened to the Booking.com properties this listing is mapped to. Activating a listing opens its Booking.com property if Booking.com still has it in a build stage. Empty when the listing has no Booking.com property. */
             bookingProperties?: components["schemas"]["BookingPropertyOpenResult"][];
         };
@@ -15461,6 +15766,26 @@ export interface components {
             changed?: string[];
             /** @description Provided-but-not-applied fields — e.g. "photos" when a non-empty photos array carried no valid http(s) URL. On a listing a PMS manages, also the content sections the PMS refused (`title`, `descriptions`, `times`, `capacity`, `amenities`, `houseRules`, `address`, `photos`), which are then not written here either. */
             deferred?: string[];
+            /** @description The `changed` sections by the level Airbnb holds them at. For a listing Airbnb grouped into a property (`airbnbPropertyId`), `address`, `checkInOut` and `policies` belong to the property: on Airbnb they are the same for every room of it. `property` is `[]` for a listing that is not grouped. */
+            appliedTo?: {
+                /**
+                 * @example [
+                 *       "checkInOut"
+                 *     ]
+                 */
+                property: string[];
+                /**
+                 * @example [
+                 *       "title"
+                 *     ]
+                 */
+                listing: string[];
+            };
+            /**
+             * @description The Airbnb property the listing is grouped into, else `null`.
+             * @example 900001
+             */
+            airbnbPropertyId?: string | null;
             /** @description Present when the listing is managed in a PMS: the PMS-owned fields were written there first, and this is its per-section outcome. */
             pms?: {
                 /** @example guesty */
@@ -16094,7 +16419,7 @@ export interface components {
                 pms?: components["schemas"]["PmsCapabilities"];
             };
             /**
-             * @description `room_type` when the listing sells several units (a hotel room type or a Guesty multi-unit listing: `unitCount` > 1) or is a hotel PMS room type; `home` otherwise. See the Hotels & multi-unit guide.
+             * @description `room_type` when the listing is a multi-unit listing — it sells several identical units (a hotel room type, a Guesty multi-unit listing, a Booking.com room with several rooms, an Airbnb multi-unit listing: `unitCount` > 1) — or is a hotel PMS room type; `home` otherwise. See the Hotels & multi-unit guide.
              * @enum {string}
              */
             kind?: "home" | "room_type";
@@ -16104,18 +16429,18 @@ export interface components {
                 id?: string;
                 name?: string | null;
             } | null;
-            /** @description The hotel the listing belongs to: a hotel PMS hotel (Cloudbeds, Mews) or a Booking.com property with several room types or rooms. `null` for a standalone home. `GET /v1/hotels/{id}` lists its room types. */
+            /** @description The hotel the listing belongs to: a hotel PMS hotel (Cloudbeds, Mews), a Booking.com property with several room types or rooms, or an Airbnb property the listing is grouped into. `null` for a standalone home. `GET /v1/hotels/{id}` lists its room types. */
             hotel?: {
                 /**
-                 * @description A Repull hotel id, or `booking:<hotelId>` for a Booking.com property.
+                 * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property (listings Airbnb grouped by host and address).
                  * @example booking:255832
                  */
                 id?: string;
                 name?: string | null;
                 /** @enum {string} */
-                source?: "pms" | "booking";
+                source?: "pms" | "booking" | "airbnb";
             } | null;
-            /** @description How many units (rooms) this listing sells: the hotel PMS rooms of the room type, the units of a Guesty multi-unit listing, the room count on Booking.com, or 1 for a home. Units left per night are `availableUnits` on `GET /v1/availability/{propertyId}`, and which unit is free is `units` there. */
+            /** @description How many units (rooms) this listing sells: the hotel PMS rooms of the room type, the units of a Guesty multi-unit listing, the room count on Booking.com, the units Airbnb sells on this listing, or 1 for a home. Set it on an Airbnb listing with `PATCH /v1/listings/{id}` `{ "unitCount": N }` to turn on multi-unit writes. Units left per night are `availableUnits` on `GET /v1/availability/{propertyId}`, and which unit is free is `units` there. */
             unitCount?: number;
             /** @description `GET /v1/listings/{id}` only. The units under the listing: a Mews or Cloudbeds room type's rooms, or a Guesty multi-unit listing's units; empty for a single home. Same items as `GET /v1/listings/{id}/units`. */
             units?: {
@@ -17282,6 +17607,8 @@ export interface components {
             /** @description Closed-to-departure — no check-outs on the affected date(s). */
             closed_to_departure?: boolean | null;
             notes?: string | null;
+            /** @description Airbnb multi-unit listings only: units left to sell on the date(s) (0 closes them). Airbnb never lowers it on a booking. Refused with `409 invalid_state` on a listing that is not multi-unit in Repull (turn it on with `PATCH /v1/listings/{id}` `unitCount`), `422 invalid_params` above its units, `403 forbidden` while multi-unit writes are not open to the workspace. */
+            available_count?: number | null;
         };
         /** @description Body for `PUT /v1/channels/airbnb/listings/{id}/availability`. `type: "calendar"` carries per-date restrictions (min/max nights, closed-to-arrival/departure, stop-sell); `type: "rules"` carries listing-level availability rules (default min/max nights, booking lead time, turnover days). */
         AirbnbAvailabilityWriteRequest: {
@@ -17591,7 +17918,7 @@ export interface components {
             closedToArrival?: boolean;
             /** @description No check-out on these dates (`true`), or check-out allowed again (`false`). Sent to Airbnb, Booking.com and Vrbo. Leaving it out keeps the current value. */
             closedToDeparture?: boolean;
-            /** @description Rooms to sell on these dates, for a listing that sells several identical rooms (`unitCount` > 1, e.g. a Booking.com room type). Up to the listing's `unitCount`. Refused with `409 managed_by_pms` on a hotel PMS room type (Cloudbeds, Mews) — its PMS owns the room count. */
+            /** @description Rooms to sell on these dates, for a listing that sells several identical rooms (`unitCount` > 1, e.g. a Booking.com room type or an Airbnb multi-unit listing). Up to the listing's `unitCount`. Refused with `409 managed_by_pms` on a hotel PMS room type (Cloudbeds, Mews) — its PMS owns the room count — and with `409 invalid_state` above 1 on a listing whose units only Airbnb counts until multi-unit is turned on (`PATCH /v1/listings/{id}` `unitCount`). `capabilities.inventory.unitsToSell` on `GET /v1/listings/{id}` says whether it is writable. */
             availableUnits?: number;
         };
         /** @description The guest on a new reservation. Matched against existing guests on email (then phone) plus name, so repeat guests are not duplicated. */
@@ -17799,6 +18126,11 @@ export interface components {
              * @example 4119
              */
             listingId?: number;
+            /**
+             * @description Booking.com stay change only: the new total for the whole stay, in the booking's currency, on a Booking.com booking that has checked in (with or without `checkOut`, and nothing else). Refused by name (`422 unsupported_field`) on any other reservation.
+             * @example 410
+             */
+            total?: number;
         };
         ReservationUpdateResponse: {
             /** @description A string, like every id in API responses. */
@@ -17823,6 +18155,46 @@ export interface components {
              */
             changed?: string[];
             pms?: components["schemas"]["ReservationPmsOutcome"];
+            /** @description Present when the change was a Booking.com stay change (a checked-in Booking.com booking with `checkOut` and/or `total`): what Booking.com answered. Booking.com does not recount availability for a stay change, so Repull reprices and recounts the nights and pushes them to your channels (`released`). */
+            stayChange?: {
+                /**
+                 * @example booking
+                 * @enum {string}
+                 */
+                channel?: "booking";
+                /**
+                 * @description `ok` (done) or `enqueued` (Booking.com applies it shortly).
+                 * @example ok
+                 * @enum {string|null}
+                 */
+                channelStatus?: "ok" | "enqueued" | null;
+                /**
+                 * @description `ruid` is Booking.com's id for the call — quote it to Booking.com support.
+                 * @example UmFuZG9tSVYkc2RlIyh9Yb
+                 */
+                ruid?: string | null;
+                /**
+                 * @description The new total sent to Booking.com.
+                 * @example 410
+                 */
+                total?: number | null;
+                /** @description A no-show or a cancel for an invalid card frees the nights: where they were reopened. `null` when no nights changed. */
+                released?: {
+                    /**
+                     * @description Your other channels the nights were reopened on.
+                     * @example [
+                     *       "airbnb",
+                     *       "vrbo"
+                     *     ]
+                     */
+                    releasedOn?: string[];
+                    /**
+                     * @description Channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`.
+                     * @example []
+                     */
+                    notReleasedOn?: string[];
+                } | null;
+            };
         };
         /** @description Present when the write was made in a PMS: what the PMS applied. `partial: true` means the booking exists in the PMS but the steps in `failedSections` (e.g. notes, a tentative state) did not apply — do not create it again. */
         ReservationPmsOutcome: {
@@ -17965,6 +18337,8 @@ export interface components {
             unitBlockHolds?: boolean;
             /** @description `POST /v1/group-holds`, `DELETE /v1/group-holds/{id}`. */
             groupHolds?: boolean;
+            /** @description On `GET /v1/listings/{id}`: Repull writes units to sell for this listing — `PUT /v1/availability/{propertyId}` `availableUnits` above 1. True for a multi-unit listing no PMS owns (a Booking.com room with several rooms, a room type created through Repull, an Airbnb multi-unit listing turned on with `PATCH /v1/listings/{id}` `unitCount`). False for a hotel PMS room type (`409 managed_by_pms`) and for a listing whose units only Airbnb counts. */
+            unitsToSell?: boolean;
             notes?: string;
         };
         /** @description Units out of sale for a date range, in one property. */
@@ -18951,10 +19325,30 @@ export interface components {
             airbnbListingId?: string;
             /** @description Descriptions only — the locale written. */
             locale?: string;
-            /** @description Fields that were applied. */
+            /** @description Fields that were applied — on the listing or, for a grouped listing, on its property (see `appliedTo`). */
             written: string[];
             /** @description Fields you sent that Airbnb refused to change. Not retryable — the content is managed on Airbnb. */
             blockedFields: string[];
+            /** @description Which written fields went to the Airbnb **property** — they now apply to **every room** of it — and which to this listing only. For a listing Airbnb grouped into a property, `neighborhood_overview` and `transit` (descriptions) and `house_manual` and `directions` (details) belong to the property, which keeps one copy of them for all rooms and languages; Airbnb would accept them on the listing with a 200 and ignore them. `property` is `[]` for a listing that is not grouped. */
+            appliedTo?: {
+                /**
+                 * @example [
+                 *       "house_rules"
+                 *     ]
+                 */
+                property: string[];
+                /**
+                 * @example [
+                 *       "summary"
+                 *     ]
+                 */
+                listing: string[];
+            };
+            /**
+             * @description The Airbnb property the listing is grouped into, else `null`.
+             * @example 900001
+             */
+            airbnbPropertyId?: string | null;
             /** @description Present only when `blockedFields` is non-empty: what was not applied. */
             message?: string;
             /** @description Present only when `blockedFields` is non-empty: what to do about it. */
@@ -20448,7 +20842,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The reservation (or the listing it is moved to) is inactive (`listing_inactive`), or the PMS connection lacks write access to bookings (`connection_reauth_required`). */
+            /** @description The reservation (or the listing it is moved to) is inactive (`listing_inactive`), the PMS connection lacks write access to bookings (`connection_reauth_required`), or — a Booking.com stay change — Booking.com refused Repull access to the reservation (`insufficient_access`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20466,7 +20860,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The PMS will not change it: writes off for the API (`pms_writes_off`), no connection (`no_connection`), dates taken (`pms_unavailable`), a channel booking (`reservation_owned_by_channel`), or part of a group booking (`pms_group_booking`). */
+            /** @description The PMS will not change it: writes off for the API (`pms_writes_off`), no connection (`no_connection`), dates taken (`pms_unavailable`), a channel booking (`reservation_owned_by_channel`), or part of a group booking (`pms_group_booking`). A Booking.com stay change: Booking.com no longer accepts changes to the booking (`reservation_not_modifiable`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20475,7 +20869,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid or refused field (`invalid_params`, `unsupported_field`), something the PMS's API cannot change (`pms_write_unsupported`), the PMS refused the change (`pms_rejected`), or the command declined (`reservation_not_modified`). */
+            /** @description Invalid or refused field (`invalid_params`, `unsupported_field` — including `total` outside a Booking.com stay change), something the PMS's API cannot change (`pms_write_unsupported`), the PMS refused the change (`pms_rejected`), or the command declined (`reservation_not_modified`). A Booking.com stay change: Booking.com refused it (`channel_rejected`, its text in `message`), or the property is connected only through the Extranet login (`not_available_on_extranet`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20485,7 +20879,7 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalError"];
-            /** @description The PMS could not be reached (`pms_error`) — nothing was changed; retry. */
+            /** @description The PMS could not be reached (`pms_error`), or Booking.com did not answer a stay change (`upstream_error`) — nothing was changed; retry. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -24848,8 +25242,17 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+            /** @description `airbnb_error` / `upstream_error` — Airbnb or Repull could not take the unit count right now. Nothing changed; send it again. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     updateListingContent: {
@@ -27177,6 +27580,13 @@ export interface operations {
                                     priceFactor?: number | null;
                                 };
                             };
+                            /**
+                             * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`. For a grouped listing the property owns check-in/out, Instant Book and the cancellation policy, and they are the same for every room.
+                             * @example 900001
+                             */
+                            airbnbPropertyId?: string | null;
+                            /** @description The fields read live from the Airbnb property (grouped listings only), e.g. `checkIn`, `instantBook`, `cancellation.shortStayPolicy`. Empty when the listing is not grouped, or when the property could not be read and the stored copy is shown. */
+                            propertyFields?: string[];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                     };
@@ -27261,8 +27671,29 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: {
-                            /** @description Which upstream groups this request wrote. */
-                            applied: ("bookingSettings" | "availabilityRules")[];
+                            /** @description Which upstream groups this request wrote. `propertyAttributes` is the Airbnb property of a grouped listing. */
+                            applied: ("propertyAttributes" | "bookingSettings" | "availabilityRules")[];
+                            /** @description Which of the fields you sent were written to the Airbnb **property** — they now apply to **every room** of the property — and which to this listing only. `property` is always `[]` for a listing that is not grouped into a property. Field names are the request's own. */
+                            appliedTo?: {
+                                /**
+                                 * @example [
+                                 *       "checkIn",
+                                 *       "cancellation.shortStayPolicy"
+                                 *     ]
+                                 */
+                                property: string[];
+                                /**
+                                 * @example [
+                                 *       "advanceNotice"
+                                 *     ]
+                                 */
+                                listing: string[];
+                            };
+                            /**
+                             * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`. For a grouped listing the property owns check-in/out, Instant Book and the cancellation policy, and they are the same for every room.
+                             * @example 900001
+                             */
+                            airbnbPropertyId?: string | null;
                             settings: {
                                 /**
                                  * @description Derived from `instantBook`. `request_to_book` means every booking needs the host to approve it.
@@ -31185,16 +31616,16 @@ export interface operations {
                     "application/json": {
                         data?: {
                             /**
-                             * @description A Repull hotel id, or `booking:<hotelId>` for a Booking.com property.
+                             * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
                              * @example 30910
                              */
                             id?: string;
                             name?: string | null;
                             /**
-                             * @description `pms`: a hotel PMS (Cloudbeds, Mews) owns rooms and room counts. `booking`: a Booking.com property; room counts are the room count on Booking.com.
+                             * @description `pms`: a hotel PMS (Cloudbeds, Mews) owns rooms and room counts. `booking`: a Booking.com property; room counts are the room count on Booking.com. `airbnb`: listings Airbnb grouped into one property (B&B and serviced apartments sharing a host and an address); the property's shared settings (check-in/out, house rules, Instant Book, cancellation, location) are the same for every room.
                              * @enum {string}
                              */
-                            source?: "pms" | "booking";
+                            source?: "pms" | "booking" | "airbnb";
                             /** @example cloudbeds */
                             provider?: string | null;
                             city?: string | null;
@@ -31233,16 +31664,16 @@ export interface operations {
                 content: {
                     "application/json": {
                         /**
-                         * @description A Repull hotel id, or `booking:<hotelId>` for a Booking.com property.
+                         * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
                          * @example 30910
                          */
                         id?: string;
                         name?: string | null;
                         /**
-                         * @description `pms`: a hotel PMS (Cloudbeds, Mews) owns rooms and room counts. `booking`: a Booking.com property; room counts are the room count on Booking.com.
+                         * @description `pms`: a hotel PMS (Cloudbeds, Mews) owns rooms and room counts. `booking`: a Booking.com property; room counts are the room count on Booking.com. `airbnb`: listings Airbnb grouped into one property (B&B and serviced apartments sharing a host and an address); the property's shared settings (check-in/out, house rules, Instant Book, cancellation, location) are the same for every room.
                          * @enum {string}
                          */
-                        source?: "pms" | "booking";
+                        source?: "pms" | "booking" | "airbnb";
                         /** @example cloudbeds */
                         provider?: string | null;
                         city?: string | null;
@@ -42452,6 +42883,16 @@ export interface operations {
                     "application/json": {
                         data?: {
                             applied?: string[];
+                            /** @description Which of the fields you sent were written to the Airbnb property — they now apply to every room of it — and which to this listing only. `property` is `[]` for a listing that is not grouped into a property. */
+                            appliedTo?: {
+                                property: string[];
+                                listing: string[];
+                            };
+                            /**
+                             * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`.
+                             * @example 900001
+                             */
+                            airbnbPropertyId?: string | null;
                             cancellation?: {
                                 /**
                                  * @description Policy for stays under 28 nights.
@@ -42645,6 +43086,13 @@ export interface operations {
                                 text?: string | null;
                                 additionalRules?: unknown;
                             }[];
+                            /**
+                             * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`.
+                             * @example 900001
+                             */
+                            airbnbPropertyId?: string | null;
+                            /** @description The fields read live from the Airbnb property (grouped listings only). Empty when the listing is not grouped, or when the property could not be read and the stored copy is shown. */
+                            propertyFields?: string[];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                     };
@@ -42694,6 +43142,16 @@ export interface operations {
                         locale?: string;
                         written?: string[];
                         blockedFields?: string[];
+                        /** @description Which of the fields you sent were written to the Airbnb property — they now apply to every room of it — and which to this listing only. `property` is `[]` for a listing that is not grouped into a property. */
+                        appliedTo?: {
+                            property: string[];
+                            listing: string[];
+                        };
+                        /**
+                         * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`.
+                         * @example 900001
+                         */
+                        airbnbPropertyId?: string | null;
                     } & {
                         [key: string]: unknown;
                     };
@@ -42740,6 +43198,13 @@ export interface operations {
                             lng?: number | null;
                             showExactLocation?: boolean | null;
                             directions?: string | null;
+                            /**
+                             * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`.
+                             * @example 900001
+                             */
+                            airbnbPropertyId?: string | null;
+                            /** @description The fields read live from the Airbnb property (grouped listings only). Empty when the listing is not grouped, or when the property could not be read and the stored copy is shown. */
+                            propertyFields?: string[];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                     };
@@ -50880,6 +51345,755 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    list_guest_misconduct_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "3",
+                     *           "title": "Property damage",
+                     *           "subcategories": [
+                     *             {
+                     *               "id": "12",
+                     *               "title": "Furniture"
+                     *             }
+                     *           ],
+                     *           "additionalFields": []
+                     *         }
+                     *       ],
+                     *       "fetchedAt": "2026-12-14T10:00:00.000Z"
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description Send it as `categoryId`.
+                             * @example 3
+                             */
+                            id: string;
+                            /** @example Property damage */
+                            title: string | null;
+                            subcategories: {
+                                /**
+                                 * @description Send it as `subcategoryId`.
+                                 * @example 12
+                                 */
+                                id?: string;
+                                /** @example Furniture */
+                                title?: string | null;
+                            }[];
+                            /** @description Extra fields this category takes, as Booking.com describes them: `name`, `type`, `description` and, for a choice, `possibleValues` (`value`, `description`). */
+                            additionalFields: {
+                                /** @example damage_type */
+                                name?: string;
+                                /** @example enum */
+                                type?: string;
+                                description?: string | null;
+                                possibleValues?: {
+                                    /** @example 2 */
+                                    value?: string;
+                                    /** @example Furniture */
+                                    description?: string | null;
+                                }[];
+                            }[];
+                        }[];
+                        /**
+                         * Format: date-time
+                         * @description When the list was read from Booking.com.
+                         */
+                        fetchedAt: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `upstream_error` — Booking.com could not be read and no earlier copy is held. Retry later. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    report_guest_misconduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Makes a retry of this request safe. Send a unique string (a UUID generated at the point you build the request) and the response is stored for 24 hours: a repeat with the SAME key replays that stored response — tagged `Idempotency-Status: cached` — without running the operation again, so no duplicate reservation, guest or guest message is created.
+                 *
+                 *     - Same key while the first request is still in flight → `409 idempotency_key_in_use`.
+                 *     - Same key with a DIFFERENT payload → `422 idempotency_key_reused`. Generate a new key per distinct request; reuse one only when retrying that exact request.
+                 *     - Retryable outcomes are deliberately not stored, so a retry with the same key runs for real: any status >= 500, `408`, `425` and `429`, and the refusals that happen before anything is done and tell you to fix something outside the request first — `connection_reauth_required`, `listing_inactive`, and the rate/daily limits. Every other answer, including a final refusal such as `422 airbnb_rejected`, is stored and replayed.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide. */
+                "X-Account-Id"?: string;
+            };
+            path: {
+                /** @description Repull reservation id (`GET /v1/reservations` → `id`) — not the channel confirmation code. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "categoryId": "3",
+                 *       "subcategoryId": "12",
+                 *       "details": "Broke the coffee table.",
+                 *       "escalate": false,
+                 *       "allowRebooking": false,
+                 *       "damage": {
+                 *         "typeId": 2,
+                 *         "cost": 120.5
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description A category `id` from `GET /v1/reservations/guest-misconduct-categories`.
+                     * @example 3
+                     */
+                    categoryId: string;
+                    /**
+                     * @description One of the category's `subcategories[].id`, when it has them.
+                     * @example 12
+                     */
+                    subcategoryId?: string | null;
+                    /**
+                     * @description What happened, in your words (Booking.com's limit: 240 characters).
+                     * @example Broke the coffee table and left the balcony door open during a storm.
+                     */
+                    details: string;
+                    /** @description `true`: ask Booking.com to follow the report up with you. `false`: only record it. */
+                    escalate: boolean;
+                    /** @description `false`: stop this guest booking your property again. */
+                    allowRebooking: boolean;
+                    /** @description For the property-damage category: the damage, as the category's `additionalFields` describe it. */
+                    damage?: {
+                        /**
+                         * @description The damage type, a value from the category's `additionalFields`.
+                         * @example 2
+                         */
+                        typeId: number;
+                        /**
+                         * @description The cost of the damage, in the property's currency.
+                         * @example 120.5
+                         */
+                        cost: number;
+                        /** @description `true` when the damage made the property unavailable to the next guests. */
+                        unavailable?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Booking.com took the report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "236400",
+                     *       "confirmationCode": "4312338472",
+                     *       "listingId": "4118",
+                     *       "channel": "booking",
+                     *       "action": "guest_misconduct",
+                     *       "status": "reported",
+                     *       "channelStatus": "enqueued",
+                     *       "ruid": "UmFuZG9tSVYkc2RlIyh9Yb",
+                     *       "reportedAt": "2026-12-24T09:00:00.000Z",
+                     *       "waivedFees": null,
+                     *       "rooms": null,
+                     *       "released": null
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The Repull reservation id.
+                         * @example 236400
+                         */
+                        id: string;
+                        /** @example 4312338472 */
+                        confirmationCode: string | null;
+                        /** @example 4118 */
+                        listingId: string | null;
+                        /**
+                         * @description The channel the report went to.
+                         * @example booking
+                         * @enum {string}
+                         */
+                        channel: "booking" | "expedia";
+                        /**
+                         * @description What was reported. `cancel_invalid_card`: the booking was cancelled because the card is invalid (`POST …/invalid-card` with `cancel: true`).
+                         * @example no_show
+                         * @enum {string}
+                         */
+                        action: "no_show" | "invalid_card" | "cancel_invalid_card" | "guest_misconduct";
+                        /**
+                         * @description `reported`: the channel took the report. `cancelled`: the channel cancelled the booking (a cancel for an invalid card). After a no-show the reservation itself reads `status: cancelled`, `statusDetail: no_show`.
+                         * @example reported
+                         * @enum {string}
+                         */
+                        status: "reported" | "cancelled";
+                        /**
+                         * @description Booking.com's answer: `ok` (done) or `enqueued` (accepted; Booking.com applies it shortly). Expedia: `ok`.
+                         * @example enqueued
+                         * @enum {string|null}
+                         */
+                        channelStatus: "ok" | "enqueued" | null;
+                        /**
+                         * @description `ruid` is Booking.com's id for the call — quote it to Booking.com support. `null` on Expedia.
+                         * @example UmFuZG9tSVYkc2RlIyh9Yb
+                         */
+                        ruid: string | null;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-14T19:00:00.000Z
+                         */
+                        reportedAt: string | null;
+                        /**
+                         * @description No-show on Booking.com: whether the no-show fee was waived (Booking.com then charges no commission for the booking). `null` for other reports.
+                         * @example false
+                         */
+                        waivedFees: boolean | null;
+                        /**
+                         * @description No-show on Booking.com: the room reservation ids reported, when not the whole reservation. `null` = the whole reservation.
+                         * @example null
+                         */
+                        rooms: string[] | null;
+                        /** @description A no-show or a cancel for an invalid card frees the nights: where they were reopened. `null` when no nights changed. */
+                        released: {
+                            /**
+                             * @description Your other channels the nights were reopened on.
+                             * @example [
+                             *       "airbnb",
+                             *       "vrbo"
+                             *     ]
+                             */
+                            releasedOn?: string[];
+                            /**
+                             * @description Channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`.
+                             * @example []
+                             */
+                            notReleasedOn?: string[];
+                        } | null;
+                    };
+                };
+            };
+            /** @description The body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — Booking.com refused Repull access to this reservation; nothing was reported. `listing_inactive` — the reservation is on an inactive listing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The reservation is not in this workspace (or not in the `X-Account-Id` account). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `already_reported` — the channel already holds this misconduct report; `reservation_not_modifiable` — the booking cannot change any more (cancelled, already a no-show, overbooked). Neither is worth retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `channel_rejected` — the channel refused; `message` is its own text, `reason` its refusal reason (e.g. `too_early`, `too_late`, `card_not_required`, `direct_payment`), `ruid` its call id, and `window` when it is a matter of timing. `channel_not_supported` — not a channel with this report. `not_available_on_extranet` — the property is connected only through the Booking.com Extranet login. `invalid_params` — a field is wrong (`field` names it). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `service_misconfigured` — Repull could not reach the action; nothing was sent to the channel. Not retryable. Any other 500 is `internal_error`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `upstream_error` — the channel did not answer. Nothing about the request needs to change; retry with backoff. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    report_invalid_card: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Makes a retry of this request safe. Send a unique string (a UUID generated at the point you build the request) and the response is stored for 24 hours: a repeat with the SAME key replays that stored response — tagged `Idempotency-Status: cached` — without running the operation again, so no duplicate reservation, guest or guest message is created.
+                 *
+                 *     - Same key while the first request is still in flight → `409 idempotency_key_in_use`.
+                 *     - Same key with a DIFFERENT payload → `422 idempotency_key_reused`. Generate a new key per distinct request; reuse one only when retrying that exact request.
+                 *     - Retryable outcomes are deliberately not stored, so a retry with the same key runs for real: any status >= 500, `408`, `425` and `429`, and the refusals that happen before anything is done and tell you to fix something outside the request first — `connection_reauth_required`, `listing_inactive`, and the rate/daily limits. Every other answer, including a final refusal such as `422 airbnb_rejected`, is stored and replayed.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide. */
+                "X-Account-Id"?: string;
+            };
+            path: {
+                /** @description Repull reservation id (`GET /v1/reservations` → `id`) — not the channel confirmation code. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "cancel": false
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description `true`: cancel the booking because the card is invalid, instead of only reporting it.
+                     * @default false
+                     */
+                    cancel?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Booking.com took the report (or cancelled the booking). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "236400",
+                     *       "confirmationCode": "4312338472",
+                     *       "listingId": "4118",
+                     *       "channel": "booking",
+                     *       "action": "invalid_card",
+                     *       "status": "reported",
+                     *       "channelStatus": "ok",
+                     *       "ruid": "UmFuZG9tSVYkc2RlIyh9Yb",
+                     *       "reportedAt": "2026-12-14T19:00:00.000Z",
+                     *       "waivedFees": null,
+                     *       "rooms": null,
+                     *       "released": null
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The Repull reservation id.
+                         * @example 236400
+                         */
+                        id: string;
+                        /** @example 4312338472 */
+                        confirmationCode: string | null;
+                        /** @example 4118 */
+                        listingId: string | null;
+                        /**
+                         * @description The channel the report went to.
+                         * @example booking
+                         * @enum {string}
+                         */
+                        channel: "booking" | "expedia";
+                        /**
+                         * @description What was reported. `cancel_invalid_card`: the booking was cancelled because the card is invalid (`POST …/invalid-card` with `cancel: true`).
+                         * @example no_show
+                         * @enum {string}
+                         */
+                        action: "no_show" | "invalid_card" | "cancel_invalid_card" | "guest_misconduct";
+                        /**
+                         * @description `reported`: the channel took the report. `cancelled`: the channel cancelled the booking (a cancel for an invalid card). After a no-show the reservation itself reads `status: cancelled`, `statusDetail: no_show`.
+                         * @example reported
+                         * @enum {string}
+                         */
+                        status: "reported" | "cancelled";
+                        /**
+                         * @description Booking.com's answer: `ok` (done) or `enqueued` (accepted; Booking.com applies it shortly). Expedia: `ok`.
+                         * @example enqueued
+                         * @enum {string|null}
+                         */
+                        channelStatus: "ok" | "enqueued" | null;
+                        /**
+                         * @description `ruid` is Booking.com's id for the call — quote it to Booking.com support. `null` on Expedia.
+                         * @example UmFuZG9tSVYkc2RlIyh9Yb
+                         */
+                        ruid: string | null;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-14T19:00:00.000Z
+                         */
+                        reportedAt: string | null;
+                        /**
+                         * @description No-show on Booking.com: whether the no-show fee was waived (Booking.com then charges no commission for the booking). `null` for other reports.
+                         * @example false
+                         */
+                        waivedFees: boolean | null;
+                        /**
+                         * @description No-show on Booking.com: the room reservation ids reported, when not the whole reservation. `null` = the whole reservation.
+                         * @example null
+                         */
+                        rooms: string[] | null;
+                        /** @description A no-show or a cancel for an invalid card frees the nights: where they were reopened. `null` when no nights changed. */
+                        released: {
+                            /**
+                             * @description Your other channels the nights were reopened on.
+                             * @example [
+                             *       "airbnb",
+                             *       "vrbo"
+                             *     ]
+                             */
+                            releasedOn?: string[];
+                            /**
+                             * @description Channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`.
+                             * @example []
+                             */
+                            notReleasedOn?: string[];
+                        } | null;
+                    };
+                };
+            };
+            /** @description The body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — Booking.com refused Repull access to this reservation; nothing was reported. `listing_inactive` — the reservation is on an inactive listing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The reservation is not in this workspace (or not in the `X-Account-Id` account). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `already_reported` — the channel already holds this invalid-card report; `reservation_not_modifiable` — the booking cannot change any more (cancelled, already a no-show, overbooked). Neither is worth retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `channel_rejected` — the channel refused; `message` is its own text, `reason` its refusal reason (e.g. `too_early`, `too_late`, `card_not_required`, `direct_payment`), `ruid` its call id, and `window` when it is a matter of timing. `channel_not_supported` — not a channel with this report. `not_available_on_extranet` — the property is connected only through the Booking.com Extranet login. `invalid_params` — a field is wrong (`field` names it). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `service_misconfigured` — Repull could not reach the action; nothing was sent to the channel. Not retryable. Any other 500 is `internal_error`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `upstream_error` — the channel did not answer. Nothing about the request needs to change; retry with backoff. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    report_no_show: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Makes a retry of this request safe. Send a unique string (a UUID generated at the point you build the request) and the response is stored for 24 hours: a repeat with the SAME key replays that stored response — tagged `Idempotency-Status: cached` — without running the operation again, so no duplicate reservation, guest or guest message is created.
+                 *
+                 *     - Same key while the first request is still in flight → `409 idempotency_key_in_use`.
+                 *     - Same key with a DIFFERENT payload → `422 idempotency_key_reused`. Generate a new key per distinct request; reuse one only when retrying that exact request.
+                 *     - Retryable outcomes are deliberately not stored, so a retry with the same key runs for real: any status >= 500, `408`, `425` and `429`, and the refusals that happen before anything is done and tell you to fix something outside the request first — `connection_reauth_required`, `listing_inactive`, and the rate/daily limits. Every other answer, including a final refusal such as `422 airbnb_rejected`, is stored and replayed.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide. */
+                "X-Account-Id"?: string;
+            };
+            path: {
+                /** @description Repull reservation id (`GET /v1/reservations` → `id`) — not the channel confirmation code. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "waiveFees": false
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description Booking.com: waive the no-show fee for the guest.
+                     * @default false
+                     */
+                    waiveFees?: boolean;
+                    /**
+                     * @description Booking.com: report only these rooms of a multi-room booking (Booking.com room reservation ids). Leave it out for the whole reservation.
+                     * @example [
+                     *       "4312338472001"
+                     *     ]
+                     */
+                    rooms?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The channel took the no-show. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "236400",
+                     *       "confirmationCode": "4312338472",
+                     *       "listingId": "4118",
+                     *       "channel": "booking",
+                     *       "action": "no_show",
+                     *       "status": "reported",
+                     *       "channelStatus": "enqueued",
+                     *       "ruid": "UmFuZG9tSVYkc2RlIyh9Yb",
+                     *       "reportedAt": "2026-12-21T09:00:00.000Z",
+                     *       "waivedFees": false,
+                     *       "rooms": null,
+                     *       "released": {
+                     *         "releasedOn": [
+                     *           "airbnb",
+                     *           "vrbo"
+                     *         ],
+                     *         "notReleasedOn": []
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The Repull reservation id.
+                         * @example 236400
+                         */
+                        id: string;
+                        /** @example 4312338472 */
+                        confirmationCode: string | null;
+                        /** @example 4118 */
+                        listingId: string | null;
+                        /**
+                         * @description The channel the report went to.
+                         * @example booking
+                         * @enum {string}
+                         */
+                        channel: "booking" | "expedia";
+                        /**
+                         * @description What was reported. `cancel_invalid_card`: the booking was cancelled because the card is invalid (`POST …/invalid-card` with `cancel: true`).
+                         * @example no_show
+                         * @enum {string}
+                         */
+                        action: "no_show" | "invalid_card" | "cancel_invalid_card" | "guest_misconduct";
+                        /**
+                         * @description `reported`: the channel took the report. `cancelled`: the channel cancelled the booking (a cancel for an invalid card). After a no-show the reservation itself reads `status: cancelled`, `statusDetail: no_show`.
+                         * @example reported
+                         * @enum {string}
+                         */
+                        status: "reported" | "cancelled";
+                        /**
+                         * @description Booking.com's answer: `ok` (done) or `enqueued` (accepted; Booking.com applies it shortly). Expedia: `ok`.
+                         * @example enqueued
+                         * @enum {string|null}
+                         */
+                        channelStatus: "ok" | "enqueued" | null;
+                        /**
+                         * @description `ruid` is Booking.com's id for the call — quote it to Booking.com support. `null` on Expedia.
+                         * @example UmFuZG9tSVYkc2RlIyh9Yb
+                         */
+                        ruid: string | null;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-14T19:00:00.000Z
+                         */
+                        reportedAt: string | null;
+                        /**
+                         * @description No-show on Booking.com: whether the no-show fee was waived (Booking.com then charges no commission for the booking). `null` for other reports.
+                         * @example false
+                         */
+                        waivedFees: boolean | null;
+                        /**
+                         * @description No-show on Booking.com: the room reservation ids reported, when not the whole reservation. `null` = the whole reservation.
+                         * @example null
+                         */
+                        rooms: string[] | null;
+                        /** @description A no-show or a cancel for an invalid card frees the nights: where they were reopened. `null` when no nights changed. */
+                        released: {
+                            /**
+                             * @description Your other channels the nights were reopened on.
+                             * @example [
+                             *       "airbnb",
+                             *       "vrbo"
+                             *     ]
+                             */
+                            releasedOn?: string[];
+                            /**
+                             * @description Channels that did not accept the update. Retry with `PUT /v1/availability/{listingId}`.
+                             * @example []
+                             */
+                            notReleasedOn?: string[];
+                        } | null;
+                    };
+                };
+            };
+            /** @description Expedia: Partner Central is still working on it. Read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "running";
+                        jobId?: string;
+                        /** @example /v1/channels/expedia/jobs/9c2f… */
+                        poll?: string;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description The body is not JSON. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — Booking.com refused Repull access to this reservation; nothing was reported. `listing_inactive` — the reservation is on an inactive listing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The reservation is not in this workspace (or not in the `X-Account-Id` account). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `already_reported` — the channel already holds this no-show report; `reservation_not_modifiable` — the booking cannot change any more (cancelled, already a no-show, overbooked). Neither is worth retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `channel_rejected` — the channel refused; `message` is its own text, `reason` its refusal reason (e.g. `too_early`, `too_late`, `card_not_required`, `direct_payment`), `ruid` its call id, and `window` when it is a matter of timing. `channel_not_supported` — not a channel with this report. `not_available_on_extranet` — the property is connected only through the Booking.com Extranet login. `invalid_params` — a field is wrong (`field` names it). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `service_misconfigured` — Repull could not reach the action; nothing was sent to the channel. Not retryable. Any other 500 is `internal_error`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `upstream_error` — the channel did not answer. Nothing about the request needs to change; retry with backoff. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
