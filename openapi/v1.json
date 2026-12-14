@@ -48060,8 +48060,10 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`30910`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(booking:|airbnb:)?\\d+$"
             },
             "example": "booking:255832"
           }

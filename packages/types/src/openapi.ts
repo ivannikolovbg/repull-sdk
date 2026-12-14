@@ -31649,7 +31649,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @example booking:255832 */
+                /**
+                 * @description A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`30910`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
+                 * @example booking:255832
+                 */
                 id: string;
             };
             cookie?: never;
