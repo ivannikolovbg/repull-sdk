@@ -3,6 +3,15 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.85 — 2026-12-14
+
+- New: `GET /v1/reservations/guest-misconduct-categories`
+- New: `POST /v1/reservations/{id}/guest-misconduct`
+- New: `POST /v1/reservations/{id}/invalid-card`
+- New: `POST /v1/reservations/{id}/no-show`
+- SDK: `reservations.reportNoShow`, `reservations.reportInvalidCard`, `reservations.reportGuestMisconduct`, `reservations.guestMisconductCategories`; `listings.update` accepts `unitCount`.
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.84 — 2026-12-14
 
 - Regenerated from the live spec (automated spec refresh).
