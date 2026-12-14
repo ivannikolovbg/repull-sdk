@@ -506,9 +506,9 @@ export interface paths {
          *
          *     **One entry per Booking.com Extranet login.** Each Booking.com account that invites the Repull user connects as its own login, with its own `externalAccountId` — the Booking.com account id (handle `booking_extranet:{externalAccountId}`). A new login adds an entry next to the existing ones and never replaces them. Each login is its own connection with its own `id` (the `X-Account-Id`, and `account.id` in webhooks), and each login's listings, reservations, conversations and reviews stay under its own account (filter them with `?account=booking_extranet:{externalAccountId}`).
          *
-         *     **Spot connections that need attention.** A connection whose `status` is not `active` may need the host to do something before it works — most commonly a Booking.com Extranet connection where the invited user was granted only partial access (`status: "needs_permissions"`). A Smoobu connection still on a legacy single API key carries `action.reason: "reauth_required"` while its `status` is `active`: Smoobu stops accepting those keys on October 31, 2026, and `fixUrl` opens the form for a new API key + secret (the connection id stays the same). A Booking.com Extranet login whose rooms are imported but none matched to a listing carries `action.reason: "needs_mapping"` while its `status` is `active`: nothing syncs until the host maps the rooms, and `fixUrl` opens the room-mapping step. A Booking.com Extranet or Vrbo login that is signed in but whose latest import stopped (completed `partial`, `failed`, or no progress for an hour) carries `action.reason: "import_incomplete"`: resume it with `POST /v1/connections/{id}/imports`, or send the host to `fixUrl`, which opens a Resume import screen. Neither needs a new sign-in or invite. These connections carry two extra fields:
+         *     **Spot connections that need attention.** A connection whose `status` is not `active` may need the host to do something before it works — most commonly a Booking.com Extranet connection where the invited user was granted only partial access (`status: "needs_permissions"`). A Smoobu connection still on a legacy single API key carries `action.reason: "reauth_required"` while its `status` is `active`: Smoobu stops accepting those keys on October 31, 2026, and `fixUrl` opens the form for a new API key + secret (the connection id stays the same). A Booking.com Extranet login whose rooms are imported but none matched to a listing carries `action.reason: "needs_mapping"` while its `status` is `active`: nothing syncs until the host maps the rooms, and `fixUrl` opens the room-mapping step. A Booking.com Extranet or Vrbo login that is signed in but whose latest import stopped (completed `partial`, `failed`, or no progress for an hour) carries `action.reason: "import_incomplete"`: resume it with `POST /v1/connections/{id}/imports`, or send the host to `fixUrl`, which opens a Resume import screen. Neither needs a new sign-in or invite. A Booking.com Extranet login whose sign-in Booking.com refuses ("Sign in failed, please try again later") carries `action.reason: "reconnect_required"`: `fixUrl` opens a screen with the user's login, where the host signs in once at Booking.com (this often unblocks it, and then the connection continues on its own) or invites a new user if Booking.com refuses them too. These connections carry two extra fields:
          *
-         *     - `action` — `{ required: true, reason, message }`. `reason` is a stable machine code (`needs_permissions`, `needs_mapping`, `reauth_required`, `import_incomplete`); `message` is a host-facing one-liner describing what to do.
+         *     - `action` — `{ required: true, reason, message }`. `reason` is a stable machine code (`needs_permissions`, `needs_mapping`, `reauth_required`, `reconnect_required`, `import_incomplete`); `message` is a host-facing one-liner describing what to do.
          *     - `fixUrl` — a durable link that reopens the hosted Connect flow **bound to that account, on the fix screen** (e.g. "grant full access" + a Re-check button). It is safe to store and show in your own dashboard.
          *
          *     **Self-serve repair:** when `action.required` is true, surface a "Fix" button that opens `fixUrl` in a new tab (or embed it). The host resolves the issue (e.g. grants the user full access in Booking.com) and clicks Re-check; the import finishes on its own and the connection flips back to `active` — no re-invite, no support ticket. Poll this endpoint (or read it after the host returns) to confirm `action` has cleared.
@@ -5165,7 +5165,7 @@ export interface paths {
          *     - `202`, `status: "queued"`: the last import stopped (it completed `partial`, `failed`, or made no progress for an hour) or none ran, and the import is running again. `importId` is the run (the same id as the stalled run when it was resumed in place), and `replacedImportId` is the earlier run it takes over from.
          *     - `200`, `status: "running"`: an import is running and progressing. Nothing new was started; `importId` is that run.
          *     - `200`, `status: "up_to_date"`: the latest import finished in full. There is nothing to resume.
-         *     - `409 connection_reauth_required`: the login is signed out, so only the host can fix it. Send them to the connection's `fixUrl` on `GET /v1/connect`.
+         *     - `409 connection_reauth_required`: the login is signed out, so only the host can fix it. Send them to the connection's `fixUrl` on `GET /v1/connect`. When Booking.com refuses the Extranet user's sign-in, the error also carries that link as `fixUrl`, and the connection's `action` (`reason: "reconnect_required"`).
          *
          *     `scope` is always `full` for these channels (`listings` is for Airbnb and PMS connections). Expedia re-reads the account's properties and their reservations; Expedia imports are not recorded on `GET /v1/connections/{id}/imports` yet, so its `importId` is `null`. The same resume is behind the `import_incomplete` action and its `fixUrl` on `GET /v1/connect`. See [Resume an import](https://repull.dev/docs/imports#resume-an-import).
          */
@@ -9007,6 +9007,110 @@ export interface components {
             host?: components["schemas"]["ReservationHostFinancials"];
             guest?: components["schemas"]["ReservationGuestFinancials"];
         };
+        /** @description The rate plan the booking was sold on, with the inclusions the channel lists for it. */
+        ReservationBookingRatePlan: {
+            /**
+             * @description The channel's rate plan id.
+             * @example 9589912
+             */
+            id: string | null;
+            /**
+             * @description Rate plan name as the channel shows it.
+             * @example Breakfast
+             */
+            name: string | null;
+            /**
+             * @description What the rate includes, as the channel names it (e.g. `Breakfast`, `Free WiFi`). `[]` when the channel lists none.
+             * @example [
+             *       "Breakfast",
+             *       "Free WiFi"
+             *     ]
+             */
+            benefits: string[];
+        };
+        /** @description The channel's own sales sub-channel the booking came through — for example its mobile app, or a member-only or wholesale rate channel. This is not the platform: the platform is `source`. */
+        ReservationSalesChannel: {
+            /**
+             * @description The channel's id for the sales sub-channel.
+             * @example 2
+             */
+            id: string | null;
+            /**
+             * @description Its name as the channel shows it.
+             * @example Mobile
+             */
+            name: string | null;
+        };
+        /** @description A promotion the channel applied to the booking. */
+        ReservationPromotion: {
+            /**
+             * @description The channel's promotion id.
+             * @example 555123
+             */
+            id: string | null;
+            /**
+             * @description Promotion name as the channel shows it.
+             * @example Early Bird 20%
+             */
+            name: string | null;
+        };
+        /** @description Extra beds booked with the stay. */
+        ReservationExtraBeds: {
+            /**
+             * @description Number of extra beds booked.
+             * @example 1
+             */
+            count: number;
+            /** @description What the extra beds cost for the whole stay. `null` when the channel did not state a charge. */
+            charge: {
+                /**
+                 * @description Total for the stay.
+                 * @example 20
+                 */
+                amount: number;
+                /**
+                 * @description ISO 4217 currency code.
+                 * @example EUR
+                 */
+                currency: string | null;
+            } | null;
+        };
+        /** @description Summary of the virtual card the channel issued to pay the property. The full card number and security code are never returned. A field is `null` when the channel did not share it — a card can be known to exist while its details are not. */
+        ReservationVirtualCard: {
+            /**
+             * @description Last 4 digits of the card number.
+             * @example 4444
+             */
+            last4: string | null;
+            /**
+             * @description Card brand as the channel reports it.
+             * @example Mastercard
+             */
+            brand: string | null;
+            /**
+             * Format: date
+             * @description First day the card can be charged (YYYY-MM-DD).
+             * @example 2027-02-12
+             */
+            activatesOn: string | null;
+            /**
+             * Format: date
+             * @description Last day the card can be charged (YYYY-MM-DD).
+             * @example 2027-02-28
+             */
+            expiresOn: string | null;
+        };
+        /** @description Who collects the guest's payment for this booking. */
+        ReservationPaymentCollection: {
+            /**
+             * @description `channel`: the channel takes the guest's money and pays the property (by bank transfer or a virtual card). `property`: the guest pays the property directly.
+             * @example channel
+             * @enum {string}
+             */
+            collectedBy: "channel" | "property";
+            /** @description The virtual card the channel pays the property with. `null` when payment is not by virtual card. */
+            virtualCard: components["schemas"]["ReservationVirtualCard"] | null;
+        };
         /**
          * @description A booking/reservation from a connected PMS. Identical shape between list-row (`GET /v1/reservations`) and detail (`GET /v1/reservations/{id}`) — SDK consumers can use the same type for both.
          *
@@ -9172,6 +9276,24 @@ export interface components {
             bookedAt?: string | null;
             /** @description Pre-resolved display name (`firstName lastName`) from the joined guest row. Undefined when no first name is available. */
             guestName?: string | null;
+            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`). `financials.ratePlan` keeps serving the id and name. */
+            ratePlan?: components["schemas"]["ReservationBookingRatePlan"] | null;
+            /** @description The channel's own sales sub-channel the booking came through (e.g. its mobile app). Not the platform — that is `source`. `null` when the channel does not report one. */
+            salesChannel?: components["schemas"]["ReservationSalesChannel"] | null;
+            /** @description Promotions the channel applied to the booking. `[]` when none were applied or the channel does not report them. For the discount amounts see `financials.host.discounts`. */
+            promotions?: components["schemas"]["ReservationPromotion"][];
+            /** @description Extra beds booked with the stay, and their charge. `null` when none were booked or the channel does not report them. */
+            extraBeds?: components["schemas"]["ReservationExtraBeds"] | null;
+            /**
+             * @description The guest's special requests as separate items (e.g. `Non-smoking room`, `Late check-in`), when the channel sends them as a list. `[]` otherwise. Free-text remarks stay in `guestNotes`.
+             * @example [
+             *       "Non-smoking room",
+             *       "Late check-in"
+             *     ]
+             */
+            specialRequests?: string[];
+            /** @description Who collects the guest's payment, and the virtual card the channel pays with. Filled for Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; Booking.com does not share the card's details, so a virtual card's fields are `null`). `null` when the channel did not state it. */
+            paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
         };
         /** @description Guest list-row shape returned by `GET /v1/guests`. Pre-resolved primary phone/email + display name + cumulative stay aggregates so list UIs can render without a per-row round-trip. */
         Guest: {
@@ -9585,7 +9707,7 @@ export interface components {
             createdAt?: string;
             /** @description Host metadata for the linked account. Currently populated for Airbnb only; null for other providers. */
             host?: components["schemas"]["ConnectHost"] | null;
-            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units; `required` is false when only some Vrbo units are left). Vrbo: when Vrbo signed a login out, `reason: reconnecting` (`required: false`) while Repull signs it back in automatically, then `reconnect_required` if the host is needed (a code, a new password); this comes before `needs_mapping`, and each login's own is on `GET /v1/connect/vrbo-login` `accounts[]`. Booking.com Extranet and Vrbo: `reason: import_incomplete` when the login is signed in but its latest import stopped (completed `partial`, `failed`, or no progress for an hour). Resume it with `POST /v1/connections/{id}/imports` or send the host to `fixUrl`; no new sign-in is needed. `null` when no action is pending. */
+            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units; `required` is false when only some Vrbo units are left). Vrbo: when Vrbo signed a login out, `reason: reconnecting` (`required: false`) while Repull signs it back in automatically, then `reconnect_required` if the host is needed (a code, a new password); this comes before `needs_mapping`, and each login's own is on `GET /v1/connect/vrbo-login` `accounts[]`. Booking.com Extranet: `reason: reconnect_required` while Booking.com refuses the user's sign-in; `fixUrl` opens a screen with the user's login to sign in once at Booking.com, or to invite a new user. Booking.com Extranet and Vrbo: `reason: import_incomplete` when the login is signed in but its latest import stopped (completed `partial`, `failed`, or no progress for an hour). Resume it with `POST /v1/connections/{id}/imports` or send the host to `fixUrl`; no new sign-in is needed. `null` when no action is pending. */
             action?: components["schemas"]["ConnectionAction"] | null;
             /**
              * Format: uri
@@ -10386,6 +10508,18 @@ export interface components {
              * @example 25173
              */
             inquiryId?: string | null;
+            /** @description Same as `ratePlan` on `GET /v1/reservations/{id}`. */
+            ratePlan?: components["schemas"]["ReservationBookingRatePlan"] | null;
+            /** @description Same as `salesChannel` on `GET /v1/reservations/{id}`. */
+            salesChannel?: components["schemas"]["ReservationSalesChannel"] | null;
+            /** @description Same as `promotions` on `GET /v1/reservations/{id}`. */
+            promotions?: components["schemas"]["ReservationPromotion"][];
+            /** @description Same as `extraBeds` on `GET /v1/reservations/{id}`. */
+            extraBeds?: components["schemas"]["ReservationExtraBeds"] | null;
+            /** @description Same as `specialRequests` on `GET /v1/reservations/{id}`. */
+            specialRequests?: string[];
+            /** @description Same as `paymentCollection` on `GET /v1/reservations/{id}`. */
+            paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
         };
         /** @description Payload for `reservation.created`. A new reservation arrived from any connected channel or direct booking. Stripe-pattern envelope: `data.object` carries the reservation snapshot. */
         ReservationCreatedPayload: {
