@@ -329,6 +329,23 @@ export type ReservationCancelRequest = NonNullable<
 /** Returned by `POST /v1/reservations/{id}/cancel`. */
 export type ReservationCancelResponse =
   operations['cancel_reservation']['responses'][200]['content']['application/json'];
+/** Body of `POST /v1/reservations/{id}/no-show`. New in v0.2.85. */
+export type ReservationNoShowRequest = NonNullable<
+  operations['report_no_show']['requestBody']
+>['content']['application/json'];
+/** Body of `POST /v1/reservations/{id}/invalid-card`. New in v0.2.85. */
+export type ReservationInvalidCardRequest = NonNullable<
+  operations['report_invalid_card']['requestBody']
+>['content']['application/json'];
+/** Body of `POST /v1/reservations/{id}/guest-misconduct`. New in v0.2.85. */
+export type ReservationGuestMisconductRequest =
+  operations['report_guest_misconduct']['requestBody']['content']['application/json'];
+/** Returned by `POST /v1/reservations/{id}/no-show`, `/invalid-card` and `/guest-misconduct`. New in v0.2.85. */
+export type ReservationReportResponse =
+  operations['report_no_show']['responses'][200]['content']['application/json'];
+/** Returned by `GET /v1/reservations/guest-misconduct-categories`. New in v0.2.85. */
+export type GuestMisconductCategoriesResponse =
+  operations['list_guest_misconduct_categories']['responses'][200]['content']['application/json'];
 /** Returned by `GET /v1/listings/{id}/units` — the rooms under a Mews or Cloudbeds room type. */
 export type ListingUnitsResponse =
   operations['listListingUnits']['responses'][200]['content']['application/json'];

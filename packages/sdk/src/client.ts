@@ -84,6 +84,7 @@ import type {
   InquiryListResponse,
   Listing,
   ListingActiveResponse,
+  ListingActiveRequest,
   ListingMarketStateRequest,
   ListingMarketStateResponse,
   ListingStatusBatchRequest,
@@ -108,6 +109,11 @@ import type {
   ReservationRequestResponse,
   ReservationCancelRequest,
   ReservationCancelResponse,
+  ReservationNoShowRequest,
+  ReservationInvalidCardRequest,
+  ReservationGuestMisconductRequest,
+  ReservationReportResponse,
+  GuestMisconductCategoriesResponse,
   ListingUnitsResponse,
   MewsCredentialsRequest,
   CloudbedsCredentialsRequest,
@@ -1031,6 +1037,72 @@ class ReservationsNamespace {
       'POST',
       `/v1/reservations/${encodeURIComponent(String(id))}/cancel`,
       { body, idempotencyKey: opts.idempotencyKey },
+    );
+  }
+
+  /**
+   * POST /v1/reservations/{id}/no-show — report to Booking.com that the guest
+   * did not arrive. New in v0.2.85.
+   *
+   * `waiveFees: true` waives the no-show fee. Check
+   * `capabilities` on `reservations.get` first to see whether the report is
+   * available for this booking.
+   */
+  reportNoShow(
+    id: string | number,
+    body: ReservationNoShowRequest = {},
+    opts: { idempotencyKey?: string } = {},
+  ): Promise<ReservationReportResponse> {
+    return this.client.request<ReservationReportResponse>(
+      'POST',
+      `/v1/reservations/${encodeURIComponent(String(id))}/no-show`,
+      { body, idempotencyKey: opts.idempotencyKey },
+    );
+  }
+
+  /**
+   * POST /v1/reservations/{id}/invalid-card — report to Booking.com that the
+   * guest's card is invalid. New in v0.2.85.
+   *
+   * `cancel: true` cancels the booking because of the invalid card instead of
+   * only reporting it. The card state is on `financials.cardStatus`.
+   */
+  reportInvalidCard(
+    id: string | number,
+    body: ReservationInvalidCardRequest = {},
+    opts: { idempotencyKey?: string } = {},
+  ): Promise<ReservationReportResponse> {
+    return this.client.request<ReservationReportResponse>(
+      'POST',
+      `/v1/reservations/${encodeURIComponent(String(id))}/invalid-card`,
+      { body, idempotencyKey: opts.idempotencyKey },
+    );
+  }
+
+  /**
+   * POST /v1/reservations/{id}/guest-misconduct — report guest misconduct to
+   * Booking.com. New in v0.2.85.
+   *
+   * `categoryId` (and `subcategoryId`) come from
+   * `reservations.guestMisconductCategories()`.
+   */
+  reportGuestMisconduct(
+    id: string | number,
+    body: ReservationGuestMisconductRequest,
+    opts: { idempotencyKey?: string } = {},
+  ): Promise<ReservationReportResponse> {
+    return this.client.request<ReservationReportResponse>(
+      'POST',
+      `/v1/reservations/${encodeURIComponent(String(id))}/guest-misconduct`,
+      { body, idempotencyKey: opts.idempotencyKey },
+    );
+  }
+
+  /** GET /v1/reservations/guest-misconduct-categories — the categories `reportGuestMisconduct` accepts. New in v0.2.85. */
+  guestMisconductCategories(): Promise<GuestMisconductCategoriesResponse> {
+    return this.client.request<GuestMisconductCategoriesResponse>(
+      'GET',
+      '/v1/reservations/guest-misconduct-categories',
     );
   }
 }
@@ -2809,11 +2881,18 @@ class ListingsNamespace {
   }
 
   /**
-   * PATCH /v1/listings/{id} — alias of `setActive` matching the
-   * `repull.listings.update(id, { active })` shape. New in v0.2.10.
+   * PATCH /v1/listings/{id} — send `active`, `unitCount`, or both.
+   * New in v0.2.10; `unitCount` new in v0.2.85.
+   *
+   * `unitCount` (Airbnb multi-unit, minimum 2) sets how many identical units
+   * the listing sells; read it back on `capabilities.inventory.unitsToSell`.
    */
-  update(id: string | number, body: { active: boolean }): Promise<ListingActiveResponse> {
-    return this.setActive(id, body.active);
+  update(id: string | number, body: ListingActiveRequest): Promise<ListingActiveResponse> {
+    return this.client.request<ListingActiveResponse>(
+      'PATCH',
+      `/v1/listings/${encodeURIComponent(String(id))}`,
+      { body },
+    );
   }
 
   /**
