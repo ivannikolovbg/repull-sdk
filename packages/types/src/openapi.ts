@@ -13884,7 +13884,7 @@ export interface components {
         /**
          * @description A proposed change to an existing Airbnb reservation. `confirmation_code` names the reservation; at least one of `check_in`, `check_out`, `number_of_guests`, `total_price` or `listing_id` must be sent with it, because an alteration that changes nothing is not something Airbnb can act on (it is refused with `422 invalid_params`).
          *
-         *     Unknown fields are refused rather than silently dropped. The older connector-native spellings (`start_date`, `end_date`, `total_price_override`, and an Airbnb guest-details object in place of `number_of_guests`) are still accepted for existing integrations; send the canonical names above in new code, and never a canonical field and its older spelling with different values.
+         *     Unknown fields are refused rather than silently dropped. The older connector-native spellings (`start_date`, `end_date`, `total_price_override`) are still accepted for existing integrations; send the canonical names above in new code, and never a canonical field and its older spelling with different values.
          */
         AirbnbAlterationCreateRequest: {
             /**
@@ -13924,6 +13924,30 @@ export interface components {
              * @example 18871326
              */
             airbnb_listing_id?: string;
+            /** @description The new guest count broken down by type, for a change that involves children, infants or pets. `number_of_guests` is required inside it and must equal the top-level `number_of_guests` when both are sent. **Children need ages:** Airbnb refuses an alteration that sends `number_of_children` without `child_ages` (`422 airbnb_rejected`), so send one age per child. */
+            guest_details?: {
+                /**
+                 * @description Total guests.
+                 * @example 4
+                 */
+                number_of_guests: number;
+                /** @example 2 */
+                number_of_adults?: number;
+                /** @example 2 */
+                number_of_children?: number;
+                /**
+                 * @description Age of each child, 0-17. One entry per child: its length must equal `number_of_children`, else `422 invalid_params` on `guest_details.child_ages`.
+                 * @example [
+                 *       4,
+                 *       11
+                 *     ]
+                 */
+                child_ages?: number[];
+                /** @example 0 */
+                number_of_infants?: number;
+                /** @example 0 */
+                number_of_pets?: number;
+            };
         };
         /** @description An Airbnb reservation alteration request (date change, guest-count change, price change, or a move to another listing), mirrored locally in `reservation_alterations`. Fields prefixed `original*` describe the reservation as it stands today; `new*` fields describe the proposed change. Compare them to render a diff and decide whether to accept (`POST .../{id}/accept`) or decline (`POST .../{id}/decline`) — or, for one you proposed yourself, to withdraw it (`POST .../{id}/cancel`). */
         AirbnbAlteration: {
