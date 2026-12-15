@@ -808,5 +808,12 @@ export type AirbnbPropertyPhotoUpdateRequest = JsonBody<operations['update_airbn
 // Airbnb content review (GET /v1/channels/airbnb/listings/{id}/content-reviews). New in v0.2.87.
 export type AirbnbContentReviews = operations['get_airbnb_content_reviews']['responses'][200]['content']['application/json'];
 
+// Airbnb listing contracts (/v1/channels/airbnb/listings/{id}/contracts). New in v0.2.88.
+export type AirbnbListingContract = operations['get_airbnb_listing_contract']['responses'][200]['content']['application/json'];
+export type AirbnbListingContractReasonsRequest = JsonBody<operations['set_airbnb_listing_contract_reasons']>;
+export type AirbnbListingContractUploadRequest = JsonBody<operations['upload_airbnb_listing_contract']>;
+export type AirbnbListingContractUploadAccepted = operations['upload_airbnb_listing_contract']['responses'][202]['content']['application/json'];
+export type AirbnbListingContractDeleteResult = operations['delete_airbnb_listing_contract']['responses'][200]['content']['application/json'];
+
 // Force types-only namespace
 export type Paths = paths;

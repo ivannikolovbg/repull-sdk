@@ -166,6 +166,11 @@ import type {
   TiketSetupRequest,
   AirbnbSetupRequest,
   AirbnbContentReviews,
+  AirbnbListingContract,
+  AirbnbListingContractReasonsRequest,
+  AirbnbListingContractUploadRequest,
+  AirbnbListingContractUploadAccepted,
+  AirbnbListingContractDeleteResult,
   AirbnbSetupResponse,
   AirbnbProperty,
   AirbnbPropertyUpdateRequest,
@@ -1904,8 +1909,10 @@ class AirbnbListingsNamespace {
   readonly amenities: AirbnbAmenitiesNamespace;
   readonly permits: AirbnbPermitsNamespace;
   readonly safetyDisclosures: AirbnbSafetyDisclosuresNamespace;
+  readonly contracts: AirbnbContractsNamespace;
 
   constructor(private readonly client: Repull) {
+    this.contracts = new AirbnbContractsNamespace(client);
     this.bookingSettings = new AirbnbBookingSettingsNamespace(client);
     this.details = new AirbnbListingDetailsNamespace(client);
     this.descriptions = new AirbnbDescriptionsNamespace(client);
@@ -2235,6 +2242,48 @@ class AirbnbPermitsNamespace {
 }
 
 /** Guest-safety disclosures (cameras, weapons, hazards). New in v0.2.15. */
+/**
+ * Airbnb listing contracts — the rental agreement (a PDF per language) guests
+ * read and download before they book. Writes need a Full access Airbnb
+ * connection. Guide: https://repull.dev/docs/channels/airbnb/contracts.
+ * New in v0.2.88.
+ */
+class AirbnbContractsNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /** GET /v1/channels/airbnb/listings/{id}/contracts — reasons, files per language, uploads Airbnb is still checking. */
+  get(id: string | number): Promise<AirbnbListingContract> {
+    return this.client.request<AirbnbListingContract>('GET', airbnbListingPath(id, '/contracts'));
+  }
+
+  /** PUT /v1/channels/airbnb/listings/{id}/contracts — replace the contract's reasons. */
+  setReasons(id: string | number, reasons: AirbnbListingContractReasonsRequest['reasons']): Promise<AirbnbListingContract> {
+    return this.client.request<AirbnbListingContract>('PUT', airbnbListingPath(id, '/contracts'), { body: { reasons } });
+  }
+
+  /**
+   * PUT /v1/channels/airbnb/listings/{id}/contracts/{locale} — upload the PDF
+   * at `fileUrl` for one language. Answers 202 `state: "in_review"`; the
+   * outcome follows as `listing.contract.status_changed`. The listing's first
+   * file needs `reasons`.
+   */
+  upload(id: string | number, locale: string, body: AirbnbListingContractUploadRequest): Promise<AirbnbListingContractUploadAccepted> {
+    return this.client.request<AirbnbListingContractUploadAccepted>(
+      'PUT',
+      airbnbListingPath(id, `/contracts/${encodeURIComponent(locale)}`),
+      { body },
+    );
+  }
+
+  /** DELETE /v1/channels/airbnb/listings/{id}/contracts/{locale} — the last language deletes the contract. */
+  delete(id: string | number, locale: string): Promise<AirbnbListingContractDeleteResult> {
+    return this.client.request<AirbnbListingContractDeleteResult>(
+      'DELETE',
+      airbnbListingPath(id, `/contracts/${encodeURIComponent(locale)}`),
+    );
+  }
+}
+
 class AirbnbSafetyDisclosuresNamespace {
   constructor(private readonly client: Repull) {}
 

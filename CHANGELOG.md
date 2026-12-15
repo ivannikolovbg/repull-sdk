@@ -3,6 +3,13 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.88 — 2026-12-15
+
+- New: `GET/PUT /v1/channels/airbnb/listings/{id}/contracts` (`get_airbnb_listing_contract`, `set_airbnb_listing_contract_reasons`) and `PUT/DELETE /v1/channels/airbnb/listings/{id}/contracts/{locale}` (`upload_airbnb_listing_contract`, `delete_airbnb_listing_contract`) — upload rental agreements to Airbnb listings per language, and follow Airbnb's review of each file
+- New webhook: `listing.contract.status_changed`
+- SDK: `channels.airbnb.listings.contracts.get(id)`, `.setReasons(id, reasons)`, `.upload(id, locale, { fileUrl, fileName, reasons })`, `.delete(id, locale)`.
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.87 — 2026-12-15
 
 - New: `GET /v1/channels/airbnb/listings/{id}/content-reviews` (`get_airbnb_content_reviews`) — what Airbnb flagged in a listing's house rules and checkout requests, with the exact text (`annotations`, `endIndex` inclusive) and how to fix it; `fieldTypes`, `source=live`
