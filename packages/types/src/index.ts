@@ -104,6 +104,10 @@ export type PromotionListResponse = components['schemas']['PromotionListResponse
 export type PromotionRefreshResponse = components['schemas']['PromotionRefreshResponse'];
 export type PromotionBulkRequest = components['schemas']['PromotionBulkRequest'];
 export type PromotionBulkResponse = components['schemas']['PromotionBulkResponse'];
+/** Airbnb promotion blackout-date change: `{ add?, remove? }`. New in v0.2.89. */
+export type PromotionBlackoutDatesChange = components['schemas']['PromotionBlackoutDatesChange'];
+/** A promotion applied to a reservation, with its exact amount. New in v0.2.89. */
+export type ReservationPromotionLine = components['schemas']['ReservationPromotionLine'];
 export type WebhookSubscription = components['schemas']['WebhookSubscription'];
 export type AIOperation = components['schemas']['AIOperation'];
 export type RepullErrorPayload = components['schemas']['Error'];
