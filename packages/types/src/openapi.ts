@@ -5203,7 +5203,7 @@ export interface paths {
         put?: never;
         /**
          * Add or remove a promotion on many listings
-         * @description Applies one promotion to up to 100 listings — `add` it, or `remove` the listing's running promotion of that channel and type. Each listing gets its own result with the channel's reason when refused, so one refusal doesn't stop the rest. Returns `403 listing_inactive` before doing anything when any listing is inactive.
+         * @description Applies one promotion to up to 100 listings — `add` it, `remove` the listing's running promotion of that channel and type, or `update` it: with `blackoutDates: { add, remove }`, set the same Airbnb blackout dates on each listing's top-rated guests or mobile-only discount (30 per calendar year each). Each listing gets its own result with the channel's reason when refused, so one refusal doesn't stop the rest. Returns `403 listing_inactive` before doing anything when any listing is inactive.
          */
         post: operations["bulk_listing_promotions"];
         delete?: never;
@@ -5221,7 +5221,7 @@ export interface paths {
         };
         /**
          * List a listing's promotions
-         * @description Airbnb and Booking.com promotions on the listing, in one model. Includes Airbnb promotions running or available (the new listing promotion shows as `eligible` when the listing qualifies), Airbnb Custom promotions seen on bookings (read-only — they override your prices on Airbnb), and Booking.com promotions covering the listing's room, including deactivated ones.
+         * @description Airbnb and Booking.com promotions on the listing, in one model. Includes Airbnb promotions running or available (the new listing promotion shows as `eligible` when the listing qualifies), Airbnb Custom promotions (read-only — they override your prices on Airbnb), and Booking.com promotions covering the listing's room, including deactivated ones. Airbnb promotions you removed are disabled, not deleted: list them with `status=disabled`. Each Airbnb promotion's `usage.lastAppliedAt` / `lastAppliedAmount` come from the latest booking that names it, and the top-rated guests and mobile-only discounts carry `blackoutDates` and `blackoutQuota`.
          *
          *     Pass `refresh=true` to re-read the channels first; otherwise the stored copy is returned (kept current by Airbnb's notifications and a sync every 30 minutes).
          *
@@ -5310,7 +5310,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a promotion from a listing
-         * @description Airbnb: ends the listing's enrolment. Booking.com: takes the listing's room off the promotion — it keeps running for any other rooms it covers, and is deactivated when none are left. Airbnb Custom promotions can only be ended in Airbnb.
+         * @description Airbnb: ends the listing's enrolment. Airbnb disables the promotion rather than deleting it: it keeps its id and blackout dates, lists with `GET …/promotions?status=disabled`, and adding the same type again turns the same promotion (same `id`) back on. Booking.com: takes the listing's room off the promotion — it keeps running for any other rooms it covers, and is deactivated when none are left. Airbnb Custom promotions can only be ended in Airbnb.
          *
          *     A request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).
          *
@@ -5321,7 +5321,9 @@ export interface paths {
         head?: never;
         /**
          * Change a promotion
-         * @description Booking.com promotions only — Airbnb's have nothing to change. `rules`, when sent, replaces the promotion's rules whole. A promotion that also covers other listings' rooms changes for them too, so it needs `confirmShared: true` (otherwise `409 promotion_shared_promotion`). Promotions that come from the listing's weekly or monthly discount are changed in its pricing settings.
+         * @description Booking.com promotions, and blackout dates on Airbnb discounts. **Airbnb blackout dates:** on the top-rated guests and mobile-only discounts, send `blackoutDates: { add: [...], remove: [...] }` (YYYY-MM-DD) alone. Airbnb allows 30 blackout dates per discount, listing and calendar year (no rollover; a removed date frees its place); dates must be from today and at most 2 years ahead; dates that already have bookings are fine. The answer is the promotion read back from Airbnb, with `blackoutDates` and `blackoutQuota` per year. Over the quota: `422 promotion_blackout_quota_exceeded` with `remaining` per year, and nothing is changed; a past date: `422 promotion_blackout_date_in_past`; over 2 years ahead: `422 promotion_blackout_date_too_far`. Airbnb Custom promotions are refused with `422 promotion_channel_managed`. Other Airbnb promotions have nothing to change.
+         *
+         *     **Booking.com:** `rules`, when sent, replaces the promotion's rules whole. A promotion that also covers other listings' rooms changes for them too, so it needs `confirmShared: true` (otherwise `409 promotion_shared_promotion`). Promotions that come from the listing's weekly or monthly discount are changed in its pricing settings.
          *
          *     A request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).
          *
@@ -9247,6 +9249,31 @@ export interface components {
              * @enum {string}
              */
             promotionType?: "top_rated_guests" | "mobile" | "new_listing" | "custom";
+            /** @description Discount lines only: the channel’s id of the promotion behind it, when the channel names it (Airbnb) — the promotion’s `externalId` in `GET /v1/listings/{id}/promotions`. */
+            promotionId?: string;
+        };
+        /** @description One channel promotion applied to the stay (Airbnb). `promotionId` is the promotion’s `externalId` in `GET /v1/listings/{id}/promotions`, so a booking can be traced to the exact promotion. */
+        ReservationPromotionLine: {
+            /**
+             * @description The channel’s promotion id. Omitted when the channel did not send one.
+             * @example 1725584553616326207
+             */
+            promotionId?: string;
+            /**
+             * @description The channel’s promotion type, verbatim.
+             * @example HIGH_RATED_GUEST_DISCOUNT
+             */
+            type?: string;
+            /**
+             * @description The promotion type as `GET /v1/listings/{id}/promotions` names it.
+             * @enum {string}
+             */
+            promotionType?: "top_rated_guests" | "mobile" | "new_listing" | "custom";
+            /**
+             * @description Discount it gave, a positive amount in the reservation `currency`.
+             * @example 45.6
+             */
+            amount: number;
         };
         /**
          * @description HOST-side view of the stay — what it looks like on the host ledger. Projected from the reservation's own stored price breakdown, so it is available on every channel (Airbnb, Booking.com, VRBO, direct, owner), not just Airbnb.
@@ -9261,6 +9288,8 @@ export interface components {
             accommodation?: number;
             /** @description Discounts applied to the stay (length-of-stay, non-refundable, promotional). Amounts are positive magnitudes of the reduction. */
             discounts?: components["schemas"]["ReservationMoneyLine"][];
+            /** @description Each channel promotion applied to the stay, by its id (Airbnb bookings made since December 2026). Informational: the same money is already in `discounts`. */
+            promotions?: components["schemas"]["ReservationPromotionLine"][];
             /** @description The guest-side platform service fee as it appears on the host statement. Present only on channels that report it (Airbnb). */
             guestFees?: components["schemas"]["ReservationMoneyLine"][];
             /** @description Fees the channel charged the HOST — host service fee / commission (with `vat` split out where the channel provides it), platform fee, payment processing fee. */
@@ -17010,7 +17039,7 @@ export interface components {
                 };
                 /**
                  * Format: date-time
-                 * @description Airbnb Custom promotion: when it was last applied to a booking.
+                 * @description Airbnb: when the latest booking (last 180 days) that names this promotion was made.
                  */
                 lastAppliedAt?: string;
                 lastAppliedAmount?: {
@@ -17022,6 +17051,14 @@ export interface components {
             expiresAt?: string | null;
             /** Format: date-time */
             syncedAt?: string;
+            /** @description Airbnb top-rated guests and mobile-only discounts only: the dates the discount skips, sorted. Change them with `PATCH` and `blackoutDates: { add, remove }`. */
+            blackoutDates?: string[];
+            /** @description With `blackoutDates`: Airbnb’s quota of 30 dates per calendar year, for this year and the next two. */
+            blackoutQuota?: {
+                year?: number;
+                used?: number;
+                available?: number;
+            }[];
         };
         /**
          * @description The same idea on both channels shares a type: `mobile` is Airbnb’s mobile-only discount or Booking.com’s mobile rate; `new_listing` is Airbnb’s new listing promotion or Booking.com’s new property deal. `top_rated_guests` is Airbnb only; the deal, last-minute, early-booker, country and campaign types are Booking.com only; `custom` (Airbnb Custom promotion) is read-only.
@@ -17059,8 +17096,9 @@ export interface components {
             earlyBookerDays?: number;
             minNights?: number;
             nonRefundable?: boolean;
-            /** @description Airbnb — not yet available. */
+            /** @description Airbnb top-rated guests and mobile-only discounts, as read (prefer the promotion’s top-level `blackoutDates`). Not taken on create — set them with `PATCH` and `blackoutDates: { add, remove }`. */
             blackoutDates?: string[];
+            /** @description Airbnb’s own quota answer. Prefer the promotion’s `blackoutQuota`, per year. */
             blackoutDatesQuota?: {
                 used?: number;
                 available?: number;
@@ -17086,6 +17124,12 @@ export interface components {
             rules?: components["schemas"]["PromotionRules"];
             /** @description Required when the promotion also covers other listings’ rooms — the change applies to them too. */
             confirmShared?: boolean;
+            blackoutDates?: components["schemas"]["PromotionBlackoutDatesChange"];
+        };
+        /** @description Airbnb top-rated guests and mobile-only discounts: blackout dates to add and remove, YYYY-MM-DD. Send alone. 30 per calendar year; from today, up to 2 years ahead. */
+        PromotionBlackoutDatesChange: {
+            add?: string[];
+            remove?: string[];
         };
         PromotionCatalogField: {
             supported?: boolean;
@@ -17162,9 +17206,13 @@ export interface components {
         };
         PromotionBulkRequest: {
             listingIds: number[];
-            /** @enum {string} */
-            action: "add" | "remove";
+            /**
+             * @description `update`: set `blackoutDates` on each listing’s running promotion of that channel and type (Airbnb top-rated guests or mobile-only).
+             * @enum {string}
+             */
+            action: "add" | "remove" | "update";
             promotion: components["schemas"]["PromotionInput"];
+            blackoutDates?: components["schemas"]["PromotionBlackoutDatesChange"];
         };
         PromotionBulkResponse: {
             data?: {
@@ -32609,6 +32657,8 @@ export interface operations {
             query?: {
                 /** @description Re-read Airbnb and Booking.com before answering. */
                 refresh?: boolean;
+                /** @description `enabled` (default): every promotion except Airbnb promotions you disabled (Booking.com deactivated ones are listed as before, with `status: inactive`). `disabled`: only the switched-off ones — Airbnb promotions a `DELETE` disabled (read from Airbnb, including ones disabled before Repull saw them), and deactivated Booking.com promotions. `all`: both. */
+                status?: "enabled" | "disabled" | "all";
             };
             header?: never;
             path: {
