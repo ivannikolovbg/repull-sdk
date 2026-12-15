@@ -2103,7 +2103,7 @@ export interface paths {
         };
         /**
          * Get Airbnb checkout guide
-         * @description Return the checkout tasks an Airbnb listing shows guests at departure. **Pure DB read** from `listings_airbnb_checkout_tasks`. Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description Return the checkout tasks an Airbnb listing shows guests at departure, in the order Airbnb shows them, with the host's note for each (`instructions`, `null` when the task has none). Read from Repull's synced copy of the listing; no call to Airbnb. `taskType` uses the same values as `checkoutTasks[].taskType` on `PUT /v1/listings/{id}/content`. `data` is empty when the listing has no checkout tasks. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     `contentReview` is Airbnb's review of the checkout additional requests: what it flagged and how to fix it (`null` until Airbnb reviews them; full detail at `GET …/content-reviews`).
          *
@@ -8833,6 +8833,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channels/airbnb/listings/{id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Airbnb listing contract
+         * @description The rental agreement guests read and download on Airbnb before they book: the reasons, one file per language with Airbnb's status, the reasons this listing can use, and the uploads Airbnb is still checking. Read live from Airbnb. Works on any connection.
+         *
+         *     Guide: https://repull.dev/docs/channels/airbnb/contracts.
+         *
+         *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         */
+        get: operations["get_airbnb_listing_contract"];
+        /**
+         * Set Airbnb listing contract reasons
+         * @description Replace the reasons for the listing's contract (why the host needs guests to read it). Needs Full access. The first file's upload sets the reasons too; use this to change them later.
+         *
+         *     Guide: https://repull.dev/docs/channels/airbnb/contracts#reasons.
+         */
+        put: operations["set_airbnb_listing_contract_reasons"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/airbnb/listings/{id}/contracts/{locale}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Airbnb listing contract file
+         * @description Upload the rental agreement for one language. Repull downloads the PDF from `fileUrl` (public `https://`, 10 MB max, PDF only — read from the file itself), uploads it to Airbnb and answers `202` with `state: "in_review"`: Airbnb checks every file (about a minute) before guests see it. Repull follows the check and sends `listing.contract.status_changed` with `active`, `failed` or `check_timed_out`.
+         *
+         *     - **The listing's first file needs `reasons`.** Without them the request is refused before anything is sent to Airbnb.
+         *     - **Another language** adds a file; reasons are optional (when sent, they replace the contract's reasons).
+         *     - **The same language again** replaces the file: the current one stays live until the new one passes the check (`replacesActiveFile: true`).
+         *     - The file must be a blank template: no guest names or other personal information.
+         *
+         *     Needs Full access. Send an `Idempotency-Key` to retry safely.
+         *
+         *     Guide: https://repull.dev/docs/channels/airbnb/contracts.
+         */
+        put: operations["upload_airbnb_listing_contract"];
+        post?: never;
+        /**
+         * Delete Airbnb listing contract file
+         * @description Remove one language's file. Deleting the last file deletes the whole contract (`contractDeleted: true`), reasons included. Sends `listing.contract.status_changed` with `status: "deleted"`. Needs Full access.
+         *
+         *     Guide: https://repull.dev/docs/channels/airbnb/contracts#delete-a-language.
+         */
+        delete: operations["delete_airbnb_listing_contract"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10764,7 +10829,7 @@ export interface components {
          * @description Canonical event type identifier. Every webhook delivery declares one of these in its `type` field; SDKs key the discriminated `WebhookEvent` union on this value.
          * @enum {string}
          */
-        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "listing.content_review.status_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
+        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "listing.content_review.status_changed" | "listing.contract.status_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
         /**
          * @description Lightweight reservation snapshot delivered as `data.object` on every reservation webhook event. Stable across `reservation.created`, `reservation.updated`, and `reservation.cancelled`. Fetch the full reservation via `GET /v1/reservations/{id}` if you need pricing, guest contact info, or audit history — those are deliberately omitted to keep deliveries small.
          *
@@ -12715,6 +12780,69 @@ export interface components {
             workspaceId?: number;
             data: components["schemas"]["ListingContentReviewStatusChangedPayload"];
         };
+        /** @description Payload for `listing.contract.status_changed`: a rental agreement file on an Airbnb listing passed Airbnb's check (`active`), failed it (`failed`), was still being checked at Repull's last check 48 minutes after the upload (`check_timed_out`), or a language was deleted (`deleted`). One event per file per outcome, for every workspace that has the listing. Guide: https://repull.dev/docs/channels/airbnb/contracts. */
+        ListingContractStatusChangedPayload: {
+            object: components["schemas"]["ListingWebhookObject"];
+            /**
+             * @description The language of the file.
+             * @example en
+             */
+            locale: string;
+            /**
+             * @description `active`: guests see the file. `failed`: Airbnb did not approve it — upload a corrected file. `check_timed_out`: Airbnb had not finished 48 minutes after the upload; read `GET …/contracts` later. `deleted`: the language was removed.
+             * @enum {string}
+             */
+            status: "active" | "failed" | "check_timed_out" | "deleted";
+            /**
+             * @description `in_review` for an upload; the file's status before a delete.
+             * @example in_review
+             */
+            previousStatus: string | null;
+            /**
+             * @description The `uploadId` the upload answered with; `null` on `deleted`.
+             * @example ctu_6f1c2a9d4b7e8a0c3d5f1e2b
+             */
+            uploadId: string | null;
+            /** @example agreement.pdf */
+            originalFileName: string | null;
+            /** @description Where guests download the file (on `active`). */
+            servingUri: string | null;
+            /** @description On `active`: the new file replaced the language's previous file. */
+            replacedActiveFile: boolean;
+            /** @description On `deleted`: this was the last file, so the listing has no contract any more. */
+            contractDeleted: boolean;
+            /** @description Why, on `failed` and `check_timed_out`. */
+            reason: string | null;
+            /** Format: date-time */
+            statusChangedAt: string;
+        };
+        /** @description A rental agreement file on an Airbnb listing became active, failed Airbnb's check, timed out, or was deleted. */
+        ListingContractStatusChangedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "listing.contract.status_changed";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["ListingContractStatusChangedPayload"];
+        };
         /** @description Payload for `listing.ical_feed_changed`: Repull changed a Vrbo unit's imported calendars, or could not. Repull imports the listing's Repull iCal backup feed into every calendar-synced Vrbo unit, and removes other tools' imported feeds while Repull is the unit's master calendar. */
         ListingIcalFeedChangedPayload: {
             object: components["schemas"]["ListingWebhookObject"];
@@ -13657,7 +13785,7 @@ export interface components {
             data: components["schemas"]["MigrationImportPayload"];
         };
         /** @description The full event envelope POSTed to your webhook URL. Discriminated on `type` — narrow `event.data` by switching on `event.type`. Use the matching `*Event` variant directly if your SDK lacks discriminator support. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. */
-        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["ListingContentReviewStatusChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
+        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["ListingContentReviewStatusChangedEvent"] | components["schemas"]["ListingContractStatusChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
         /** @description A listing paired with its Airbnb connections. The list endpoint groups every Airbnb connection of the same `listingId` under a single `connections[]` array. */
         AirbnbListing: {
             /**
@@ -24688,9 +24816,25 @@ export interface operations {
                             /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
                             details?: string;
                         } | null;
-                        data: {
+                        data: ({
+                            /**
+                             * @description Repull's id for the listing's Airbnb connection.
+                             * @example 4071
+                             */
+                            listingAirbnbId: string;
+                            /**
+                             * @description The task, lower-case: gather towels, throw trash, turn things off, lock up, return keys, or additional requests (the free-text request). Same values as `checkoutTasks[].taskType` on `PUT /v1/listings/{id}/content`. Airbnb may add types: handle unknown values.
+                             * @example return_keys
+                             */
+                            taskType: string;
+                            /**
+                             * @description The host's note for this task, as guests see it. `null` when the task has no note.
+                             * @example Please return the keys to the key box.
+                             */
+                            instructions: string | null;
+                        } & {
                             [key: string]: unknown;
-                        }[];
+                        })[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                     };
                 };
@@ -53812,6 +53956,462 @@ export interface operations {
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    get_airbnb_listing_contract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string), not the Airbnb listing id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contract */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "listingId": "6250",
+                     *         "airbnbListingId": "1287102331028457223",
+                     *         "hasContract": true,
+                     *         "reasons": [
+                     *           {
+                     *             "type": "required_by_law_or_hoa",
+                     *             "details": "The HOA requires a signed rental agreement."
+                     *           }
+                     *         ],
+                     *         "availableReasonTypes": [
+                     *           "required_by_law_or_hoa",
+                     *           "optional_amenities",
+                     *           "monthly_stays"
+                     *         ],
+                     *         "files": [
+                     *           {
+                     *             "locale": "en",
+                     *             "status": "active",
+                     *             "originalFileName": "rental-agreement.pdf",
+                     *             "servingUri": "https://a0.muscache.com/contracts/rental-agreement.pdf"
+                     *           }
+                     *         ],
+                     *         "pendingUploads": [
+                     *           {
+                     *             "uploadId": "ctu_6f1c2a9d4b7e8a0c3d5f1e2b",
+                     *             "locale": "fr",
+                     *             "state": "in_review",
+                     *             "originalFileName": "contrat-de-location.pdf",
+                     *             "replacesActiveFile": false,
+                     *             "startedAt": "2026-12-15T14:05:00.000Z",
+                     *             "nextCheckAt": "2026-12-15T14:06:00.000Z"
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            /** @example 6250 */
+                            listingId: string;
+                            /** @example 1287102331028457223 */
+                            airbnbListingId: string;
+                            /** @description The listing has a contract on Airbnb (reasons or at least one file). */
+                            hasContract: boolean;
+                            reasons: {
+                                /** @example required_by_law_or_hoa */
+                                type: string;
+                                details: string | null;
+                            }[];
+                            /**
+                             * @description The reasons Airbnb lets this listing use (it depends on the country and on Luxe).
+                             * @example [
+                             *       "required_by_law_or_hoa",
+                             *       "optional_amenities",
+                             *       "monthly_stays"
+                             *     ]
+                             */
+                            availableReasonTypes: string[];
+                            files: {
+                                /** @example en */
+                                locale: string;
+                                /**
+                                 * @description Airbnb's status of the file, lower-cased: `active` once it passed Airbnb's check, otherwise still in review (`pending`). A file that failed the check is not listed. Handle unknown values.
+                                 * @example active
+                                 */
+                                status: string;
+                                /** @example rental-agreement.pdf */
+                                originalFileName: string | null;
+                                /** @description Where guests download the file. */
+                                servingUri: string | null;
+                            }[];
+                            /** @description Files uploaded through Repull that Airbnb is still checking. */
+                            pendingUploads: {
+                                /** @example ctu_6f1c2a9d4b7e8a0c3d5f1e2b */
+                                uploadId: string;
+                                /** @example fr */
+                                locale: string;
+                                /** @enum {string} */
+                                state: "uploading" | "in_review";
+                                originalFileName: string;
+                                replacesActiveFile: boolean;
+                                /** Format: date-time */
+                                startedAt: string;
+                                /** Format: date-time */
+                                nextCheckAt: string | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["AirbnbRateLimited"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    set_airbnb_listing_contract_reasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string), not the Airbnb listing id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "reasons": [
+                 *         {
+                 *           "type": "optional_amenities",
+                 *           "details": "Guests renting the boat sign a waiver."
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    reasons: {
+                        /**
+                         * @description `required_by_law_or_hoa` — a law, the HOA or the building requires it. `optional_amenities` — for amenities guests may choose (a boat, a hot tub). `monthly_stays` — for stays of a month or more. `luxe` — Airbnb Luxe listings. `other` — only in Australia, Brazil and Germany. `availableReasonTypes` on `GET …/contracts` lists the ones this listing can use.
+                         * @example required_by_law_or_hoa
+                         * @enum {string}
+                         */
+                        type: "required_by_law_or_hoa" | "optional_amenities" | "monthly_stays" | "luxe" | "other";
+                        /**
+                         * @description Why, in a sentence. Shown to Airbnb, not to guests.
+                         * @example The HOA requires a signed rental agreement.
+                         */
+                        details?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The contract after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example 6250 */
+                            listingId: string;
+                            /** @example 1287102331028457223 */
+                            airbnbListingId: string;
+                            /** @description The listing has a contract on Airbnb (reasons or at least one file). */
+                            hasContract: boolean;
+                            reasons: {
+                                /** @example required_by_law_or_hoa */
+                                type: string;
+                                details: string | null;
+                            }[];
+                            /**
+                             * @description The reasons Airbnb lets this listing use (it depends on the country and on Luxe).
+                             * @example [
+                             *       "required_by_law_or_hoa",
+                             *       "optional_amenities",
+                             *       "monthly_stays"
+                             *     ]
+                             */
+                            availableReasonTypes: string[];
+                            files: {
+                                /** @example en */
+                                locale: string;
+                                /**
+                                 * @description Airbnb's status of the file, lower-cased: `active` once it passed Airbnb's check, otherwise still in review (`pending`). A file that failed the check is not listed. Handle unknown values.
+                                 * @example active
+                                 */
+                                status: string;
+                                /** @example rental-agreement.pdf */
+                                originalFileName: string | null;
+                                /** @description Where guests download the file. */
+                                servingUri: string | null;
+                            }[];
+                            /** @description Files uploaded through Repull that Airbnb is still checking. */
+                            pendingUploads: {
+                                /** @example ctu_6f1c2a9d4b7e8a0c3d5f1e2b */
+                                uploadId: string;
+                                /** @example fr */
+                                locale: string;
+                                /** @enum {string} */
+                                state: "uploading" | "in_review";
+                                originalFileName: string;
+                                replacesActiveFile: boolean;
+                                /** Format: date-time */
+                                startedAt: string;
+                                /** Format: date-time */
+                                nextCheckAt: string | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — the Airbnb account is connected with Read only or Messaging & reviews access; contracts need Full access. Nothing was sent to Airbnb. `connection_reauth_required` — Airbnb no longer accepts the connection. `listing_inactive` — the listing is inactive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `invalid_params` — `field` names the reason (`reasons[0].type`) and `valid_values` the reasons this listing can use. `airbnb_rejected` — Airbnb refused the change; `message` has its reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    upload_airbnb_listing_contract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string), not the Airbnb listing id. */
+                id: string;
+                /** @description The language of the file: `en`, `fr`, `de`, `pt-BR`… One file per language; guests see the one in their language. */
+                locale: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "fileUrl": "https://example.com/agreement.pdf",
+                 *       "reasons": [
+                 *         {
+                 *           "type": "required_by_law_or_hoa",
+                 *           "details": "HOA requires it"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description A public `https://` link to the PDF. A signed S3/GCS/Supabase URL valid for a few minutes works.
+                     * @example https://example.com/agreement.pdf
+                     */
+                    fileUrl: string;
+                    /**
+                     * @description The name guests see. Defaults to the last part of the URL.
+                     * @example Rental agreement.pdf
+                     */
+                    fileName?: string;
+                    /** @description Required on the listing's first file. Optional later. */
+                    reasons?: {
+                        /**
+                         * @description `required_by_law_or_hoa` — a law, the HOA or the building requires it. `optional_amenities` — for amenities guests may choose (a boat, a hot tub). `monthly_stays` — for stays of a month or more. `luxe` — Airbnb Luxe listings. `other` — only in Australia, Brazil and Germany. `availableReasonTypes` on `GET …/contracts` lists the ones this listing can use.
+                         * @example required_by_law_or_hoa
+                         * @enum {string}
+                         */
+                        type: "required_by_law_or_hoa" | "optional_amenities" | "monthly_stays" | "luxe" | "other";
+                        /**
+                         * @description Why, in a sentence. Shown to Airbnb, not to guests.
+                         * @example The HOA requires a signed rental agreement.
+                         */
+                        details?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Airbnb has the file and is checking it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "uploadId": "ctu_6f1c2a9d4b7e8a0c3d5f1e2b",
+                     *         "state": "in_review",
+                     *         "locale": "en",
+                     *         "originalFileName": "agreement.pdf",
+                     *         "replacesActiveFile": false,
+                     *         "reasonsApplied": true,
+                     *         "airbnbStatus": "pending",
+                     *         "nextStep": "Airbnb is checking the file (about a minute). Repull checks it at 1, 3, 8, 18 and 48 minutes and sends listing.contract.status_changed when it is active or failed. Or read GET /v1/channels/airbnb/listings/6250/contracts."
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description Names this upload on `listing.contract.status_changed` and in `pendingUploads`.
+                             * @example ctu_6f1c2a9d4b7e8a0c3d5f1e2b
+                             */
+                            uploadId: string;
+                            /** @enum {string} */
+                            state: "in_review";
+                            /** @example en */
+                            locale: string;
+                            /**
+                             * @description The name guests see: `fileName`, else the last part of the URL. Always ends in `.pdf`.
+                             * @example agreement.pdf
+                             */
+                            originalFileName: string;
+                            /** @description The language already had an active file. It stays live until the new one passes the check, then is replaced. */
+                            replacesActiveFile: boolean;
+                            /** @description The `reasons` sent were set on the contract. */
+                            reasonsApplied: boolean;
+                            /**
+                             * @description Airbnb's status of the new file right after the upload.
+                             * @example pending
+                             */
+                            airbnbStatus: string | null;
+                            nextStep: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — the Airbnb account is connected with Read only or Messaging & reviews access; contracts need Full access. Nothing was sent to Airbnb. `connection_reauth_required` — Airbnb no longer accepts the connection. `listing_inactive` — the listing is inactive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `idempotency_key_in_use` — a request with this `Idempotency-Key` is still running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing was sent to Airbnb unless the code is `airbnb_rejected`. `invalid_params` — names the `field` (`reasons` on a first file, `reasons[0].type`, `fileUrl`, `fileName`, `locale`). `attachment_url_not_allowed` — `fileUrl` is not a public https URL. `attachment_unreachable` — it could not be downloaded. `attachment_too_large` — over 10 MB. `attachment_type_not_supported` — not a PDF. `airbnb_rejected` — Airbnb refused the file; `message` has its reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    delete_airbnb_listing_contract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string), not the Airbnb listing id. */
+                id: string;
+                /** @description The language of the file: `en`, `fr`, `de`, `pt-BR`… One file per language; guests see the one in their language. */
+                locale: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "locale": "fr",
+                     *         "deleted": true,
+                     *         "contractDeleted": false
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            locale: string;
+                            /** @enum {boolean} */
+                            deleted: true;
+                            /** @description This was the last file: the listing has no contract any more. */
+                            contractDeleted: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `insufficient_access` — the Airbnb account is connected with Read only or Messaging & reviews access; contracts need Full access. Nothing was sent to Airbnb. `connection_reauth_required` — Airbnb no longer accepts the connection. `listing_inactive` — the listing is inactive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no Airbnb connection for the listing, or no file in this language (`valid_values` lists the languages it has). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — `locale` is not a language code. `airbnb_rejected` — Airbnb refused. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
         };
