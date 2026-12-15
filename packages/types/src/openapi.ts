@@ -1139,7 +1139,7 @@ export interface paths {
         put?: never;
         /**
          * Create webhook subscription
-         * @description Register a new endpoint. Returns the plaintext signing secret ONCE — capture it from the response and store it securely. After this call the secret is masked everywhere; mint a new one with `POST /v1/webhooks/{id}/rotate-secret` if you lose it. See `GET /v1/webhooks/event-types` for the full list of subscribable events. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered.
+         * @description Register a new endpoint. Returns the plaintext signing secret ONCE — capture it from the response and store it securely. After this call the secret is masked everywhere; mint a new one with `POST /v1/webhooks/{id}/rotate-secret` if you lose it. See `GET /v1/webhooks/event-types` for the full list of subscribable events. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. With sub-workspaces, `workspaceIds` limits the endpoint to chosen workspaces — e.g. one endpoint for a staging sub-workspace and another for production.
          */
         post: operations["create_webhook"];
         delete?: never;
@@ -1191,7 +1191,7 @@ export interface paths {
         head?: never;
         /**
          * Update webhook subscription
-         * @description Update url, description, events, or status (active|paused). Re-enabling clears `consecutiveFailures` and `disabledAt`.
+         * @description Update url, description, events, workspaceIds, or status (active|paused). Re-enabling clears `consecutiveFailures` and `disabledAt`.
          */
         patch: operations["update_webhook"];
         trace?: never;
@@ -5787,7 +5787,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a workspace
-         * @description Offboard one of your customers. Disconnects every account still connected in the sub-workspace (Airbnb hosts, Booking.com properties, Vrbo sign-ins, PMSs), deactivates its listings so they stop counting toward your plan, and marks the workspace inactive. Nothing is deleted: its listings, reservations and conversations are kept, and it stays in `GET /v1/workspaces` with `active: false` and `deactivatedAt`. Nothing is changed on the channels themselves. Calling it again is safe. Undo it with `POST /v1/workspaces/{workspaceId}/reactivate`. Workspace names don't have to be unique; the `workspaceId` (or your own `externalRef`) identifies a workspace.
+         * @description Offboard one of your customers. Disconnects every account still connected in the sub-workspace (Airbnb hosts, Booking.com properties, Booking.com Extranet logins, Vrbo sign-ins, Expedia logins, PMSs), deactivates its listings so they stop counting toward your plan, and marks the workspace inactive. Nothing is deleted: its listings, reservations and conversations are kept, and it stays in `GET /v1/workspaces` with `active: false` and `deactivatedAt`. Nothing is changed on the channels themselves. Calling it again is safe. Undo it with `POST /v1/workspaces/{workspaceId}/reactivate`. Workspace names don't have to be unique; the `workspaceId` (or your own `externalRef`) identifies a workspace.
          */
         post: operations["deactivateWorkspace"];
         delete?: never;
@@ -10769,6 +10769,13 @@ export interface components {
              *     ]
              */
             events?: components["schemas"]["WebhookEventType"][];
+            /**
+             * @description The workspaces whose events this endpoint receives: your own workspace id and/or sub-workspace ids from `GET /v1/workspaces`. `null` = every workspace (your own and every sub-workspace).
+             * @example [
+             *       "2042"
+             *     ]
+             */
+            workspaceIds?: string[] | null;
             /** @example 2026-04 */
             apiVersion?: string;
             /** @enum {string} */
@@ -22957,6 +22964,13 @@ export interface operations {
                     url: string;
                     events: components["schemas"]["WebhookEventType"][];
                     description?: string | null;
+                    /**
+                     * @description Only receive events from these workspaces. Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). Omit it or send `null` to receive every workspace's events (your own and every sub-workspace's). Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events too. Test events and pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
+                     * @example [
+                     *       "2042"
+                     *     ]
+                     */
+                    workspaceIds?: string[] | null;
                     /** @example 2026-04 */
                     apiVersion?: string;
                 };
@@ -23051,6 +23065,13 @@ export interface operations {
                     /** Format: uri */
                     url?: string;
                     description?: string | null;
+                    /**
+                     * @description Only receive events from these workspaces (omit to leave unchanged). Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). Send `null` to go back to receiving every workspace's events (your own and every sub-workspace's). Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events too. Test events and pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
+                     * @example [
+                     *       "2042"
+                     *     ]
+                     */
+                    workspaceIds?: string[] | null;
                     events?: components["schemas"]["WebhookEventType"][];
                     /** @enum {string} */
                     status?: "active" | "paused";
