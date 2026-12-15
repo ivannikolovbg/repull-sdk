@@ -2895,7 +2895,9 @@ export interface paths {
          *
          *     `id` is a **Repull listing id**, not a Booking.com hotel id, despite the `properties` segment — resolved to the Booking `hotel_id` through the workspace mapping, read from wherever the Connect flow recorded it (`listings_booking_rooms` for anything mapped through `POST /v1/connect/booking/map-rooms`). A listing with no active Booking.com mapping returns 404, and the message says which id space the path takes. When the listing is published under several properties the oldest is used, the rest come back in `otherHotelIds`, and `?hotel_id=` names a different one. Sourced from Booking's B.XML roomrates feed, which returns rooms and rate plans together (the rooms-unit feed alone omits rate-plan ids). This is the API-key surface for the room/rate ids that were previously only reachable inside the hosted Connect room-mapping flow.
          *
-         *     `source` says where the answer came from. `booking` means it was read live just now. If Booking.com returns nothing usable for the property, the rooms and rate plans recorded at the last import are served instead, `source` is `mirror`, and `mirrorReason` names what went wrong live — the ids are Booking.com's own and can be written against, but they can be stale, and `maxPersons`, `policy`, `policyId`, `pricingType` and `isChildRate` come back `null` because only the live feed states them. `rooms` is empty only when Booking.com and the last import both have nothing; a read that failed is an error, never an empty list.
+         *     `source` says where the answer came from. `booking` means it was read live just now. If Booking.com returns nothing usable for the property, the rooms and rate plans recorded at the last import are served instead, `source` is `mirror`, and `mirrorReason` names what went wrong live — the ids are Booking.com's own and can be written against, but they can be stale, and `maxPersons`, `policy`, `policyId`, `policyCode`, `pricingType` and `isChildRate` come back `null` because only the live feed states them. `rooms` is empty only when Booking.com and the last import both have nothing; a read that failed is an error, never an empty list.
+         *
+         *     Each rate plan's `policy` is named from Booking.com's cancellation code with the same names `GET /v1/listings/{id}/rate-plans` uses (`flexible`, `non_refundable`, …; `policyCode` is the code itself), never from Booking.com's own label for the policy, which does not follow the policy.
          *
          *     Each rate plan carries `maxPersons` — the party size that rate plan prices, which is the `occupancy` a rate amount must be written at. Each room carries `maxAdults`, Booking.com's capacity for the room, which is what a rate write falls back to when the rate plan states no `maxPersons`.
          *
@@ -18107,7 +18109,7 @@ export interface components {
             /** @description Other Booking.com properties this listing is also published under. Empty in the normal case. Pass one as `?hotel_id=` to read its rooms instead. */
             otherHotelIds?: string[];
             /**
-             * @description Where the rooms came from. `booking` — read live from Booking.com just now. `mirror` — Booking.com returned nothing usable, so these are the rooms and rate plans recorded at the last import; the ids are Booking.com's own and are safe to write against, but they can be stale and `maxPersons`, `policy`, `policyId`, `pricingType` and `isChildRate` come back `null` because only the live feed states them. `extranet` — the property is connected with the Booking.com Extranet login: rooms and rate plans, with each rate plan's `policy` and `policyId`, as last read off the Extranet (once a day, see `readAt`); `maxPersons` and `pricingType` are `null`.
+             * @description Where the rooms came from. `booking` — read live from Booking.com just now. `mirror` — Booking.com returned nothing usable, so these are the rooms and rate plans recorded at the last import; the ids are Booking.com's own and are safe to write against, but they can be stale and `maxPersons`, `policy`, `policyId`, `policyCode`, `pricingType` and `isChildRate` come back `null` because only the live feed states them. `extranet` — the property is connected with the Booking.com Extranet login: rooms and rate plans, with each rate plan's `policy` and `policyId`, as last read off the Extranet (once a day, see `readAt`); `maxPersons`, `policyCode` and `pricingType` are `null`.
              * @enum {string}
              */
             source?: "booking" | "mirror" | "extranet";
@@ -18129,9 +18131,18 @@ export interface components {
                     /** @description Booking.com rate-plan id — use as `rateId` in an ARI update. */
                     rateId?: string | null;
                     rateName?: string | null;
-                    /** @description Cancellation policy name. */
+                    /**
+                     * @description The cancellation policy. Read live (`source: booking`): its name from Booking.com's cancellation code, the same names `GET /v1/listings/{id}/rate-plans` uses — `free_cancellation`, `flexible`, `moderate`, `strict`, `super_strict_30`, `super_strict_60`, `non_refundable` — or `null` for a code outside those (see `policyCode`). Booking.com's own label for the policy is not used: it does not follow the policy (a flexible policy can be labelled "Non Refundable"). From the Extranet (`source: extranet`): the policy name as the Extranet shows it.
+                     * @example flexible
+                     */
                     policy?: string | null;
+                    /** @description Booking.com policy id — the `cancellationPolicy.bookingPolicyId` on rate plans. */
                     policyId?: string | null;
+                    /**
+                     * @description Booking.com cancellation-policy code (36 = free until 1 day before arrival, 1 = non-refundable, …) — the `cancellationPolicy.bookingPolicyCode` on rate plans. Null when `source` is `mirror` or `extranet`.
+                     * @example 36
+                     */
+                    policyCode?: number | null;
                     /** @description The party size this rate plan prices. A rate amount must be written at this number: above it Booking.com declines the price in silence, below it answers 400. Null when `source` is `mirror`. */
                     maxPersons?: number | null;
                     /** @description Pricing model: `Standard`, `RLO`, `OBP`, or `LOS`. */
