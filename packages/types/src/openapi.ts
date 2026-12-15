@@ -3019,7 +3019,7 @@ export interface paths {
          *
          *     **A newly created property is NOT sellable.** Booking.com opens it only when its readiness check passes, and the check names what is missing — a main photo still processing, no availability, a licence the region requires. The response always reports `status: "being_built"` and `sellable: false`, never a guess, with the reasons in `warnings`. Resolve them, then `advance`.
          *
-         *     **A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: activate a rate plan on the property in the Extranet, then add the room again.
+         *     **A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: create a rate plan with `POST /v1/listings/{id}/rate-plans` (or reactivate one with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `{"active": true}`), then add the room again. More rate plans (non-refundable, breakfast, a derived discount) are created the same way.
          *
          *     **Room names are Booking.com's.** Travellers see one of Booking.com's standard names ("Two-Bedroom Apartment"), chosen from the listing's bedrooms. The listing's own name is kept as the operator-side reference, never shown to guests.
          *
@@ -8900,6 +8900,156 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/pricing/length-of-stay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get length-of-stay discounts
+         * @description The listing's length-of-stay discount tiers (for example 5% off 3+ nights, 10% off 7+, 20% off 28+), and for each channel whether the listing is connected and which tiers it takes.
+         *
+         *     Returns `403 listing_inactive` when the listing is inactive.
+         */
+        get: operations["get_length_of_stay_discounts"];
+        /**
+         * Set length-of-stay discounts
+         * @description Sets the listing's length-of-stay discounts once for Airbnb, Booking.com and Vrbo. The request replaces the whole set; `[]` removes every tier.
+         *
+         *     - **Booking.com**: one promotion per tier on the listing's room (tiers up to 30 nights).
+         *     - **Airbnb**: one length-of-stay discount per tier. Other length-of-stay discounts on the listing are removed; last-minute and early-bird discounts are kept.
+         *     - **Vrbo**: only the weekly (7 nights) and monthly (28 nights) discounts.
+         *
+         *     Every channel in `channels` (default: every connected channel) is checked first. If one can't take the whole set, the answer is a 422 and nothing is changed on any channel. After that, `results` says what each channel did.
+         *
+         *     `weeklyDiscount` and `monthlyDiscount` on `PATCH /v1/listings/{id}` stay matched to the 7- and 28-night tiers, both ways, and `GET /v1/quotes` applies the best tier a stay reaches. A later publish sends the same tiers.
+         */
+        put: operations["set_length_of_stay_discounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/pricing/length-of-stay/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set length-of-stay prices (beta)
+         * @description Whole-stay prices per check-in date and number of nights, for listings a channel prices by length of stay:
+         *
+         *     - **Booking.com**: room-rates already on length-of-stay pricing. Booking.com switches a room-rate to it (through its Connectivity Support; this clears the room-rate's prices). Repull never switches it. Without `ratePlanId`, every length-of-stay room-rate of the listing's room is written.
+         *     - **Airbnb**: listings on Airbnb's length-of-stay records.
+         *     - **Vrbo** has no length-of-stay prices (`422 los_prices_not_supported`).
+         *
+         *     Every targeted channel is checked first; a refusal sends nothing. Neither channel can read these prices back, so a write the channel accepted is reported as `applied: "unverified"`.
+         *
+         *     Beta: enabled per workspace (`403 feature_not_enabled` otherwise). For discounts on every channel, use `PUT /v1/listings/{id}/pricing/length-of-stay`.
+         */
+        put: operations["set_length_of_stay_prices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/rate-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a listing's rate plans
+         * @description The Booking.com and Expedia rate plans of the listing, in one model. A Booking.com plan belongs to the property (`scope: property`) and is sold on the rooms in `rooms`; `isCalendarPlan` marks the plan the listing calendar prices. Derived plans follow their parent's price; standalone plans other than the calendar plan are priced with `PUT /v1/channels/booking/availability` (`rateId` = `channelRatePlanId`).
+         *
+         *     The id (`booking:70596571`) is the value reservations carry in `financials.ratePlan.id`.
+         *
+         *     Airbnb and Vrbo have no rate plans: `channel=airbnb` or `channel=vrbo` is `422 rate_plans_not_supported`.
+         */
+        get: operations["list_listing_rate_plans"];
+        put?: never;
+        /**
+         * Create a rate plan
+         * @description Creates a rate plan on the listing's Booking.com property or Expedia room type. Read `GET /v1/listings/{id}/rate-plans/catalog` first.
+         *
+         *     **Booking.com:** `type: standalone` or `derived`. A derived plan follows its parent's price with `adjustPercent` (-10 = 10% cheaper) and, by default, its restrictions and closed dates; it can't derive from another derived plan. Set `mealPlan` and `cancellationPolicy` (a property holds at most 7 cancellation policies). The plan is linked to the rooms of `listingIds` (default: this listing) and is sold there right away. The calendar keeps pricing the plan it already priced: a new plan never takes over the listing calendar.
+         *
+         *     **Expedia:** the fields of `POST /v1/channels/expedia/listings/{id}/rates` (`name`, `baseRate`, …).
+         *
+         *     Refusals: `409 rate_plan_name_taken`, `422 rate_plan_limit` (200 active plans), `422 cancellation_policy_limit`, `422 parent_not_found`, `422 parent_is_derived`, `422 listings_not_same_property`, `422 not_available_on_extranet`, `422 rate_plans_not_supported` (Airbnb, Vrbo). `502 rate_plan_partial`: the plan was created but a room link failed — the plan is in `ratePlan`.
+         */
+        post: operations["create_listing_rate_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/rate-plans/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rate plan catalog
+         * @description Per channel the listing is on (Booking.com, Expedia): what can be created, the meal plans and cancellation policies a plan can take (`onProperty`: the Booking.com property already holds that policy), the limits (200 active rate plans and 7 cancellation policies per Booking.com property) and the calendar plan.
+         */
+        get: operations["get_listing_rate_plan_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/rate-plans/{ratePlanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a rate plan
+         * @description One rate plan of the listing, read live from the channel.
+         */
+        get: operations["get_listing_rate_plan"];
+        put?: never;
+        post?: never;
+        /**
+         * Deactivate a rate plan
+         * @description Deactivates the plan: the channel stops selling it and keeps it, inactive (list it with `status=inactive`; reactivate with `PATCH {"active": true}`). Returns the plan with `active: false`.
+         *
+         *     Refused with `409 rate_plan_has_reservations` while upcoming bookings (not yet checked out) were made on the plan — they are listed in `reservations` — and with `409 calendar_plan_protected` for the plan the listing calendar prices.
+         */
+        delete: operations["deactivate_listing_rate_plan"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a rate plan
+         * @description Changes what you send. **Booking.com:** `name`; `derived` (merged into the current settings; a standalone plan other than the calendar plan becomes derived with `parentRatePlanId` and `adjustPercent`); `mealPlan` and `cancellationPolicy` (applied on every room the plan is sold on); `listingIds` (the full set of linked listings: new ones are linked, missing ones unlinked); `active` (`false` deactivates like DELETE, `true` reactivates and links the plan to its rooms again).
+         *
+         *     The calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.
+         *
+         *     **Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`.
+         */
+        patch: operations["update_listing_rate_plan"];
         trace?: never;
     };
 }
@@ -16818,11 +16968,20 @@ export interface components {
          *     An **inactive** listing appears only in `GET /v1/listings`, and only when `?status=` asks for it. Such a row carries identity fields only — `id`, `name`, `status`, `inactiveReason`, `address.city`, `channels` — so the street, `content`, `details`, `createdAt` and `updatedAt` are absent until the listing is activated. `inactiveReason` is `plan_limit` (held back by the plan; activating needs a free slot or an upgrade), `unlisted_on_airbnb`, or `deactivated` (switched off by you). `GET /v1/listings/{id}` and every other listing endpoint answer `403 listing_inactive` for it. The one field you can add back is `thumbnailUrl`, by passing `?include=thumbnail` — enough to render an activate/deactivate picker with pictures from a single request.
          */
         Listing: {
-            /** @description `GET /v1/listings/{id}` only. What the API can do with this listing: `reservations` (bookings, incl. several units in one booking), `inventory` (unit blocks and group holds). `pms` is present when a connected PMS manages it. */
+            /** @description `GET /v1/listings/{id}` only. What the API can do with this listing: `reservations` (bookings, incl. several units in one booking), `inventory` (unit blocks and group holds), `ratePlans` (rate plans on its Booking.com / Expedia property). `pms` is present when a connected PMS manages it. */
             capabilities?: {
                 reservations?: components["schemas"]["ReservationCapabilities"];
                 inventory?: components["schemas"]["InventoryCapabilities"];
                 pms?: components["schemas"]["PmsCapabilities"];
+                pricing?: {
+                    lengthOfStay?: components["schemas"]["LengthOfStayCapabilities"];
+                };
+                /** @description Rate plans (`/v1/listings/{id}/rate-plans`): the channels of this listing that have them. Airbnb and Vrbo have none. */
+                ratePlans?: {
+                    channels?: ("booking" | "expedia")[];
+                    /** @description Plans can be created for this listing (it is on Booking.com or Expedia). */
+                    create?: boolean;
+                };
             };
             /**
              * @description `room_type` when the listing is a multi-unit listing — it sells several identical units (a hotel room type, a Guesty multi-unit listing, a Booking.com room with several rooms, an Airbnb multi-unit listing: `unitCount` > 1) — or is a hotel PMS room type; `home` otherwise. See the Hotels & multi-unit guide.
@@ -17185,6 +17344,175 @@ export interface components {
                 properties?: string[];
                 entries?: components["schemas"]["PromotionCatalogEntry"][];
             }[];
+        };
+        /** @description A Booking.com or Expedia rate plan. */
+        RatePlan: {
+            /**
+             * @description Channel and channel id. The same value as `financials.ratePlan.id` on reservations.
+             * @example booking:70596571
+             */
+            id?: string;
+            /** @enum {string} */
+            channel?: "booking" | "expedia";
+            /**
+             * @description The id on the channel (Booking.com: the `rateId` of availability writes).
+             * @example 70596571
+             */
+            channelRatePlanId?: string;
+            name?: string | null;
+            /** @enum {string} */
+            type?: "standalone" | "derived";
+            active?: boolean;
+            /**
+             * @description Booking.com plans belong to the property and are sold on the rooms in `rooms`; Expedia plans belong to one room type.
+             * @enum {string}
+             */
+            scope?: "property" | "room_type";
+            /** @description Booking.com Hotel ID / Expedia property id. */
+            propertyId?: string;
+            derived?: {
+                /** @example booking:69393571 */
+                parentRatePlanId?: string;
+                /**
+                 * @description Price change against the parent in percent (-10 = 10% cheaper).
+                 * @example -10
+                 */
+                adjustPercent?: number | null;
+                followsRestrictions?: boolean;
+                followsClosed?: boolean;
+                followsCancellationPolicy?: boolean;
+            } | null;
+            cancellationPolicy?: {
+                /** @enum {string|null} */
+                code?: "free_cancellation" | "flexible" | "moderate" | "strict" | "super_strict_30" | "super_strict_60" | "non_refundable" | null;
+                bookingPolicyId?: string | null;
+                bookingPolicyCode?: number | null;
+            } | null;
+            /** @enum {string|null} */
+            mealPlan?: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner" | null;
+            rooms?: {
+                listingId?: string | null;
+                roomId?: string;
+                /** @description The channel sells this plan on this room now. */
+                sellable?: boolean;
+            }[];
+            /** @description The plan the listing calendar prices. It can't be deactivated, unlinked or made derived. */
+            isCalendarPlan?: boolean;
+            /**
+             * @description `api`: created through the API. `channel`: made on the channel (Extranet, Partner Central) or the listing's own plan.
+             * @enum {string}
+             */
+            managedBy?: "api" | "channel";
+            warnings?: string[];
+            /** @description Expedia only: the plan as Partner Central states it. */
+            expedia?: {
+                [key: string]: unknown;
+            };
+        };
+        RatePlanListResponse: {
+            data?: components["schemas"]["RatePlan"][];
+            /** @description A channel that could not be read (the others are listed); null when every channel answered. */
+            syncError?: string | null;
+        };
+        RatePlanResponse: {
+            data?: components["schemas"]["RatePlan"];
+        };
+        RatePlanCreateRequest: {
+            /** @enum {string} */
+            channel: "booking" | "expedia";
+            name: string;
+            /**
+             * @description Booking.com. Default: `derived` when `derived` is sent, else `standalone`.
+             * @enum {string}
+             */
+            type?: "standalone" | "derived";
+            derived?: {
+                /**
+                 * @description An active standalone plan of the same property.
+                 * @example booking:69393571
+                 */
+                parentRatePlanId: string;
+                /**
+                 * @description Price change against the parent in percent, not 0.
+                 * @example -10
+                 */
+                adjustPercent: number;
+                /** @default true */
+                followsRestrictions: boolean;
+                /** @default true */
+                followsClosed: boolean;
+                /** @description Default: true without `cancellationPolicy`, false with one. */
+                followsCancellationPolicy?: boolean;
+            };
+            /** @enum {string} */
+            mealPlan?: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner";
+            /**
+             * @description Booking.com. Without it a plan uses its parent's (derived) or the calendar plan's policy.
+             * @enum {string}
+             */
+            cancellationPolicy?: "free_cancellation" | "flexible" | "moderate" | "strict" | "super_strict_30" | "super_strict_60" | "non_refundable";
+            /** @description Booking.com: listings (rooms of the same property) to sell the plan on. Default: this listing. */
+            listingIds?: number[];
+            /** @description Booking.com Hotel ID, when the listing is on several. */
+            propertyId?: string;
+            /** @description Expedia: the nightly rate. */
+            baseRate?: number;
+        } & {
+            [key: string]: unknown;
+        };
+        RatePlanUpdateRequest: {
+            name?: string;
+            derived?: {
+                parentRatePlanId?: string;
+                adjustPercent?: number;
+                followsRestrictions?: boolean;
+                followsClosed?: boolean;
+                followsCancellationPolicy?: boolean;
+            };
+            /** @enum {string} */
+            mealPlan?: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner";
+            /** @enum {string} */
+            cancellationPolicy?: "free_cancellation" | "flexible" | "moderate" | "strict" | "super_strict_30" | "super_strict_60" | "non_refundable";
+            /** @description The full set of listings to sell the plan on. */
+            listingIds?: number[];
+            /** @description `false` deactivates, `true` reactivates. */
+            active?: boolean;
+            propertyId?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        RatePlanCatalogResponse: {
+            data?: {
+                channels?: {
+                    /** @enum {string} */
+                    channel?: "booking" | "expedia";
+                    propertyId?: string;
+                    capabilities?: {
+                        [key: string]: boolean;
+                    };
+                    mealPlans?: {
+                        code?: string;
+                        bookingMealPlanCode?: number;
+                        name?: string;
+                    }[];
+                    cancellationPolicies?: {
+                        code?: string;
+                        bookingPolicyCode?: number;
+                        description?: string;
+                        onProperty?: boolean;
+                    }[];
+                    limits?: {
+                        activeRatePlans?: number;
+                        activeRatePlansUsed?: number;
+                        cancellationPolicies?: number;
+                        cancellationPoliciesUsed?: number;
+                    };
+                    calendarPlanId?: string | null;
+                    /** @description Expedia: the plan fields a create / update takes. */
+                    fields?: string[];
+                    note?: string;
+                }[];
+            };
         };
         PromotionListResponse: {
             data?: components["schemas"]["Promotion"][];
@@ -18751,6 +19079,34 @@ export interface components {
              * @enum {string|null}
              */
             verifiedAgainst?: "sandbox" | "vendor_docs" | null;
+        };
+        /** @description Length-of-stay pricing for this listing. `discounts`: the channels `PUT /v1/listings/{id}/pricing/length-of-stay` writes to (the listing is connected there). `discountMinNights`: which tiers each channel takes — Airbnb any (2–90 nights), Booking.com up to 30 nights, Vrbo only 7 and 28. `prices`: whole-stay prices (`PUT /v1/listings/{id}/pricing/length-of-stay/prices`, beta) — `enabled` is false until your workspace is on the beta. */
+        LengthOfStayCapabilities: {
+            discounts?: {
+                airbnb?: boolean;
+                booking?: boolean;
+                vrbo?: boolean;
+            };
+            discountMinNights?: {
+                /** @enum {string} */
+                airbnb?: "any";
+                booking?: {
+                    /** @example 30 */
+                    max?: number;
+                };
+                /**
+                 * @example [
+                 *       7,
+                 *       28
+                 *     ]
+                 */
+                vrbo?: number[];
+            };
+            prices?: {
+                enabled?: boolean;
+                channels?: ("booking" | "airbnb")[];
+                beta?: boolean;
+            };
         };
         /** @description Unit blocks and group holds for this listing (or any listing of a connection): the connector, the connection and its write policy (`reservations.api`) must all allow it. A `false` flag answers `422 pms_write_unsupported` (or `409 pms_writes_off` / `no_connection`, as `notes` says). */
         InventoryCapabilities: {
@@ -54489,6 +54845,592 @@ export interface operations {
             429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    get_length_of_stay_discounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tiers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            discounts?: {
+                                /**
+                                 * @description Stays of this many nights or more get the discount.
+                                 * @example 7
+                                 */
+                                minNights: number;
+                                /**
+                                 * @description Percent off the nightly price.
+                                 * @example 10
+                                 */
+                                percent: number;
+                            }[];
+                            /** @description False while the listing never set tiers: its weekly and monthly discounts are shown as the 7- and 28-night tiers. */
+                            managed?: boolean;
+                            channels?: {
+                                /** @enum {string} */
+                                channel?: "airbnb" | "booking" | "vrbo";
+                                connected?: boolean;
+                                /** @description `any`, or the only tiers the channel has (Vrbo: 7 and 28). */
+                                supportedMinNights?: "any" | number[];
+                                /** @description Booking.com: the longest tier it takes (30). */
+                                maxMinNights?: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `listing_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Listing not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_length_of_stay_discounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "discounts": [
+                 *         {
+                 *           "minNights": 3,
+                 *           "percent": 5
+                 *         },
+                 *         {
+                 *           "minNights": 7,
+                 *           "percent": 10
+                 *         },
+                 *         {
+                 *           "minNights": 28,
+                 *           "percent": 20
+                 *         }
+                 *       ],
+                 *       "channels": [
+                 *         "airbnb",
+                 *         "booking"
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    /** @description At most 10 tiers, each `minNights` once. A longer stay can't get a smaller percent. */
+                    discounts: {
+                        /**
+                         * @description Stays of this many nights or more get the discount.
+                         * @example 7
+                         */
+                        minNights: number;
+                        /**
+                         * @description Percent off the nightly price.
+                         * @example 10
+                         */
+                        percent: number;
+                    }[];
+                    /** @description Default: every channel the listing is connected to. */
+                    channels?: ("airbnb" | "booking" | "vrbo")[];
+                };
+            };
+        };
+        responses: {
+            /** @description The tiers and what each channel did. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            discounts?: {
+                                /**
+                                 * @description Stays of this many nights or more get the discount.
+                                 * @example 7
+                                 */
+                                minNights: number;
+                                /**
+                                 * @description Percent off the nightly price.
+                                 * @example 10
+                                 */
+                                percent: number;
+                            }[];
+                            /** @description False while the listing never set tiers: its weekly and monthly discounts are shown as the 7- and 28-night tiers. */
+                            managed?: boolean;
+                            channels?: {
+                                /** @enum {string} */
+                                channel?: "airbnb" | "booking" | "vrbo";
+                                connected?: boolean;
+                                /** @description `any`, or the only tiers the channel has (Vrbo: 7 and 28). */
+                                supportedMinNights?: "any" | number[];
+                                /** @description Booking.com: the longest tier it takes (30). */
+                                maxMinNights?: number;
+                            }[];
+                        } & {
+                            results?: {
+                                /** @enum {string} */
+                                channel?: "airbnb" | "booking" | "vrbo";
+                                /**
+                                 * @description `accepted`: the channel has the tiers (Airbnb is read back to confirm). `failed`: see `error`; the other channels are not undone.
+                                 * @enum {string}
+                                 */
+                                status?: "accepted" | "queued" | "failed";
+                                /** @description The tiers this channel has after the write. */
+                                discounts?: {
+                                    /**
+                                     * @description Stays of this many nights or more get the discount.
+                                     * @example 7
+                                     */
+                                    minNights: number;
+                                    /**
+                                     * @description Percent off the nightly price.
+                                     * @example 10
+                                     */
+                                    percent: number;
+                                }[];
+                                /** @description Booking.com: one promotion per tier on the listing's room. They appear in `GET /v1/listings/{id}/promotions` with a `managedKey` and can only be changed here. */
+                                promotions?: {
+                                    minNights?: number;
+                                    percent?: number;
+                                    /** @enum {string} */
+                                    action?: "created" | "updated" | "removed" | "unchanged" | "failed";
+                                    /** @description The id in `GET /v1/listings/{id}/promotions`. */
+                                    promotionId?: number | null;
+                                    /** @description Booking.com's promotion id. */
+                                    externalId?: string | null;
+                                    error?: string;
+                                }[];
+                                channelListingIds?: string[];
+                                error?: {
+                                    code?: string;
+                                    message?: string;
+                                    retryAfter?: number;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `listing_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Listing not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (bad tiers or channels), `los_tier_not_supported` (Vrbo with a tier other than 7 or 28 nights; Booking.com with a tier over 30), `los_pricing_model_conflict` (the Airbnb listing is priced by length-of-stay records), `channel_not_connected`. Nothing was changed on any channel. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_length_of_stay_prices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rates": [
+                 *         {
+                 *           "checkIn": {
+                 *             "start": "2027-03-01",
+                 *             "end": "2027-03-31"
+                 *           },
+                 *           "guests": 2,
+                 *           "prices": [
+                 *             {
+                 *               "nights": 3,
+                 *               "total": 450
+                 *             },
+                 *             {
+                 *               "nights": 7,
+                 *               "total": 980
+                 *             }
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    rates: {
+                        checkIn: {
+                            /** Format: date */
+                            start: string;
+                            /**
+                             * Format: date
+                             * @description Inclusive; at most 366 check-in dates. Defaults to `start`.
+                             */
+                            end?: string;
+                        };
+                        /** @description The party size these prices are for. */
+                        guests: number;
+                        prices: {
+                            nights: number;
+                            /** @description The price of the whole stay, in the listing currency (up to 2 decimals). `0` closes that stay length. */
+                            total: number;
+                        }[];
+                    }[];
+                    /** @description Default: every connected Airbnb / Booking.com channel. */
+                    channels?: ("booking" | "airbnb")[];
+                    /** @description Booking.com only: one rate plan, e.g. `booking:58016537`. */
+                    ratePlanId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            listingId?: number;
+                            currency?: string;
+                            /** @enum {string} */
+                            applied?: "unverified";
+                            results?: {
+                                /** @enum {string} */
+                                channel?: "booking" | "airbnb";
+                                /** @enum {string} */
+                                status?: "accepted" | "failed";
+                                /** @enum {string} */
+                                applied?: "unverified";
+                                ratePlanIds?: string[];
+                                /** @description Airbnb: records sent (one per check-in date and party size). */
+                                records?: number;
+                                error?: {
+                                    code?: string;
+                                    message?: string;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `feature_not_enabled` (beta) or `listing_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Listing not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `los_pricing_not_enabled`: the room-rate or listing isn't priced by length of stay. Nothing was sent. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params`, `los_prices_not_supported` (Vrbo), `channel_not_connected`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_listing_rate_plans: {
+        parameters: {
+            query?: {
+                /** @description Only this channel's plans. Default: every channel the listing is on. */
+                channel?: "booking" | "expedia";
+                /** @description `active` (default), `inactive` (deactivated) or `all`. */
+                status?: "active" | "inactive" | "all";
+                /** @description Booking.com property (Hotel ID). Needed only when the listing has a room on several Booking.com properties. */
+                propertyId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listing's rate plans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_listing_rate_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatePlanCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new rate plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The channel didn't answer, or `rate_plan_partial`: the plan exists but a room link failed. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_listing_rate_plan_catalog: {
+        parameters: {
+            query?: {
+                /** @description Booking.com property (Hotel ID), when the listing is on several. */
+                propertyId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanCatalogResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_listing_rate_plan: {
+        parameters: {
+            query?: {
+                /** @description Booking.com property (Hotel ID), when the listing is on several. */
+                propertyId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rate plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    deactivate_listing_rate_plan: {
+        parameters: {
+            query?: {
+                /** @description Booking.com property (Hotel ID), when the listing is on several. */
+                propertyId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rate plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The channel didn't answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_listing_rate_plan: {
+        parameters: {
+            query?: {
+                /** @description Booking.com property (Hotel ID), when the listing is on several. */
+                propertyId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                ratePlanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatePlanUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The rate plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The channel didn't answer, or `rate_plan_partial`: some room links didn't change. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }
