@@ -4966,7 +4966,7 @@ export interface paths {
         };
         /**
          * List hotels
-         * @description Your workspace's hotels: hotels from a hotel PMS (Cloudbeds, Mews), Booking.com properties with several room types or rooms, and Airbnb properties (listings Airbnb grouped by host and address, id `airbnb:<propertyId>`). Each room type is a listing — `GET /v1/hotels/{id}` lists them with their room counts. A hotel itself is never booked: availability, prices and reservations live on its room types. See the Hotels & multi-unit guide.
+         * @description Your workspace's hotels: hotels from a hotel PMS (Cloudbeds, Mews), Booking.com properties with several room types or rooms, and Airbnb multi-unit properties (id `airbnb:<propertyId>`, with `name`, `status` and `hostId`; a property with no rooms yet is listed too). Each room type is a listing — `GET /v1/hotels/{id}` lists them with their room counts. A hotel itself is never booked: availability, prices and reservations live on its room types. See the Hotels & multi-unit guide.
          */
         get: operations["listHotels"];
         put?: never;
@@ -8688,6 +8688,117 @@ export interface paths {
          *     Send `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.
          */
         post: operations["report_no_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/airbnb/properties/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an Airbnb multi-unit property
+         * @description One Airbnb multi-unit property, read live from Airbnb: its rooms (with their Repull listing ids), `status`, the room limit (`unitLimit`, 30 or 5 for a French B&B) and `unitsUsed`, the settings every room shares (`attributes`), the shared texts (`descriptions`) and `spaces`. Photos: `GET /v1/channels/airbnb/properties/{id}/photos`.
+         *
+         *     A property is in this workspace when it was created here or when one of the workspace's listings is grouped into it; any other id is `404 not_found`.
+         */
+        get: operations["get_airbnb_property"];
+        /**
+         * Update an Airbnb multi-unit property
+         * @description Partial update: only the fields you send change, and every room of the property takes the change. Fields: `name`, `checkIn`, `checkOut`, `instantBook`, `cancellation` (the same shapes as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`), `houseRules`, `location`, `descriptions` and `spaces` (the whole list as it should be). The response carries `appliedTo.property` and the property read back.
+         *
+         *     A cancellation policy the property may not use is `422 invalid_params` with `valid_values` (see `attributes.cancellation.eligibleShortStayPolicies`); nothing is written.
+         *
+         *     **Room amenities are refused** (`422 room_amenity_on_property`): Airbnb stores amenities sent to a property as the building's. Set a room's amenities on the listing.
+         *
+         *     **Instant Book:** a property with rooms connected through an API can stay on Instant Book even when you turn it off, unless the connection is allowed Request to Book by Airbnb. Repull reads it back and adds `instant_book_required_for_api_rooms` to `warnings` when Airbnb kept it on.
+         *
+         *     Needs a Full access Airbnb connection.
+         */
+        put: operations["update_airbnb_property"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/airbnb/properties/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List an Airbnb property's photos
+         * @description The photos of the PROPERTY (the building, its shared spaces) — not of a room. Room photos stay on each listing (`/v1/channels/airbnb/listings/{id}/photos`), and a room needs its own photos even when the property has a full set. The `overview` collection comes first; its first photo is the property's cover.
+         */
+        get: operations["list_airbnb_property_photos"];
+        put?: never;
+        /**
+         * Add photos to an Airbnb property
+         * @description The photos of the PROPERTY (the building, its shared spaces) — not of a room. Room photos stay on each listing (`/v1/channels/airbnb/listings/{id}/photos`), and a room needs its own photos even when the property has a full set.
+         *
+         *     Add photos by public `https://` url (Airbnb fetches them). Each goes to the end of its `collection` (`additional` unless you name `overview`). Up to 20 per request. Returns every photo of the property afterwards. Needs Full access.
+         */
+        post: operations["add_airbnb_property_photos"];
+        /**
+         * Delete an Airbnb property photo
+         * @description The photos of the PROPERTY (the building, its shared spaces) — not of a room. Room photos stay on each listing (`/v1/channels/airbnb/listings/{id}/photos`), and a room needs its own photos even when the property has a full set.
+         *
+         *     Remove one photo (`?photo_id=`, or `{"photo_id": "…"}` in the body). Returns every photo left. Needs Full access.
+         */
+        delete: operations["delete_airbnb_property_photo"];
+        options?: never;
+        head?: never;
+        /**
+         * Update an Airbnb property photo
+         * @description The photos of the PROPERTY (the building, its shared spaces) — not of a room. Room photos stay on each listing (`/v1/channels/airbnb/listings/{id}/photos`), and a room needs its own photos even when the property has a full set.
+         *
+         *     Change one photo's `caption`, `collection` or `position` (1 = first; position 1 of `overview` is the cover). Returns every photo afterwards. Needs Full access.
+         */
+        patch: operations["update_airbnb_property_photo"];
+        trace?: never;
+    };
+    "/v1/channels/airbnb/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Airbnb multi-unit property setup actions
+         * @description Build and manage an Airbnb **multi-unit property**: one building (a B&B, a serviced-apartment block) whose bookable rooms are listings. The property owns the settings every room shares — address, check-in/out, house rules (pets, events, commercial photography, lock-up), Instant Book, the cancellation policy, directions and the house manual — and its own photos and spaces. Each room keeps its name, texts, photos, amenities, price, calendar and units. A property is listed in `GET /v1/hotels` as `airbnb:<propertyId>`; `GET /v1/channels/airbnb/properties/{id}` shows it in full.
+         *
+         *     Select the step with `action`. Every action needs a **Full access** Airbnb connection (`403 forbidden` otherwise; nothing is changed).
+         *
+         *     ## Building a property
+         *
+         *     - `create-property` — create a property (`type`: `BNB` or `SERVICED_APARTMENT`; optional `name`). When the workspace has several Airbnb accounts, send `host_id`. Send `listing_id` to copy that Airbnb listing's address, check-in/out, pets/events rules and cancellation policy to the new property (`seeded` names what was copied). The property starts `in_progress`, not visible to guests. Send an `Idempotency-Key`: a retry with the same key returns the same property instead of creating a second one. Returns 201.
+         *     - `add-room` — create a Repull listing on Airbnb as a NEW room inside the property (`property_id`, `listing_id`). The room takes the property's shared settings, so the listing needs no address of its own. Returns 201 with `pricingReadyAfter`: Airbnb can refuse prices for a new room for up to 24 hours; prices it refused are sent again after that, automatically.
+         *     - `link-listing` — move an EXISTING Airbnb listing into the property (`property_id`, `listing_id`). **Linking replaces the listing's shared settings with the property's**, and its name and summary become the room's; send `replace_settings: true` to accept that (`422 confirmation_required` otherwise). `replacedFromProperty` names what the property now sets. Repull pulls the room again; each change arrives as a `listing.updated` webhook.
+         *     - `unlink-listing` — take a linked listing out of the property (`property_id`, `listing_id`). Airbnb restores only its title, not the settings linking replaced. A room created inside the property cannot be unlinked (`409 airbnb_room_cannot_unlink`).
+         *     - `activate` — activate the property (`property_id`). **One-way.** The property turns `published` by itself once one of its rooms is published.
+         *     - `delete-property` — delete the property AND every room in it (`property_id`, plus `confirm` equal to the property id). Refused with `409 property_has_upcoming_reservations` while any room has an upcoming stay. Cannot be undone.
+         *
+         *     ## Limits
+         *
+         *     A property holds at most **30 rooms**, or **5** for a B&B in France. `add-room` and `link-listing` check Airbnb's live count first and answer `409 airbnb_property_full`. Property ids are 19 digits: always send and store them as **strings**.
+         *
+         *     ## Instant Book
+         *
+         *     Instant Book is the property's setting. A property with rooms connected through an API can stay on Instant Book even when asked to turn it off, unless the connection is allowed Request to Book by Airbnb; Repull reads it back and says so in `warnings` (`instant_book_required_for_api_rooms`).
+         */
+        post: operations["airbnb_setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16092,7 +16203,7 @@ export interface components {
             listingId?: string;
             deleted?: boolean;
         };
-        /** @description Pass either `airbnbConnectionId` (update an already-mapped listing) or `hostId` (create a brand-new Airbnb listing under that host). */
+        /** @description Pass either `airbnbConnectionId` (update an already-mapped listing) or `hostId` (create a brand-new Airbnb listing under that host). Add `airbnbPropertyId` to create it as a room inside an Airbnb multi-unit property. */
         ListingPublishAirbnbRequest: {
             /** @description Existing Airbnb connection row id */
             airbnbConnectionId?: string;
@@ -16103,6 +16214,11 @@ export interface components {
              * @default false
              */
             force: boolean;
+            /**
+             * @description Create the listing as a ROOM inside this Airbnb multi-unit property (a string: property ids are 19 digits). The property's account is used, so `hostId` may be left out. The room takes the property's address, check-in/out, house rules, Instant Book and cancellation: they are not pushed, and `propertyOwnedLeftOut` names any the listing had. A new room can refuse prices for up to 24 hours (`pricingReadyAfter`); Repull sends them again after that. Cannot be combined with `airbnbConnectionId`. Errors: `409 airbnb_property_full`, `422 airbnb_host_mismatch`. See https://repull.dev/docs/channels/airbnb/properties
+             * @example 1516536547027629608
+             */
+            airbnbPropertyId?: string;
         };
         /** @description Optional. Omit the body entirely when the listing is mapped to exactly one Booking.com property. */
         ListingPublishBookingRequest: {
@@ -19167,6 +19283,15 @@ export interface components {
             /** @enum {string} */
             channel?: "airbnb";
             result?: components["schemas"]["AirbnbPublishResult"];
+            /** @description Only when the request sent `airbnbPropertyId`: the Airbnb multi-unit property the new room was created in. */
+            airbnbPropertyId?: string;
+            /**
+             * Format: date-time
+             * @description Only for a room created in a property: from when Airbnb takes prices for it (24 hours after creation). Prices it refused before then are sent again automatically; `result.warnings` carries `pricing_deferred` when that happened.
+             */
+            pricingReadyAfter?: string | null;
+            /** @description Only for a room created in a property: settings the listing had that belong to the property (e.g. `checkIn`, `cancellation`, `houseManual`) and were not pushed. Set them with `PUT /v1/channels/airbnb/properties/{id}`. */
+            propertyOwnedLeftOut?: string[];
         };
         /** @description One section of a publish that did not reach Booking.com. */
         BookingPublishSectionError: {
@@ -31656,6 +31781,16 @@ export interface operations {
                             roomTypeCount?: number;
                             /** @description Rooms across all room types. */
                             unitCount?: number;
+                            /**
+                             * @description Airbnb properties: `in_progress` (being set up, not visible to guests), `activated`, or `published` (a room is published). Null for PMS and Booking.com hotels.
+                             * @example published
+                             */
+                            status?: string | null;
+                            /**
+                             * @description Airbnb properties: the Airbnb account that owns it. Null otherwise.
+                             * @example 22756813
+                             */
+                            hostId?: string | null;
                         }[];
                         pagination?: {
                             nextCursor?: string | null;
@@ -31707,6 +31842,13 @@ export interface operations {
                         roomTypeCount?: number;
                         /** @description Rooms across all room types. */
                         unitCount?: number;
+                        /**
+                         * @description Airbnb properties: `in_progress`, `activated` or `published`. Null for PMS and Booking.com hotels.
+                         * @example in_progress
+                         */
+                        status?: string | null;
+                        /** @description Airbnb properties: the Airbnb account that owns it. Null otherwise. Full detail (rooms, limit, shared settings): `GET /v1/channels/airbnb/properties/{id}`. */
+                        hostId?: string | null;
                         roomTypes?: {
                             /** @description The room type's listing id — use it with every /v1/listings, /v1/availability and /v1/reservations endpoint. */
                             listingId?: string;
@@ -52121,6 +52263,1223 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    get_airbnb_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id (`propertyId` from `create-property`), or the hotel id `airbnb:<propertyId>` from `GET /v1/hotels`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "hotelId": "airbnb:1516536547027629608",
+                     *       "hostId": "22756813",
+                     *       "type": "BNB",
+                     *       "status": "published",
+                     *       "name": "Casa Mar",
+                     *       "coverPhotoUrl": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *       "unitLimit": 30,
+                     *       "unitsUsed": 3,
+                     *       "rooms": [
+                     *         {
+                     *           "listingId": "41821",
+                     *           "airbnbListingId": "1267364504597270840",
+                     *           "name": "Garden room",
+                     *           "createdInProperty": false
+                     *         },
+                     *         {
+                     *           "listingId": "41822",
+                     *           "airbnbListingId": "1267364504597270841",
+                     *           "name": "Sea room",
+                     *           "createdInProperty": true
+                     *         },
+                     *         {
+                     *           "listingId": null,
+                     *           "airbnbListingId": "1267364504597270842",
+                     *           "name": "Attic room",
+                     *           "createdInProperty": null
+                     *         }
+                     *       ],
+                     *       "attributes": {
+                     *         "checkIn": {
+                     *           "start": 15,
+                     *           "end": "FLEXIBLE"
+                     *         },
+                     *         "checkOut": {
+                     *           "time": 10
+                     *         },
+                     *         "instantBook": {
+                     *           "enabled": true,
+                     *           "guestCategory": "everyone"
+                     *         },
+                     *         "cancellation": {
+                     *           "shortStayPolicy": "moderate",
+                     *           "shortStayPolicyId": "CANCEL_MODERATE",
+                     *           "longStayPolicy": "CANCEL_LONG_TERM_FAIR",
+                     *           "nonRefundable": {
+                     *             "enabled": true,
+                     *             "discountPercent": 10
+                     *           },
+                     *           "eligibleShortStayPolicies": [
+                     *             "flexible",
+                     *             "moderate",
+                     *             "firm",
+                     *             "strict"
+                     *           ],
+                     *           "eligibleLongStayPolicies": [
+                     *             "CANCEL_LONG_TERM_FAIR",
+                     *             "CANCEL_LONG_TERM_WITH_GRACE_PERIOD"
+                     *           ]
+                     *         },
+                     *         "houseRules": {
+                     *           "allowsPets": true,
+                     *           "petCapacity": 5,
+                     *           "allowsEvents": false,
+                     *           "allowsCommercialPhotography": null,
+                     *           "lockUp": false
+                     *         },
+                     *         "location": {
+                     *           "address": {
+                     *             "street": "Via del Mare 4",
+                     *             "apt": null,
+                     *             "city": "Montesilvano",
+                     *             "state": "Abruzzo",
+                     *             "postalCode": "65015",
+                     *             "countryCode": "IT"
+                     *           },
+                     *           "lat": 42.513,
+                     *           "lng": 14.1626,
+                     *           "showExactLocation": true
+                     *         }
+                     *       },
+                     *       "descriptions": {
+                     *         "name": "Casa Mar",
+                     *         "summary": "Three rooms by the sea.",
+                     *         "space": null,
+                     *         "access": "Keypad at the gate.",
+                     *         "interaction": null,
+                     *         "notes": null,
+                     *         "neighborhoodOverview": null,
+                     *         "transit": null,
+                     *         "directions": null,
+                     *         "houseManual": null
+                     *       },
+                     *       "spaces": []
+                     *     }
+                     */
+                    "application/json": {
+                        /** @example 1516536547027629608 */
+                        propertyId?: string;
+                        /** @example airbnb:1516536547027629608 */
+                        hotelId?: string;
+                        /** @example 22756813 */
+                        hostId?: string;
+                        /** @example BNB */
+                        type?: string | null;
+                        /**
+                         * @description `in_progress` until activated (not visible to guests); `published` once a room is published.
+                         * @enum {string|null}
+                         */
+                        status?: "in_progress" | "activated" | "published" | "deleted" | null;
+                        name?: string | null;
+                        coverPhotoUrl?: string | null;
+                        /**
+                         * @description Rooms Airbnb allows: 30, or 5 for a B&B in France.
+                         * @example 30
+                         */
+                        unitLimit?: number;
+                        /**
+                         * @description Rooms in the property now (Airbnb's live count).
+                         * @example 3
+                         */
+                        unitsUsed?: number;
+                        rooms?: {
+                            /** @description The Repull listing id; null for a room not imported into this workspace. */
+                            listingId?: string | null;
+                            airbnbListingId?: string | null;
+                            name?: string | null;
+                            /** @description True for a room created inside the property (it cannot be unlinked). */
+                            createdInProperty?: boolean | null;
+                        }[];
+                        /** @description The settings every room of the property shares. */
+                        attributes?: {
+                            checkIn?: {
+                                start?: (number | "FLEXIBLE") | null;
+                                end?: (number | "FLEXIBLE") | null;
+                            };
+                            checkOut?: {
+                                time?: (number | "FLEXIBLE") | null;
+                            };
+                            instantBook?: {
+                                enabled?: boolean | null;
+                                /** @enum {string|null} */
+                                guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
+                            };
+                            cancellation?: {
+                                /** @enum {string|null} */
+                                shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
+                                /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14`. */
+                                shortStayPolicyId?: string | null;
+                                /** @example CANCEL_LONG_TERM_FAIR */
+                                longStayPolicy?: string | null;
+                                nonRefundable?: {
+                                    enabled?: boolean;
+                                    discountPercent?: number | null;
+                                };
+                                /** @description The short-stay policies this property may use. */
+                                eligibleShortStayPolicies?: string[];
+                                eligibleLongStayPolicies?: string[];
+                            };
+                            houseRules?: {
+                                allowsPets?: boolean | null;
+                                petCapacity?: number | null;
+                                allowsEvents?: boolean | null;
+                                allowsCommercialPhotography?: boolean | null;
+                                lockUp?: boolean | null;
+                            };
+                            location?: {
+                                address?: {
+                                    street?: string | null;
+                                    apt?: string | null;
+                                    city?: string | null;
+                                    state?: string | null;
+                                    postalCode?: string | null;
+                                    countryCode?: string | null;
+                                };
+                                lat?: number | null;
+                                lng?: number | null;
+                                showExactLocation?: boolean | null;
+                            };
+                        };
+                        /** @description The property's shared texts (one copy, not per language). A room's own name, summary, space, access, interaction and notes override them for that room. */
+                        descriptions?: {
+                            name?: string | null;
+                            summary?: string | null;
+                            space?: string | null;
+                            access?: string | null;
+                            interaction?: string | null;
+                            notes?: string | null;
+                            neighborhoodOverview?: string | null;
+                            transit?: string | null;
+                            directions?: string | null;
+                            houseManual?: string | null;
+                        };
+                        spaces?: {
+                            spaceId?: string | null;
+                            /** @example POOL */
+                            type?: string | null;
+                            name?: string | null;
+                            photos?: {
+                                photoId?: string | null;
+                                url?: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `not_found` — no such property in this workspace. `no_connection` — the Airbnb account that owns it is not connected. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — the id is not an Airbnb property id. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    update_airbnb_property: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id (`propertyId` from `create-property`), or the hotel id `airbnb:<propertyId>` from `GET /v1/hotels`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "checkIn": {
+                 *         "start": 15,
+                 *         "end": 22
+                 *       },
+                 *       "checkOut": {
+                 *         "time": 10
+                 *       },
+                 *       "houseRules": {
+                 *         "allowsPets": false
+                 *       },
+                 *       "cancellation": {
+                 *         "shortStayPolicy": "firm"
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    name?: string;
+                    checkIn?: {
+                        start?: (number | "FLEXIBLE") | null;
+                        end?: (number | "FLEXIBLE") | null;
+                    };
+                    checkOut?: {
+                        time?: number;
+                    };
+                    instantBook?: {
+                        enabled?: boolean;
+                        /** @enum {string} */
+                        guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off";
+                        requiresGoodTrackRecord?: boolean;
+                    };
+                    cancellation?: {
+                        /** @enum {string} */
+                        shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict";
+                        longStayPolicy?: string;
+                        nonRefundable?: {
+                            enabled?: boolean;
+                            discountPercent?: number;
+                        };
+                    };
+                    houseRules?: {
+                        allowsPets?: boolean;
+                        petCapacity?: number;
+                        allowsEvents?: boolean;
+                        allowsCommercialPhotography?: boolean;
+                        lockUp?: boolean;
+                    };
+                    location?: {
+                        address?: {
+                            street?: string;
+                            apt?: string;
+                            city?: string;
+                            state?: string;
+                            postalCode?: string;
+                            countryCode?: string;
+                        };
+                        lat?: number;
+                        lng?: number;
+                        showExactLocation?: boolean;
+                    };
+                    /** @description The property's shared texts (one copy, not per language). A room's own name, summary, space, access, interaction and notes override them for that room. */
+                    descriptions?: {
+                        name?: string | null;
+                        summary?: string | null;
+                        space?: string | null;
+                        access?: string | null;
+                        interaction?: string | null;
+                        notes?: string | null;
+                        neighborhoodOverview?: string | null;
+                        transit?: string | null;
+                        directions?: string | null;
+                        houseManual?: string | null;
+                    };
+                    /** @description The whole list of shared spaces as it should be afterwards. Keep a space by sending its `spaceId`. */
+                    spaces?: {
+                        spaceId?: string;
+                        type: string;
+                        name?: string | null;
+                        photos?: {
+                            photoId?: string;
+                            url?: string;
+                        }[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. `appliedTo.property` lists the fields written (every room takes them); `property` is the property read back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "appliedTo": {
+                     *         "property": [
+                     *           "checkIn",
+                     *           "checkOut",
+                     *           "cancellation.shortStayPolicy",
+                     *           "houseRules.allowsPets"
+                     *         ],
+                     *         "listing": []
+                     *       },
+                     *       "warnings": [],
+                     *       "property": {
+                     *         "propertyId": "1516536547027629608",
+                     *         "hotelId": "airbnb:1516536547027629608",
+                     *         "hostId": "22756813",
+                     *         "type": "BNB",
+                     *         "status": "published",
+                     *         "name": "Casa Mar",
+                     *         "coverPhotoUrl": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *         "unitLimit": 30,
+                     *         "unitsUsed": 3,
+                     *         "rooms": [
+                     *           {
+                     *             "listingId": "41821",
+                     *             "airbnbListingId": "1267364504597270840",
+                     *             "name": "Garden room",
+                     *             "createdInProperty": false
+                     *           },
+                     *           {
+                     *             "listingId": "41822",
+                     *             "airbnbListingId": "1267364504597270841",
+                     *             "name": "Sea room",
+                     *             "createdInProperty": true
+                     *           },
+                     *           {
+                     *             "listingId": null,
+                     *             "airbnbListingId": "1267364504597270842",
+                     *             "name": "Attic room",
+                     *             "createdInProperty": null
+                     *           }
+                     *         ],
+                     *         "attributes": {
+                     *           "checkIn": {
+                     *             "start": 15,
+                     *             "end": "FLEXIBLE"
+                     *           },
+                     *           "checkOut": {
+                     *             "time": 10
+                     *           },
+                     *           "instantBook": {
+                     *             "enabled": true,
+                     *             "guestCategory": "everyone"
+                     *           },
+                     *           "cancellation": {
+                     *             "shortStayPolicy": "moderate",
+                     *             "shortStayPolicyId": "CANCEL_MODERATE",
+                     *             "longStayPolicy": "CANCEL_LONG_TERM_FAIR",
+                     *             "nonRefundable": {
+                     *               "enabled": true,
+                     *               "discountPercent": 10
+                     *             },
+                     *             "eligibleShortStayPolicies": [
+                     *               "flexible",
+                     *               "moderate",
+                     *               "firm",
+                     *               "strict"
+                     *             ],
+                     *             "eligibleLongStayPolicies": [
+                     *               "CANCEL_LONG_TERM_FAIR",
+                     *               "CANCEL_LONG_TERM_WITH_GRACE_PERIOD"
+                     *             ]
+                     *           },
+                     *           "houseRules": {
+                     *             "allowsPets": true,
+                     *             "petCapacity": 5,
+                     *             "allowsEvents": false,
+                     *             "allowsCommercialPhotography": null,
+                     *             "lockUp": false
+                     *           },
+                     *           "location": {
+                     *             "address": {
+                     *               "street": "Via del Mare 4",
+                     *               "apt": null,
+                     *               "city": "Montesilvano",
+                     *               "state": "Abruzzo",
+                     *               "postalCode": "65015",
+                     *               "countryCode": "IT"
+                     *             },
+                     *             "lat": 42.513,
+                     *             "lng": 14.1626,
+                     *             "showExactLocation": true
+                     *           }
+                     *         },
+                     *         "descriptions": {
+                     *           "name": "Casa Mar",
+                     *           "summary": "Three rooms by the sea.",
+                     *           "space": null,
+                     *           "access": "Keypad at the gate.",
+                     *           "interaction": null,
+                     *           "notes": null,
+                     *           "neighborhoodOverview": null,
+                     *           "transit": null,
+                     *           "directions": null,
+                     *           "houseManual": null
+                     *         },
+                     *         "spaces": []
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        propertyId?: string;
+                        appliedTo?: {
+                            property?: string[];
+                            listing?: string[];
+                        };
+                        warnings?: {
+                            code?: string;
+                            message?: string;
+                        }[];
+                        property?: {
+                            /** @example 1516536547027629608 */
+                            propertyId?: string;
+                            /** @example airbnb:1516536547027629608 */
+                            hotelId?: string;
+                            /** @example 22756813 */
+                            hostId?: string;
+                            /** @example BNB */
+                            type?: string | null;
+                            /**
+                             * @description `in_progress` until activated (not visible to guests); `published` once a room is published.
+                             * @enum {string|null}
+                             */
+                            status?: "in_progress" | "activated" | "published" | "deleted" | null;
+                            name?: string | null;
+                            coverPhotoUrl?: string | null;
+                            /**
+                             * @description Rooms Airbnb allows: 30, or 5 for a B&B in France.
+                             * @example 30
+                             */
+                            unitLimit?: number;
+                            /**
+                             * @description Rooms in the property now (Airbnb's live count).
+                             * @example 3
+                             */
+                            unitsUsed?: number;
+                            rooms?: {
+                                /** @description The Repull listing id; null for a room not imported into this workspace. */
+                                listingId?: string | null;
+                                airbnbListingId?: string | null;
+                                name?: string | null;
+                                /** @description True for a room created inside the property (it cannot be unlinked). */
+                                createdInProperty?: boolean | null;
+                            }[];
+                            /** @description The settings every room of the property shares. */
+                            attributes?: {
+                                checkIn?: {
+                                    start?: (number | "FLEXIBLE") | null;
+                                    end?: (number | "FLEXIBLE") | null;
+                                };
+                                checkOut?: {
+                                    time?: (number | "FLEXIBLE") | null;
+                                };
+                                instantBook?: {
+                                    enabled?: boolean | null;
+                                    /** @enum {string|null} */
+                                    guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
+                                };
+                                cancellation?: {
+                                    /** @enum {string|null} */
+                                    shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
+                                    /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14`. */
+                                    shortStayPolicyId?: string | null;
+                                    /** @example CANCEL_LONG_TERM_FAIR */
+                                    longStayPolicy?: string | null;
+                                    nonRefundable?: {
+                                        enabled?: boolean;
+                                        discountPercent?: number | null;
+                                    };
+                                    /** @description The short-stay policies this property may use. */
+                                    eligibleShortStayPolicies?: string[];
+                                    eligibleLongStayPolicies?: string[];
+                                };
+                                houseRules?: {
+                                    allowsPets?: boolean | null;
+                                    petCapacity?: number | null;
+                                    allowsEvents?: boolean | null;
+                                    allowsCommercialPhotography?: boolean | null;
+                                    lockUp?: boolean | null;
+                                };
+                                location?: {
+                                    address?: {
+                                        street?: string | null;
+                                        apt?: string | null;
+                                        city?: string | null;
+                                        state?: string | null;
+                                        postalCode?: string | null;
+                                        countryCode?: string | null;
+                                    };
+                                    lat?: number | null;
+                                    lng?: number | null;
+                                    showExactLocation?: boolean | null;
+                                };
+                            };
+                            /** @description The property's shared texts (one copy, not per language). A room's own name, summary, space, access, interaction and notes override them for that room. */
+                            descriptions?: {
+                                name?: string | null;
+                                summary?: string | null;
+                                space?: string | null;
+                                access?: string | null;
+                                interaction?: string | null;
+                                notes?: string | null;
+                                neighborhoodOverview?: string | null;
+                                transit?: string | null;
+                                directions?: string | null;
+                                houseManual?: string | null;
+                            };
+                            spaces?: {
+                                spaceId?: string | null;
+                                /** @example POOL */
+                                type?: string | null;
+                                name?: string | null;
+                                photos?: {
+                                    photoId?: string | null;
+                                    url?: string | null;
+                                }[];
+                            }[];
+                        } | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `forbidden` — the Airbnb account is not connected with Full access. Nothing was written. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no such property in this workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — names the `field`; an ineligible cancellation policy lists `valid_values`. `room_amenity_on_property` — amenities belong on each room. `airbnb_rejected` — Airbnb refused the change. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    list_airbnb_property_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id, or `airbnb:<propertyId>`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The property's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "photos": [
+                     *         {
+                     *           "photoId": "2347154218",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154229",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/8aef1c01.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 2,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154421",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/c7699fee.jpeg",
+                     *           "collection": "additional",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        propertyId?: string;
+                        photos?: {
+                            /** @example 2347154218 */
+                            photoId?: string | null;
+                            url?: string | null;
+                            /**
+                             * @description `overview`: the property page's main gallery — its first photo is the cover. `additional`: further photos.
+                             * @enum {string}
+                             */
+                            collection?: "overview" | "additional";
+                            /** @description 1-based position inside its collection. */
+                            position?: number;
+                            caption?: string | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `not_found` — no such property in this workspace, or no such photo on it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — the id is not an Airbnb property id. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    add_airbnb_property_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id, or `airbnb:<propertyId>`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photos": [
+                 *         {
+                 *           "url": "https://example.com/photos/lobby.jpg",
+                 *           "caption": "Lobby",
+                 *           "collection": "overview"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    photos: {
+                        /**
+                         * Format: uri
+                         * @description A public https:// image url.
+                         */
+                        url: string;
+                        caption?: string;
+                        /** @enum {string} */
+                        collection?: "overview" | "additional";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Added; every photo of the property */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "photos": [
+                     *         {
+                     *           "photoId": "2347154218",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154229",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/8aef1c01.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 2,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154421",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/c7699fee.jpeg",
+                     *           "collection": "additional",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        propertyId?: string;
+                        photos?: {
+                            /** @example 2347154218 */
+                            photoId?: string | null;
+                            url?: string | null;
+                            /**
+                             * @description `overview`: the property page's main gallery — its first photo is the cover. `additional`: further photos.
+                             * @enum {string}
+                             */
+                            collection?: "overview" | "additional";
+                            /** @description 1-based position inside its collection. */
+                            position?: number;
+                            caption?: string | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `forbidden` — the Airbnb account is not connected with Full access. Nothing was changed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no such property in this workspace, or no such photo on it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — names the `field`. `airbnb_rejected` — Airbnb refused the change. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    delete_airbnb_property_photo: {
+        parameters: {
+            query?: {
+                /** @description `photoId` from `GET /photos`. */
+                photo_id?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id, or `airbnb:<propertyId>`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; the photos left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "photos": [
+                     *         {
+                     *           "photoId": "2347154218",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154229",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/8aef1c01.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 2,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154421",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/c7699fee.jpeg",
+                     *           "collection": "additional",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        propertyId?: string;
+                        photos?: {
+                            /** @example 2347154218 */
+                            photoId?: string | null;
+                            url?: string | null;
+                            /**
+                             * @description `overview`: the property page's main gallery — its first photo is the cover. `additional`: further photos.
+                             * @enum {string}
+                             */
+                            collection?: "overview" | "additional";
+                            /** @description 1-based position inside its collection. */
+                            position?: number;
+                            caption?: string | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `forbidden` — the Airbnb account is not connected with Full access. Nothing was changed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no such property in this workspace, or no such photo on it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — names the `field`. `airbnb_rejected` — Airbnb refused the change. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    update_airbnb_property_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The Airbnb property id, or `airbnb:<propertyId>`.
+                 * @example 1516536547027629608
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photo_id": "2347154421",
+                 *       "collection": "overview",
+                 *       "position": 1
+                 *     }
+                 */
+                "application/json": {
+                    /** @description `photoId` from `GET /photos`. */
+                    photo_id: string;
+                    caption?: string | null;
+                    /** @enum {string} */
+                    collection?: "overview" | "additional";
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated; every photo of the property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "propertyId": "1516536547027629608",
+                     *       "photos": [
+                     *         {
+                     *           "photoId": "2347154218",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/5fa5cfeb.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154229",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/8aef1c01.jpeg",
+                     *           "collection": "overview",
+                     *           "position": 2,
+                     *           "caption": null
+                     *         },
+                     *         {
+                     *           "photoId": "2347154421",
+                     *           "url": "https://a0.muscache.com/im/pictures/BnbProperty/BnbProperty-1516536547027629608/original/c7699fee.jpeg",
+                     *           "collection": "additional",
+                     *           "position": 1,
+                     *           "caption": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        propertyId?: string;
+                        photos?: {
+                            /** @example 2347154218 */
+                            photoId?: string | null;
+                            url?: string | null;
+                            /**
+                             * @description `overview`: the property page's main gallery — its first photo is the cover. `additional`: further photos.
+                             * @enum {string}
+                             */
+                            collection?: "overview" | "additional";
+                            /** @description 1-based position inside its collection. */
+                            position?: number;
+                            caption?: string | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `forbidden` — the Airbnb account is not connected with Full access. Nothing was changed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no such property in this workspace, or no such photo on it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — names the `field`. `airbnb_rejected` — Airbnb refused the change. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    airbnb_setup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Makes a retry of this request safe. Send a unique string (a UUID generated at the point you build the request) and the response is stored for 24 hours: a repeat with the SAME key replays that stored response — tagged `Idempotency-Status: cached` — without running the operation again, so no duplicate reservation, guest or guest message is created.
+                 *
+                 *     - Same key while the first request is still in flight → `409 idempotency_key_in_use`.
+                 *     - Same key with a DIFFERENT payload → `422 idempotency_key_reused`. Generate a new key per distinct request; reuse one only when retrying that exact request.
+                 *     - Retryable outcomes are deliberately not stored, so a retry with the same key runs for real: any status >= 500, `408`, `425` and `429`, and the refusals that happen before anything is done and tell you to fix something outside the request first — `connection_reauth_required`, `listing_inactive`, and the rate/daily limits. Every other answer, including a final refusal such as `422 airbnb_rejected`, is stored and replayed.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "create-property" | "add-room" | "link-listing" | "unlink-listing" | "activate" | "delete-property";
+                    /**
+                     * @description `create-property`: the kind of building. `BNB` for a bed & breakfast, `SERVICED_APARTMENT` for a serviced-apartment building.
+                     * @enum {string}
+                     */
+                    type?: "BNB" | "SERVICED_APARTMENT";
+                    /** @description `create-property`: the property name guests see. */
+                    name?: string;
+                    /** @description `create-property`: the Airbnb account that will own the property. Required only when the workspace has several Airbnb accounts connected. */
+                    host_id?: string;
+                    /**
+                     * @description The Airbnb property id (a string — 19 digits). Required for every action except `create-property`.
+                     * @example 1516536547027629608
+                     */
+                    property_id?: string;
+                    /**
+                     * @description A Repull listing id. `add-room`: the listing to create as a room. `link-listing` / `unlink-listing`: the Airbnb listing to move in or out. `create-property`: optional, the listing to copy the shared settings from.
+                     * @example 41821
+                     */
+                    listing_id?: number;
+                    /** @description `link-listing`: must be `true` — you accept that the property's check-in/out, house rules, Instant Book, cancellation and address replace the listing's. */
+                    replace_settings?: boolean;
+                    /** @description `delete-property`: must equal `property_id`. */
+                    confirm?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action result. `link-listing` returns `{ action, propertyId, listingId, airbnbListingId, roomName, replacedFromProperty }` (`alreadyLinked: true` when it was already in this property). `unlink-listing` returns `{ action, propertyId, listingId, airbnbListingId, restored, notRestored }`. `activate` returns `{ action, propertyId, status }`. `delete-property` returns `{ action, propertyId, deleted, roomsDeleted, idempotencyKeyReleased }`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "action": "link-listing",
+                     *       "propertyId": "1516536547027629608",
+                     *       "listingId": "41822",
+                     *       "airbnbListingId": "1267364504597270840",
+                     *       "roomName": "Garden room",
+                     *       "replacedFromProperty": [
+                     *         "checkIn",
+                     *         "checkOut",
+                     *         "instantBook",
+                     *         "cancellation",
+                     *         "pets",
+                     *         "events",
+                     *         "commercialPhotography",
+                     *         "lockUp",
+                     *         "address",
+                     *         "directions",
+                     *         "houseManual"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Created. `create-property` returns `{ action, propertyId, hotelId, hostId, type, status, name, seeded, warnings, nextSteps }` — `status` is `in_progress`. `add-room` returns `{ action, propertyId, listingId, airbnbListingId, pricingReadyAfter, propertyOwnedLeftOut, result, warnings }` (`result` as on `POST /v1/listings/{id}/publish/airbnb`). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "action": "create-property",
+                     *       "propertyId": "1516536547027629608",
+                     *       "hotelId": "airbnb:1516536547027629608",
+                     *       "hostId": "22756813",
+                     *       "type": "SERVICED_APARTMENT",
+                     *       "status": "in_progress",
+                     *       "name": "Casa Mar",
+                     *       "seeded": [
+                     *         "address",
+                     *         "checkInOut",
+                     *         "houseRules",
+                     *         "cancellation"
+                     *       ],
+                     *       "warnings": [],
+                     *       "nextSteps": [
+                     *         "add-room",
+                     *         "link-listing",
+                     *         "activate"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `forbidden` — the Airbnb account is connected Read only or with Messaging & reviews; reconnect it with Full access. `listing_inactive` — the listing is inactive. `billing_error` — `add-room` and the plan's listing limit. Nothing was changed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — the property or listing is not in this workspace. `no_connection` — no Airbnb account is connected. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `airbnb_property_full` — the property has its 30 rooms (5 for a French B&B); carries `limit` and `used`. `airbnb_listing_in_other_property` — unlink the listing from its property first. `airbnb_room_cannot_unlink` — a room created inside the property cannot leave it. `property_has_upcoming_reservations` — carries `upcomingReservations`. `airbnb_property_delete_failed` — Airbnb could not delete one of the rooms, so it deleted nothing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_action`, `invalid_params` (names the `field`; `host_id` lists `valid_values` when the workspace has several accounts). `confirmation_required` — `link-listing` without `replace_settings: true`, or `delete-property` without `confirm`. `airbnb_host_mismatch` — the listing and the property belong to different Airbnb accounts. `airbnb_rejected` — Airbnb refused the request as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
         };
     };
 }
