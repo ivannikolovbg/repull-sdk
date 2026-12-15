@@ -3,6 +3,14 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.87 — 2026-12-15
+
+- New: `GET /v1/channels/airbnb/listings/{id}/content-reviews` (`get_airbnb_content_reviews`) — what Airbnb flagged in a listing's house rules and checkout requests, with the exact text (`annotations`, `endIndex` inclusive) and how to fix it; `fieldTypes`, `source=live`
+- `GET /v1/channels/airbnb/listings/{id}/house-rules` and `…/checkout-guide` carry `contentReview`
+- New webhook: `listing.content_review.status_changed`
+- SDK: `channels.airbnb.listings.contentReviews(id, { fieldTypes, source })`.
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.86 — 2026-12-15
 
 - New: `POST /v1/channels/airbnb/setup` (`airbnb_setup`) — create, add or link rooms, unlink, activate and delete Airbnb multi-unit properties

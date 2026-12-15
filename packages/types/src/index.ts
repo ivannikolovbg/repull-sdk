@@ -805,5 +805,8 @@ export type AirbnbPropertyPhotoList = operations['list_airbnb_property_photos'][
 export type AirbnbPropertyPhotoAddRequest = JsonBody<operations['add_airbnb_property_photos']>;
 export type AirbnbPropertyPhotoUpdateRequest = JsonBody<operations['update_airbnb_property_photo']>;
 
+// Airbnb content review (GET /v1/channels/airbnb/listings/{id}/content-reviews). New in v0.2.87.
+export type AirbnbContentReviews = operations['get_airbnb_content_reviews']['responses'][200]['content']['application/json'];
+
 // Force types-only namespace
 export type Paths = paths;

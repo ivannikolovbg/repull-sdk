@@ -165,6 +165,7 @@ import type {
   TiketMapListingsResponse,
   TiketSetupRequest,
   AirbnbSetupRequest,
+  AirbnbContentReviews,
   AirbnbSetupResponse,
   AirbnbProperty,
   AirbnbPropertyUpdateRequest,
@@ -1913,6 +1914,28 @@ class AirbnbListingsNamespace {
     this.amenities = new AirbnbAmenitiesNamespace(client);
     this.permits = new AirbnbPermitsNamespace(client);
     this.safetyDisclosures = new AirbnbSafetyDisclosuresNamespace(client);
+  }
+
+  /**
+   * GET /v1/channels/airbnb/listings/{id}/content-reviews — what Airbnb
+   * flagged in the listing's house rules (`requests_during_stay`) and checkout
+   * requests (`requests_before_checkout`): status, each issue's type, the
+   * exact flagged text (`annotations`, `endIndex` inclusive — highlight with
+   * `substring`) and how to fix it. Repull's stored copy unless
+   * `source: 'live'`. Works on Read only connections. New in v0.2.87.
+   */
+  contentReviews(
+    id: string | number,
+    opts: { fieldTypes?: Array<'requests_during_stay' | 'requests_before_checkout'>; source?: 'stored' | 'live' } = {},
+  ): Promise<AirbnbContentReviews> {
+    const query: Record<string, string> = {};
+    if (opts.fieldTypes?.length) query.fieldTypes = opts.fieldTypes.join(',');
+    if (opts.source) query.source = opts.source;
+    return this.client.request<AirbnbContentReviews>(
+      'GET',
+      `/v1/channels/airbnb/listings/${encodeURIComponent(String(id))}/content-reviews`,
+      { query },
+    );
   }
 
   /**
