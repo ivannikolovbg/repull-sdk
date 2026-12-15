@@ -3218,8 +3218,15 @@ class ListingsPromotionsNamespace {
     return `/v1/listings/${encodeURIComponent(String(listingId))}/promotions${rest}`;
   }
 
-  /** GET /v1/listings/{id}/promotions — `refresh: true` re-reads the channels first. */
-  list(listingId: string | number, query: { refresh?: boolean } = {}): Promise<PromotionListResponse> {
+  /**
+   * GET /v1/listings/{id}/promotions — `refresh: true` re-reads the channels first. `status`:
+   * `enabled` (default), `disabled` (Airbnb promotions you switched off, deactivated Booking.com
+   * deals) or `all`.
+   */
+  list(
+    listingId: string | number,
+    query: { refresh?: boolean; status?: 'enabled' | 'disabled' | 'all' } = {},
+  ): Promise<PromotionListResponse> {
     return this.client.request<PromotionListResponse>('GET', this.path(listingId), { query });
   }
 
@@ -3243,8 +3250,10 @@ class ListingsPromotionsNamespace {
   }
 
   /**
-   * PATCH /v1/listings/{id}/promotions/{promotionId} — Booking.com only. `rules` replaces the
+   * PATCH /v1/listings/{id}/promotions/{promotionId}. Booking.com: `rules` replaces the
    * promotion's rules whole; a promotion shared with other listings needs `confirmShared: true`.
+   * Airbnb (top-rated guests, mobile-only): `blackoutDates: { add?, remove? }` blocks or unblocks
+   * dates; the promotion's `blackoutQuota` says how many blackout days are used and left per year.
    */
   update(listingId: string | number, promotionId: string | number, body: PromotionUpdateRequest): Promise<{ data: Promotion }> {
     return this.client.request<{ data: Promotion }>('PATCH', this.path(listingId, `/${encodeURIComponent(String(promotionId))}`), { body });
@@ -3260,7 +3269,10 @@ class ListingsPromotionsNamespace {
     return this.client.request<PromotionRefreshResponse>('POST', this.path(listingId, '/refresh'));
   }
 
-  /** POST /v1/listings/promotions/bulk — add or remove one promotion on up to 100 listings. */
+  /**
+   * POST /v1/listings/promotions/bulk — add, remove or `update` (Airbnb `blackoutDates`) one
+   * promotion on up to 100 listings.
+   */
   bulk(body: PromotionBulkRequest): Promise<PromotionBulkResponse> {
     return this.client.request<PromotionBulkResponse>('POST', '/v1/listings/promotions/bulk', { body });
   }
