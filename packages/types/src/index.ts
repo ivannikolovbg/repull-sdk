@@ -794,5 +794,16 @@ export type TiketSetupResponse = components['schemas']['TiketSetupResponse'];
 export type TiketSyncResponse = components['schemas']['TiketSyncResponse'];
 export type ListingPublishTiketResponse = components['schemas']['ListingPublishTiketResponse'];
 
+// Airbnb multi-unit properties (POST /v1/channels/airbnb/setup, /v1/channels/airbnb/properties/{id}). New in v0.2.86.
+type JsonBody<T> = T extends { requestBody?: { content: { 'application/json': infer B } } } ? B : never;
+export type AirbnbSetupRequest = JsonBody<operations['airbnb_setup']>;
+export type AirbnbSetupResponse = Record<string, unknown>;
+export type AirbnbProperty = operations['get_airbnb_property']['responses'][200]['content']['application/json'];
+export type AirbnbPropertyUpdateRequest = JsonBody<operations['update_airbnb_property']>;
+export type AirbnbPropertyUpdateResponse = operations['update_airbnb_property']['responses'][200]['content']['application/json'];
+export type AirbnbPropertyPhotoList = operations['list_airbnb_property_photos']['responses'][200]['content']['application/json'];
+export type AirbnbPropertyPhotoAddRequest = JsonBody<operations['add_airbnb_property_photos']>;
+export type AirbnbPropertyPhotoUpdateRequest = JsonBody<operations['update_airbnb_property_photo']>;
+
 // Force types-only namespace
 export type Paths = paths;

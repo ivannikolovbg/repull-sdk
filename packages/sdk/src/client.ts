@@ -164,6 +164,14 @@ import type {
   TiketMapListingsRequest,
   TiketMapListingsResponse,
   TiketSetupRequest,
+  AirbnbSetupRequest,
+  AirbnbSetupResponse,
+  AirbnbProperty,
+  AirbnbPropertyUpdateRequest,
+  AirbnbPropertyUpdateResponse,
+  AirbnbPropertyPhotoList,
+  AirbnbPropertyPhotoAddRequest,
+  AirbnbPropertyPhotoUpdateRequest,
   TiketSetupResponse,
   TiketSyncResponse,
   ListingPublishTiketResponse,
@@ -1774,11 +1782,78 @@ class AirbnbChannelNamespace {
   readonly alterations: AirbnbAlterationsNamespace;
   /** Airbnb pre-approvals / special offers by Airbnb id. New in v0.2.16. */
   readonly offers: AirbnbOffersNamespace;
+  /** Airbnb multi-unit properties: read, update, photos. New in v0.2.86. */
+  readonly properties: AirbnbPropertiesNamespace;
 
-  constructor(client: Repull) {
+  constructor(private readonly client: Repull) {
     this.listings = new AirbnbListingsNamespace(client);
     this.alterations = new AirbnbAlterationsNamespace(client);
     this.offers = new AirbnbOffersNamespace(client);
+    this.properties = new AirbnbPropertiesNamespace(client);
+  }
+
+  /**
+   * POST /v1/channels/airbnb/setup — build and manage an Airbnb multi-unit
+   * property (one building, its rooms are listings). `action`:
+   * `create-property`, `add-room`, `link-listing` (needs
+   * `replace_settings: true`), `unlink-listing`, `activate` (one-way),
+   * `delete-property` (needs `confirm` equal to `property_id`; deletes every
+   * room). Property ids are strings. Needs a Full access Airbnb connection.
+   * New in v0.2.86.
+   */
+  setup(body: AirbnbSetupRequest, opts: { idempotencyKey?: string } = {}): Promise<AirbnbSetupResponse> {
+    return this.client.request<AirbnbSetupResponse>('POST', '/v1/channels/airbnb/setup', {
+      body,
+      idempotencyKey: opts.idempotencyKey,
+    });
+  }
+}
+
+/** Path of one Airbnb multi-unit property. */
+function airbnbPropertyPath(id: string, suffix = ''): string {
+  return `/v1/channels/airbnb/properties/${encodeURIComponent(String(id))}${suffix}`;
+}
+
+/** Airbnb multi-unit properties — `/v1/channels/airbnb/properties/{id}`. New in v0.2.86. */
+class AirbnbPropertiesNamespace {
+  /** The property's own photos (not a room's). */
+  readonly photos: AirbnbPropertyPhotosNamespace;
+
+  constructor(private readonly client: Repull) {
+    this.photos = new AirbnbPropertyPhotosNamespace(client);
+  }
+
+  /** GET — rooms, status, room limit and usage, shared settings, descriptions, spaces (read live). */
+  get(id: string): Promise<AirbnbProperty> {
+    return this.client.request<AirbnbProperty>('GET', airbnbPropertyPath(id));
+  }
+
+  /** PUT — partial update; every room takes the change. Room amenities are refused (`room_amenity_on_property`). */
+  update(id: string, body: AirbnbPropertyUpdateRequest): Promise<AirbnbPropertyUpdateResponse> {
+    return this.client.request<AirbnbPropertyUpdateResponse>('PUT', airbnbPropertyPath(id), { body });
+  }
+}
+
+/** `/v1/channels/airbnb/properties/{id}/photos`. New in v0.2.86. */
+class AirbnbPropertyPhotosNamespace {
+  constructor(private readonly client: Repull) {}
+
+  list(id: string): Promise<AirbnbPropertyPhotoList> {
+    return this.client.request<AirbnbPropertyPhotoList>('GET', airbnbPropertyPath(id, '/photos'));
+  }
+
+  /** Add photos by public https url (`additional` collection unless `collection: 'overview'`). */
+  add(id: string, body: AirbnbPropertyPhotoAddRequest): Promise<AirbnbPropertyPhotoList> {
+    return this.client.request<AirbnbPropertyPhotoList>('POST', airbnbPropertyPath(id, '/photos'), { body });
+  }
+
+  /** Change a photo's caption, collection or position (position 1 of `overview` is the cover). */
+  update(id: string, body: AirbnbPropertyPhotoUpdateRequest): Promise<AirbnbPropertyPhotoList> {
+    return this.client.request<AirbnbPropertyPhotoList>('PATCH', airbnbPropertyPath(id, '/photos'), { body });
+  }
+
+  delete(id: string, photoId: string): Promise<AirbnbPropertyPhotoList> {
+    return this.client.request<AirbnbPropertyPhotoList>('DELETE', airbnbPropertyPath(id, '/photos'), { query: { photo_id: photoId } });
   }
 }
 
