@@ -2105,6 +2105,8 @@ export interface paths {
          * Get Airbnb checkout guide
          * @description Return the checkout tasks an Airbnb listing shows guests at departure. **Pure DB read** from `listings_airbnb_checkout_tasks`. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
+         *     `contentReview` is Airbnb's review of the checkout additional requests: what it flagged and how to fix it (`null` until Airbnb reviews them; full detail at `GET …/content-reviews`).
+         *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
         get: operations["get_airbnb_checkout_guide"];
@@ -6948,7 +6950,7 @@ export interface paths {
         };
         /**
          * Get Airbnb house rules
-         * @description The listing's house rules under the names Vrbo's `GET /v1/channels/vrbo/listings/{id}/house-rules` uses: check-in and check-out times, guest capacity, whether children, infants, pets, smoking and events are allowed, Airbnb's "things to know" (`expectations`), and the written rules per language. **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
+         * @description The listing's house rules under the names Vrbo's `GET /v1/channels/vrbo/listings/{id}/house-rules` uses: check-in and check-out times, guest capacity, whether children, infants, pets, smoking and events are allowed, Airbnb's "things to know" (`expectations`), and the written rules per language. `contentReview` is Airbnb's review of the written rules — what it flagged and how to fix it (`GET …/content-reviews` has the full detail). **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          *
@@ -8799,6 +8801,32 @@ export interface paths {
          *     Instant Book is the property's setting. A property with rooms connected through an API can stay on Instant Book even when asked to turn it off, unless the connection is allowed Request to Book by Airbnb; Repull reads it back and says so in `warnings` (`instant_book_required_for_api_rooms`).
          */
         post: operations["airbnb_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/airbnb/listings/{id}/content-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Airbnb content review
+         * @description What Airbnb flagged in the text the host writes for guests — the house rules (`requests_during_stay`) and the checkout requests (`requests_before_checkout`) — with the exact flagged text, the issue type and how to fix it. A confirmed issue can lead to enforcement on the listing.
+         *
+         *     By default this is **Repull's stored copy**, kept current by Airbnb's notifications and Repull's listing sync. `source=live` asks Airbnb now (and stores the answer). Works on Read only connections.
+         *
+         *     `listing.content_review.status_changed` tells you when a review changes. Guide: https://repull.dev/docs/channels/airbnb/content-review.
+         *
+         *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         */
+        get: operations["get_airbnb_content_reviews"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10736,7 +10764,7 @@ export interface components {
          * @description Canonical event type identifier. Every webhook delivery declares one of these in its `type` field; SDKs key the discriminated `WebhookEvent` union on this value.
          * @enum {string}
          */
-        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
+        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "listing.content_review.status_changed" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
         /**
          * @description Lightweight reservation snapshot delivered as `data.object` on every reservation webhook event. Stable across `reservation.created`, `reservation.updated`, and `reservation.cancelled`. Fetch the full reservation via `GET /v1/reservations/{id}` if you need pricing, guest contact info, or audit history — those are deliberately omitted to keep deliveries small.
          *
@@ -12615,6 +12643,78 @@ export interface components {
             workspaceId?: number;
             data: components["schemas"]["ListingDeletedPayload"];
         };
+        /** @description Payload for `listing.content_review.status_changed`: Airbnb's review of the text a host writes for guests changed — text was flagged (`issues_found`), an issue was confirmed (`issues_confirmed`, may lead to enforcement) or the text is clear again. One event per field per change, for every workspace that has the listing. Guide: https://repull.dev/docs/channels/airbnb/content-review. */
+        ListingContentReviewStatusChangedPayload: {
+            object: components["schemas"]["ListingWebhookObject"];
+            /**
+             * @description `requests_during_stay` (house rules) or `requests_before_checkout` (checkout additional requests). Handle unknown values.
+             * @example requests_during_stay
+             */
+            fieldType: string;
+            /**
+             * @description `clear`, `issues_found` or `issues_confirmed`. Handle unknown values.
+             * @example issues_confirmed
+             */
+            reviewStatus: string;
+            /**
+             * @description The status before this change; `null` the first time Repull sees the field.
+             * @example issues_found
+             */
+            previousReviewStatus: string | null;
+            /** @description Empty when `reviewStatus` is `clear`. */
+            issues: {
+                /**
+                 * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`, or a newer type.
+                 * @example fees
+                 */
+                issueType: string;
+                annotations: {
+                    /** @example 26 */
+                    startIndex: number;
+                    /**
+                     * @description Inclusive.
+                     * @example 44
+                     */
+                    endIndex: number;
+                    /** @example $5 fee for cleaning */
+                    substring: string;
+                }[];
+            }[];
+            /**
+             * @description `airbnb_webhook`: Airbnb notified a confirmed or resolved issue. `sync`: Repull's listing sync found the change (the only way `issues_found` is seen, Airbnb does not notify it). `live_read`: found by `GET …/content-reviews?source=live`.
+             * @enum {string}
+             */
+            detectedBy: "airbnb_webhook" | "sync" | "live_read";
+            /** Format: date-time */
+            statusChangedAt: string;
+        };
+        /** @description Airbnb flagged, confirmed or cleared text in a listing's house rules or checkout requests. Show the host `issues[].annotations[].substring` and the fix from `GET /v1/channels/airbnb/listings/{id}/content-reviews`. */
+        ListingContentReviewStatusChangedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "listing.content_review.status_changed";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["ListingContentReviewStatusChangedPayload"];
+        };
         /** @description Payload for `listing.ical_feed_changed`: Repull changed a Vrbo unit's imported calendars, or could not. Repull imports the listing's Repull iCal backup feed into every calendar-synced Vrbo unit, and removes other tools' imported feeds while Repull is the unit's master calendar. */
         ListingIcalFeedChangedPayload: {
             object: components["schemas"]["ListingWebhookObject"];
@@ -13557,7 +13657,7 @@ export interface components {
             data: components["schemas"]["MigrationImportPayload"];
         };
         /** @description The full event envelope POSTed to your webhook URL. Discriminated on `type` — narrow `event.data` by switching on `event.type`. Use the matching `*Event` variant directly if your SDK lacks discriminator support. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. */
-        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
+        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["ListingContentReviewStatusChangedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
         /** @description A listing paired with its Airbnb connections. The list endpoint groups every Airbnb connection of the same `listingId` under a single `connections[]` array. */
         AirbnbListing: {
             /**
@@ -24535,6 +24635,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Airbnb's content review of this text (`null` when Airbnb has not reviewed it). Full detail: `GET /v1/channels/airbnb/listings/{id}/content-reviews`. See https://repull.dev/docs/channels/airbnb/content-review. */
+                        contentReview?: {
+                            /**
+                             * @description `requests_during_stay` (the house rules text) or `requests_before_checkout` (the checkout additional requests). Airbnb may add fields: handle unknown values.
+                             * @example requests_during_stay
+                             */
+                            fieldType?: string;
+                            /**
+                             * @description `clear` — nothing found. `issues_found` — Airbnb found content it does not allow; it goes back to `clear` once the text is fixed. `issues_confirmed` — Airbnb confirmed the issue; it may lead to enforcement on the listing (the host can appeal in Airbnb). Handle unknown values.
+                             * @example issues_confirmed
+                             */
+                            reviewStatus?: string;
+                            issueCount?: number;
+                            issues?: {
+                                /**
+                                 * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`. Airbnb adds types over time: show unknown ones with their flagged text and the generic `guidance`.
+                                 * @example fees
+                                 */
+                                issueType: string;
+                                annotations: {
+                                    /**
+                                     * @description First flagged character (0-based).
+                                     * @example 26
+                                     */
+                                    startIndex: number;
+                                    /**
+                                     * @description Last flagged character — **inclusive** (`text.slice(startIndex, endIndex + 1)`).
+                                     * @example 44
+                                     */
+                                    endIndex: number;
+                                    /**
+                                     * @description The flagged text, as Airbnb quoted it. Prefer it over the indices to highlight.
+                                     * @example $5 fee for cleaning
+                                     */
+                                    substring: string;
+                                    /** @description True when Repull's stored copy of the field has `substring` at these indices. False when the stored copy is older or differs: highlight by searching for `substring`. */
+                                    locatedInStoredText: boolean;
+                                }[];
+                                guidance: {
+                                    /** @example Fees belong in the listing's fees, not in the text. Remove the fee from the text and add it as a fee. */
+                                    message: string;
+                                    /**
+                                     * @description The Repull endpoint where this belongs instead, or `null` when the fix is to change the text.
+                                     * @example PUT /v1/channels/airbnb/listings/6250/fees
+                                     */
+                                    endpoint: string | null;
+                                };
+                            }[];
+                            /** Format: date-time */
+                            statusChangedAt?: string | null;
+                            /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
+                            details?: string;
+                        } | null;
                         data: {
                             [key: string]: unknown;
                         }[];
@@ -43262,6 +43415,59 @@ export interface operations {
                             airbnbPropertyId?: string | null;
                             /** @description The fields read live from the Airbnb property (grouped listings only). Empty when the listing is not grouped, or when the property could not be read and the stored copy is shown. */
                             propertyFields?: string[];
+                            /** @description Airbnb's content review of this text (`null` when Airbnb has not reviewed it). Full detail: `GET /v1/channels/airbnb/listings/{id}/content-reviews`. See https://repull.dev/docs/channels/airbnb/content-review. */
+                            contentReview?: {
+                                /**
+                                 * @description `requests_during_stay` (the house rules text) or `requests_before_checkout` (the checkout additional requests). Airbnb may add fields: handle unknown values.
+                                 * @example requests_during_stay
+                                 */
+                                fieldType?: string;
+                                /**
+                                 * @description `clear` — nothing found. `issues_found` — Airbnb found content it does not allow; it goes back to `clear` once the text is fixed. `issues_confirmed` — Airbnb confirmed the issue; it may lead to enforcement on the listing (the host can appeal in Airbnb). Handle unknown values.
+                                 * @example issues_confirmed
+                                 */
+                                reviewStatus?: string;
+                                issueCount?: number;
+                                issues?: {
+                                    /**
+                                     * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`. Airbnb adds types over time: show unknown ones with their flagged text and the generic `guidance`.
+                                     * @example fees
+                                     */
+                                    issueType: string;
+                                    annotations: {
+                                        /**
+                                         * @description First flagged character (0-based).
+                                         * @example 26
+                                         */
+                                        startIndex: number;
+                                        /**
+                                         * @description Last flagged character — **inclusive** (`text.slice(startIndex, endIndex + 1)`).
+                                         * @example 44
+                                         */
+                                        endIndex: number;
+                                        /**
+                                         * @description The flagged text, as Airbnb quoted it. Prefer it over the indices to highlight.
+                                         * @example $5 fee for cleaning
+                                         */
+                                        substring: string;
+                                        /** @description True when Repull's stored copy of the field has `substring` at these indices. False when the stored copy is older or differs: highlight by searching for `substring`. */
+                                        locatedInStoredText: boolean;
+                                    }[];
+                                    guidance: {
+                                        /** @example Fees belong in the listing's fees, not in the text. Remove the fee from the text and add it as a fee. */
+                                        message: string;
+                                        /**
+                                         * @description The Repull endpoint where this belongs instead, or `null` when the fix is to change the text.
+                                         * @example PUT /v1/channels/airbnb/listings/6250/fees
+                                         */
+                                        endpoint: string | null;
+                                    };
+                                }[];
+                                /** Format: date-time */
+                                statusChangedAt?: string | null;
+                                /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
+                                details?: string;
+                            } | null;
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                     };
@@ -53479,6 +53685,134 @@ export interface operations {
                 };
             };
             429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    get_airbnb_content_reviews: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated: `requests_during_stay`, `requests_before_checkout`. Both when left out. */
+                fieldTypes?: string;
+                /** @description `live` reads Airbnb now instead of the stored copy. */
+                source?: "stored" | "live";
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string), not the Airbnb listing id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Content review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example 6250 */
+                            listingId: string;
+                            /** @example 1287102331028457223 */
+                            airbnbListingId: string;
+                            /** @enum {string} */
+                            readFrom: "stored" | "live";
+                            /** @description One entry per field Airbnb has reviewed. A field Airbnb has not reviewed yet is not listed. */
+                            fields: {
+                                /**
+                                 * @description `requests_during_stay` (the house rules text) or `requests_before_checkout` (the checkout additional requests). Airbnb may add fields: handle unknown values.
+                                 * @example requests_during_stay
+                                 */
+                                fieldType: string;
+                                /** @description The Repull field that holds the text Airbnb reviewed. `null` for a field Repull does not map yet. */
+                                repullField: {
+                                    /** @example houseRules */
+                                    name?: string;
+                                    /** @example GET /v1/channels/airbnb/listings/6250/house-rules */
+                                    read?: string;
+                                    /**
+                                     * @description Where to change the text through Repull, or `null` when it is changed in Airbnb.
+                                     * @example PUT /v1/channels/airbnb/listings/6250/house-rules
+                                     */
+                                    write?: string | null;
+                                } | null;
+                                /**
+                                 * @description `clear` — nothing found. `issues_found` — Airbnb found content it does not allow; it goes back to `clear` once the text is fixed. `issues_confirmed` — Airbnb confirmed the issue; it may lead to enforcement on the listing (the host can appeal in Airbnb). Handle unknown values.
+                                 * @example issues_confirmed
+                                 */
+                                reviewStatus: string;
+                                /** @description The status before the last change, when known. */
+                                previousReviewStatus: string | null;
+                                issues: {
+                                    /**
+                                     * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`. Airbnb adds types over time: show unknown ones with their flagged text and the generic `guidance`.
+                                     * @example fees
+                                     */
+                                    issueType: string;
+                                    annotations: {
+                                        /**
+                                         * @description First flagged character (0-based).
+                                         * @example 26
+                                         */
+                                        startIndex: number;
+                                        /**
+                                         * @description Last flagged character — **inclusive** (`text.slice(startIndex, endIndex + 1)`).
+                                         * @example 44
+                                         */
+                                        endIndex: number;
+                                        /**
+                                         * @description The flagged text, as Airbnb quoted it. Prefer it over the indices to highlight.
+                                         * @example $5 fee for cleaning
+                                         */
+                                        substring: string;
+                                        /** @description True when Repull's stored copy of the field has `substring` at these indices. False when the stored copy is older or differs: highlight by searching for `substring`. */
+                                        locatedInStoredText: boolean;
+                                    }[];
+                                    guidance: {
+                                        /** @example Fees belong in the listing's fees, not in the text. Remove the fee from the text and add it as a fee. */
+                                        message: string;
+                                        /**
+                                         * @description The Repull endpoint where this belongs instead, or `null` when the fix is to change the text.
+                                         * @example PUT /v1/channels/airbnb/listings/6250/fees
+                                         */
+                                        endpoint: string | null;
+                                    };
+                                }[];
+                                /**
+                                 * Format: date-time
+                                 * @description When Repull saw the review change.
+                                 */
+                                statusChangedAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description When Repull last read or was told about this review.
+                                 */
+                                checkedAt: string | null;
+                                /**
+                                 * @description What told Repull about the current review.
+                                 * @enum {string|null}
+                                 */
+                                source: "airbnb_webhook" | "sync" | "live_read" | null;
+                            }[];
+                            summary: {
+                                fieldsReviewed: number;
+                                issueCount: number;
+                                /** @description Any field not `clear`. */
+                                hasIssues: boolean;
+                                /** @description Any field `issues_confirmed`. */
+                                hasConfirmedIssues: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
         };
     };
