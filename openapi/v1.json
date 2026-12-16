@@ -357,6 +357,22 @@
             "description": "Units still sellable that night. 1 or 0 for a single home. For a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing, a Booking.com or Airbnb multi-unit listing) the units left, e.g. 3 of 5 — see `GET /v1/listings/{id}/units`. `available` is false whenever this is 0.",
             "example": 1
           },
+          "maxNights": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Longest stay allowed starting on this date; null when none is set.",
+            "example": 30
+          },
+          "closedToArrival": {
+            "type": "boolean",
+            "description": "No arrival on this date.",
+            "example": false
+          },
+          "closedToDeparture": {
+            "type": "boolean",
+            "description": "No departure on this date.",
+            "example": false
+          },
           "units": {
             "type": "array",
             "description": "Only on a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing): each active unit and whether it is free that night. A unit is taken when a stay is on it, a room block covers it, or (for a unit that is a listing of its own) its own calendar is closed. Ids are the listing's `units[].id` and a reservation's `unit.id`.",
@@ -26204,7 +26220,7 @@
       "get": {
         "operationId": "get_availability",
         "summary": "Get property availability",
-        "description": "Channel-agnostic day-by-day availability calendar for a property over a date window. Returns a thin per-date shape — `{ date, available, price, minNights, availableUnits }` — projected from the property calendar. `availableUnits` is 1 or 0 for a single home, and the units left for a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing). On such a listing each day also carries `units: [{ id, available }]` — which unit is free that night, with the ids of the listing's `units[]` and a reservation's `unit`.\n\nThe `from` and `to` query params are **required** (ISO `YYYY-MM-DD`, inclusive) — omitting or malforming either returns 422. The window is capped at 366 days; longer ranges are truncated to the first 366 days.\n\n**`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.\n\nThis endpoint is read-only, and the projected per-date shape carries **availability, units left, price, and min-nights only** — it does NOT expose max-stay, closed-to-arrival (CTA), closed-to-departure (CTD), or the dedicated stop-sell flag. To read or write that full restriction set on Booking.com use the channel routes: `GET`/`PUT /v1/channels/booking/availability` (with the room + rate ids from `GET /v1/channels/booking/properties/{id}/rooms`). To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
+        "description": "Channel-agnostic day-by-day availability calendar for a property over a date window. Returns a thin per-date shape — `{ date, available, price, minNights, availableUnits }` — projected from the property calendar. `availableUnits` is 1 or 0 for a single home, and the units left for a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing). On such a listing each day also carries `units: [{ id, available }]` — which unit is free that night, with the ids of the listing's `units[]` and a reservation's `unit`.\n\nThe `from` and `to` query params are **required** (ISO `YYYY-MM-DD`, inclusive) — omitting or malforming either returns 422. The window is capped at 366 days; longer ranges are truncated to the first 366 days.\n\n**`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.\n\nEach day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival` and `closedToDeparture` — the stored calendar the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned, from the same rows. It does not expose Booking.com's per-rate-plan restrictions or the dedicated stop-sell flag; for those per rate plan use the channel routes: `GET`/`PUT /v1/channels/booking/availability` (with the room + rate ids from `GET /v1/channels/booking/properties/{id}/rooms`). To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
         "tags": [
           "Availability"
         ],
@@ -26226,7 +26242,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Start of the window (inclusive), ISO `YYYY-MM-DD`. Required — missing/malformed returns 422. `startDate` is accepted as an alias."
+            "description": "Start of the window (inclusive), ISO `YYYY-MM-DD`. Required — missing/malformed returns 422. `startDate` and `start_date` are accepted as aliases."
           },
           {
             "name": "to",
@@ -26236,7 +26252,18 @@
               "type": "string",
               "format": "date"
             },
-            "description": "End of the window (inclusive), ISO `YYYY-MM-DD`. Required — missing/malformed returns 422. `endDate` is accepted as an alias."
+            "description": "End of the window (inclusive), ISO `YYYY-MM-DD`. Required — missing/malformed returns 422. `endDate` and `end_date` are accepted as aliases, or give `number_of_days` instead."
+          },
+          {
+            "name": "number_of_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            },
+            "description": "Window length in days counted from `from`, instead of `to` — the parameter `GET /v1/channels/booking/availability` takes."
           }
         ],
         "responses": {
@@ -26496,6 +26523,45 @@
             "deprecated": true,
             "description": "Use `check_out_before` (snake_case) instead.",
             "x-go-name": "CheckOutBeforeCamel"
+          },
+          {
+            "name": "confirmation_code",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "HMABCD1234"
+            },
+            "description": "One booking by its channel number: an Airbnb confirmation code, a Booking.com reservation number (also matched as the canonical number of a Booking.com booking imported through the Extranet), a Vrbo or Expedia confirmation. Replaces `GET /v1/channels/{channel}/reservations/{code}`."
+          },
+          {
+            "name": "confirmationCode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "deprecated": true,
+            "description": "Use `confirmation_code` (snake_case) instead.",
+            "x-go-name": "ConfirmationCodeCamel"
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "deprecated": true,
+            "description": "Alias for `check_in_after`, the name `GET /v1/channels/airbnb/reservations` takes. Use `check_in_after`."
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "deprecated": true,
+            "description": "Alias for `check_in_before`, the name `GET /v1/channels/airbnb/reservations` takes. Use `check_in_before`."
           },
           {
             "$ref": "#/components/parameters/UpdatedSince"
@@ -27049,7 +27115,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "Internal Repull reservation ID."
+            "description": "Internal Repull reservation ID. The booking's channel number (an Airbnb code such as `HMABCD1234`, a Booking.com reservation number) is also accepted here, so `/v1/reservations/HMABCD1234` replaces `GET /v1/channels/airbnb/reservations/{code}`; typed SDKs can use `list_reservations` with `confirmation_code`."
           }
         ],
         "responses": {
@@ -38273,6 +38339,12 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
@@ -38610,7 +38682,7 @@
       "get": {
         "operationId": "list_vrbo_reservations",
         "summary": "List VRBO reservations",
-        "description": "Cursor-paginated list of Vrbo reservations imported from the host's connected Vrbo account (host sign-in, beta). The full normalised record — guest, price breakdown, policy — is on `GET /v1/reservations?platform=vrbo`. `?offset=` is accepted as a first-class alias for `?cursor=` (mutually exclusive; offset capped at 10000).\n\nReservations on inactive listings are left out (counts and cursors included); they keep syncing and reappear once the listing is activated.",
+        "description": "**Deprecated** — use `GET /v1/reservations?platform=vrbo`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-reservations). It is removed only once no one calls it.\n\nCursor-paginated list of Vrbo reservations imported from the host's connected Vrbo account (host sign-in, beta). The full normalised record — guest, price breakdown, policy — is on `GET /v1/reservations?platform=vrbo`. `?offset=` is accepted as a first-class alias for `?cursor=` (mutually exclusive; offset capped at 10000).\n\nReservations on inactive listings are left out (counts and cursors included); they keep syncing and reappear once the listing is activated.",
         "tags": [
           "VRBO"
         ],
@@ -38653,7 +38725,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/listings/{id}/pricing": {
@@ -83427,7 +83500,7 @@
       "get": {
         "operationId": "getExpediaListingAvailability",
         "summary": "Get the listing's Expedia availability",
-        "description": "The listing's nights as they are sold on Expedia. Expedia sells a room type, not a listing: each night its units are the mapped listings that are free, its rate the rate-source listing's price (or the lowest free unit's). So this listing's calendar is its Expedia inventory. `coverage.missingDates` lists nights with no calendar row; a `warning` says when sync is off for the property.",
+        "description": "**Deprecated** — use `GET /v1/availability/{id}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-availability). It is removed only once no one calls it.\n\nThe listing's nights as they are sold on Expedia. Expedia sells a room type, not a listing: each night its units are the mapped listings that are free, its rate the rate-source listing's price (or the lowest free unit's). So this listing's calendar is its Expedia inventory. `coverage.missingDates` lists nights with no calendar row; a `warning` says when sync is off for the property.",
         "tags": [
           "Expedia"
         ],
@@ -83613,12 +83686,13 @@
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
           }
-        }
+        },
+        "deprecated": true
       },
       "put": {
         "operationId": "updateExpediaListingAvailability",
         "summary": "Set the listing's Expedia availability",
-        "description": "Writes the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`.",
+        "description": "**Deprecated** — use `PUT /v1/availability/{id}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-availability). It is removed only once no one calls it.\n\nWrites the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`.",
         "tags": [
           "Expedia"
         ],
@@ -83712,7 +83786,8 @@
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/channels/expedia/listings/{id}/pricing": {
@@ -90995,7 +91070,7 @@
       "get": {
         "operationId": "listExpediaListingRatePlans",
         "summary": "List the rate plans",
-        "description": "The rate plans of this listing's room type (`?withForms=true`: each plan's settings).",
+        "description": "**Deprecated** — use `GET /v1/listings/{id}/rate-plans?channel=expedia`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates). It is removed only once no one calls it.\n\nThe rate plans of this listing's room type (`?withForms=true`: each plan's settings).",
         "tags": [
           "Expedia"
         ],
@@ -91149,12 +91224,13 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       },
       "post": {
         "operationId": "createExpediaListingRatePlan",
         "summary": "Create a rate plan",
-        "description": "A new rate plan on the room type: Partner Central makes the standalone plan and its linked package plan (10% package discount by default). Names may not contain \"_\".",
+        "description": "**Deprecated** — use `POST /v1/listings/{id}/rate-plans`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates). It is removed only once no one calls it.\n\nA new rate plan on the room type: Partner Central makes the standalone plan and its linked package plan (10% package discount by default). Names may not contain \"_\".",
         "tags": [
           "Expedia"
         ],
@@ -91367,7 +91443,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/channels/expedia/listings/{id}/rates/bulk": {
@@ -91592,7 +91669,7 @@
       "get": {
         "operationId": "getExpediaListingRatePlan",
         "summary": "Read a rate plan",
-        "description": "The plan's settings: cancellation policy, occupancy, restrictions, value-adds.",
+        "description": "**Deprecated** — use `GET /v1/listings/{id}/rate-plans/expedia:{ratePlanId}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates). It is removed only once no one calls it.\n\nThe plan's settings: cancellation policy, occupancy, restrictions, value-adds.",
         "tags": [
           "Expedia"
         ],
@@ -91747,12 +91824,13 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       },
       "put": {
         "operationId": "updateExpediaListingRatePlan",
         "summary": "Update a rate plan",
-        "description": "Keys left out keep their value; null clears a restriction. The read-back and any field Partner Central did not take (`mismatches`) are returned.",
+        "description": "**Deprecated** — use `PATCH /v1/listings/{id}/rate-plans/expedia:{ratePlanId}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates). It is removed only once no one calls it.\n\nKeys left out keep their value; null clears a restriction. The read-back and any field Partner Central did not take (`mismatches`) are returned.",
         "tags": [
           "Expedia"
         ],
@@ -91970,7 +92048,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       },
       "delete": {
         "operationId": "deleteExpediaListingRatePlan",
@@ -92137,7 +92216,7 @@
       "put": {
         "operationId": "setExpediaListingRatePlanStatus",
         "summary": "Activate or deactivate a rate plan",
-        "description": "`active: false` deactivates, `true` reactivates. A linked package plan follows its parent.",
+        "description": "**Deprecated** — use `PATCH /v1/listings/{id}/rate-plans/expedia:{ratePlanId} with `active``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates). It is removed only once no one calls it.\n\n`active: false` deactivates, `true` reactivates. A linked package plan follows its parent.",
         "tags": [
           "Expedia"
         ],
@@ -92310,7 +92389,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/channels/expedia/listings/{id}/rooms": {

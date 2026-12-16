@@ -897,6 +897,8 @@ class ReservationsNamespace {
       check_in_before?: string;
       check_out_after?: string;
       check_out_before?: string;
+      /** One booking by its channel number: an Airbnb confirmation code, a Booking.com reservation number, a Vrbo or Expedia confirmation. Exact match. */
+      confirmation_code?: string;
       from?: string;
       to?: string;
       include_total?: boolean;
