@@ -1139,7 +1139,7 @@ export interface paths {
         put?: never;
         /**
          * Create webhook subscription
-         * @description Register a new endpoint. Returns the plaintext signing secret ONCE — capture it from the response and store it securely. After this call the secret is masked everywhere; mint a new one with `POST /v1/webhooks/{id}/rotate-secret` if you lose it. See `GET /v1/webhooks/event-types` for the full list of subscribable events. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. With sub-workspaces, `workspaceIds` limits the endpoint to chosen workspaces — e.g. one endpoint for a staging sub-workspace and another for production. Endpoints belong to your main workspace: every sub-workspace's events are delivered to them, so create them with your own workspace's key and no `X-Workspace-Id`. A call with `X-Workspace-Id` is answered `422 invalid_params` (`field: X-Workspace-Id`) whose `fix` names the `workspaceIds` value to send instead.
+         * @description Register a new endpoint. Returns the plaintext signing secret ONCE — capture it from the response and store it securely. After this call the secret is masked everywhere; mint a new one with `POST /v1/webhooks/{id}/rotate-secret` if you lose it. See `GET /v1/webhooks/event-types` for the full list of subscribable events. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. With sub-workspaces, `workspaceScope: "attached"` plus `workspaceIds` limits the endpoint to chosen workspaces — e.g. one endpoint for a staging sub-workspace and another for production — and an `attached` endpoint with no workspaces receives nothing. Endpoints belong to your main workspace: every sub-workspace's events are delivered to them, so create them with your own workspace's key and no `X-Workspace-Id`. A call with `X-Workspace-Id` is answered `422 invalid_params` (`field: X-Workspace-Id`) whose `fix` names the `workspaceIds` value to send instead.
          */
         post: operations["create_webhook"];
         delete?: never;
@@ -1191,7 +1191,7 @@ export interface paths {
         head?: never;
         /**
          * Update webhook subscription
-         * @description Update url, description, events, workspaceIds, or status (active|paused). Re-enabling clears `consecutiveFailures` and `disabledAt`. Endpoints are managed on your main workspace: a call with `X-Workspace-Id` is answered `422 invalid_params` (`field: X-Workspace-Id`). An endpoint saved inside a sub-workspace before this rule receives nothing; delete it with the same `X-Workspace-Id` and create it on your main workspace with `workspaceIds`.
+         * @description Update url, description, events, workspaceScope and workspaceIds, or status (active|paused). Re-enabling clears `consecutiveFailures` and `disabledAt`. Endpoints are managed on your main workspace: a call with `X-Workspace-Id` is answered `422 invalid_params` (`field: X-Workspace-Id`). An endpoint saved inside a sub-workspace before this rule receives nothing; delete it with the same `X-Workspace-Id` and create it on your main workspace with `workspaceIds`. Detaching the last workspace of an `attached` endpoint (`workspaceIds: []`) keeps it `attached`: it receives nothing.
          */
         patch: operations["update_webhook"];
         trace?: never;
@@ -1247,7 +1247,7 @@ export interface paths {
         put?: never;
         /**
          * Send test event of a specific type
-         * @description Delivers a realistic fixture payload of the requested event type to the subscription URL.
+         * @description Delivers a realistic fixture payload of the requested event type to the subscription URL. The event comes from a workspace the endpoint receives: your own workspace, or — for an endpoint with `workspaceScope: "attached"` that does not list your own — the first attached workspace, and then the envelope carries its `workspaceId` like a live event would.
          */
         post: operations["test_fire_webhook"];
         delete?: never;
@@ -10996,7 +10996,13 @@ export interface components {
              */
             events?: components["schemas"]["WebhookEventType"][];
             /**
-             * @description The workspaces whose events this endpoint receives: your own workspace id and/or sub-workspace ids from `GET /v1/workspaces`. `null` = every workspace (your own and every sub-workspace).
+             * @description `all`: every workspace's events (your own and every sub-workspace's); `workspaceIds` is `null`. `attached`: only the workspaces in `workspaceIds`, which may be empty — the endpoint then receives nothing.
+             * @example attached
+             * @enum {string}
+             */
+            workspaceScope?: "all" | "attached";
+            /**
+             * @description With `workspaceScope: "attached"`, the workspaces whose events this endpoint receives: your own workspace id and/or sub-workspace ids from `GET /v1/workspaces`; `[]` = none (receives nothing). `null` with `workspaceScope: "all"` (every workspace).
              * @example [
              *       "2042"
              *     ]
@@ -23545,7 +23551,13 @@ export interface operations {
                     events: components["schemas"]["WebhookEventType"][];
                     description?: string | null;
                     /**
-                     * @description Only receive events from these workspaces. Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). Omit it or send `null` to receive every workspace's events (your own and every sub-workspace's). Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events too. Test events and pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
+                     * @description Which workspaces' events this endpoint receives. `all` (the default): every workspace — your own and every sub-workspace's. `attached`: only the workspaces in `workspaceIds`; an empty list (or no list) is allowed and the endpoint then receives nothing until you attach one — e.g. a production endpoint that must never get staging's events. Omit it and it is implied: a `workspaceIds` list means `attached`, `null` or no list means `all`. `all` together with a `workspaceIds` list (or `attached` with `null`) is refused with `422 workspace_scope_conflict`.
+                     * @example attached
+                     * @enum {string}
+                     */
+                    workspaceScope?: "all" | "attached";
+                    /**
+                     * @description The workspaces this endpoint receives events from when `workspaceScope` is `attached`. Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). A list without `workspaceScope` means `attached`; omit it or send `null` to receive every workspace's events. An empty list is accepted only with `"workspaceScope": "attached"` (the endpoint receives nothing until you attach a workspace). Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events, test events and replays too; pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
                      * @example [
                      *       "2042"
                      *     ]
@@ -23646,7 +23658,13 @@ export interface operations {
                     url?: string;
                     description?: string | null;
                     /**
-                     * @description Only receive events from these workspaces (omit to leave unchanged). Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). Send `null` to go back to receiving every workspace's events (your own and every sub-workspace's). Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events too. Test events and pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
+                     * @description Which workspaces' events this endpoint receives (omit to leave unchanged). `all`: every workspace — your own and every sub-workspace's; clears `workspaceIds`. `attached`: only the workspaces in `workspaceIds` (sent alone, it keeps the current list, or starts with none when the endpoint was `all`). An `attached` endpoint with no workspaces receives nothing; detaching the last one keeps it `attached`. Omit it and it is implied from `workspaceIds`: a list means `attached`, `null` means `all`. `all` with a `workspaceIds` list (or `attached` with `null`) is refused with `422 workspace_scope_conflict`.
+                     * @example attached
+                     * @enum {string}
+                     */
+                    workspaceScope?: "all" | "attached";
+                    /**
+                     * @description The workspaces this endpoint receives events from when `workspaceScope` is `attached` (omit to leave unchanged). Ids are the strings `GET /v1/workspaces` returns; your own workspace is your own workspace id (the dashboard shows it; an unknown id is answered with every valid one in `valid_values`). A list without `workspaceScope` makes the endpoint `attached`; `null` makes it `all` (every workspace's events). `[]` on an `attached` endpoint detaches every workspace: it stays `attached` and receives nothing; on an `all` endpoint `[]` is refused. Each id must be your own workspace or one of its sub-workspaces, otherwise `422 invalid_params` with `field: workspaceIds`; a deactivated sub-workspace is accepted and sends nothing until it is reactivated. Applies to account-level events, test events and replays too; pings are always sent. Set it with your own workspace's key, not with `X-Workspace-Id`.
                      * @example [
                      *       "2042"
                      *     ]
@@ -23736,6 +23754,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /**
+             * @description `workspace_not_attached` — the endpoint has `workspaceScope: "attached"` with no workspaces attached, so it receives no events, test events included. Nothing was sent. Attach a workspace (`PATCH /v1/webhooks/{id}` with `workspaceIds`) or set `workspaceScope: "all"`.
+             *
+             *     `invalid_state` — the webhook has no signing secret; rotate it before sending events.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -23832,6 +23863,8 @@ export interface operations {
              * @description `replay_limit_reached` — this delivery has been replayed 3 times in the last 60 minutes. The body carries `replays_made`, `replay_limit`, `replay_window_minutes` and `next_replay_allowed_at`, and a `Retry-After` header holds the same wait in seconds. If the delivery keeps failing, replay it no further: fix the receiving endpoint, verify it with `POST /v1/webhooks/{id}/test/{event_type}`, then replay.
              *
              *     `delivery_already_succeeded` — your endpoint already answered 2xx for this delivery, so replaying it would deliver a duplicate. The body carries `replays_made` alongside when it succeeded and the status your endpoint returned. Send `{"force": true}` to replay it regardless; that counts against the same limit.
+             *
+             *     `workspace_not_attached` — the event came from a workspace this endpoint no longer receives (its `workspaceScope` is `attached` and that workspace is not in `workspaceIds`). Nothing was sent and no replay was used; the body carries `event_workspace_id`. Attach the workspace, or set `workspaceScope: "all"`, then replay.
              *
              *     `invalid_state` — the webhook has no signing secret; rotate it before sending events.
              */
