@@ -32454,7 +32454,7 @@ export interface operations {
                 cursor?: string;
                 /** @description Only the workspace you tagged with this `externalRef` (your own id for the customer). Without `active`, this finds the workspace even when it is deactivated; pass `active` to filter the lookup too. */
                 externalRef?: string;
-                /** @description `true` (default) lists active workspaces only, `false` only deactivated ones, `all` both. The default changed on 2026-12-15: before then deactivated workspaces were always listed. Any other value returns 422 `invalid_params` with `field: active`. */
+                /** @description `true` lists active workspaces only, `false` only deactivated ones, `all` both. Left out, it works as `true`, except with `externalRef`, which then finds the workspace whether it is active or not. The default changed on 2026-12-15: before then deactivated workspaces were always listed. Any other value returns 422 `invalid_params` with `field: active`. */
                 active?: "true" | "false" | "all";
             };
             header?: never;
