@@ -10153,8 +10153,6 @@ export interface components {
             /** @description Free-form sender role from the channel (e.g. `guest`, `host`, `system`, `airbnb`). Use `direction` for binary inbound/outbound logic. */
             senderType?: string | null;
             senderName?: string;
-            /** Format: uri */
-            senderAvatar?: string | null;
             /** @description Delivery channel — `airbnb`, `booking`, `sms`, `email`, etc. */
             channel?: string | null;
             /** @description Message body in the original language. */
@@ -10251,8 +10249,6 @@ export interface components {
             reservationConfirmationCode?: string | null;
             guestId?: string | null;
             guestName?: string | null;
-            /** Format: uri */
-            guestAvatar?: string | null;
             /**
              * @description Who wrote the review — `guest` (about the host/property) or `host` (about the guest).
              * @enum {string}
@@ -11258,7 +11254,10 @@ export interface components {
             senderType?: string | null;
             /** @example Alex Morgan */
             senderName?: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos.
+             */
             senderAvatar?: string | null;
             /** @description English translation, when one has been computed. */
             translatedBody?: string | null;
@@ -11334,7 +11333,10 @@ export interface components {
              */
             senderType?: string | null;
             senderName?: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos.
+             */
             senderAvatar?: string | null;
             translatedBody?: string | null;
             attachments?: components["schemas"]["ConversationMessageAttachment"][];
@@ -11397,7 +11399,10 @@ export interface components {
             direction?: "inbound" | "outbound";
             senderType?: string | null;
             senderName?: string | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos.
+             */
             senderAvatar?: string | null;
             translatedBody?: string | null;
             attachments?: components["schemas"]["ConversationMessageAttachment"][];
@@ -14222,10 +14227,14 @@ export interface components {
              * @description Same as `accountId`.
              */
             hostId?: string | null;
-            /** @description The guest's Airbnb user id. */
+            /**
+             * @description The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Not the same as `guestId`, which is the guest in Repull (`GET /v1/guests/{id}`). `null` when Airbnb has not given it.
+             * @example 248029928
+             */
             guestAirbnbId?: string | null;
             guestFirstName?: string | null;
             guestLastName?: string | null;
+            /** @description Always `null`: Airbnb does not share guest photos with connected software (its reservation, message and review data carry none). Kept for existing integrations. */
             guestProfilePicture?: string | null;
             /**
              * @description Airbnb's raw status: `accept`, `pending`, `cancelled_by_guest`, `cancelled_by_host`, `cancelled_by_admin`, `deny`, `failed_verification`, `pending_voided`, `checkpoint_voided`, `timeout`, …
@@ -14296,7 +14305,13 @@ export interface components {
             /** @description The connected Airbnb account (host id, as a string). */
             accountId: string | null;
             accountName: string | null;
+            /** @description The guest in Repull: `GET /v1/guests/{id}`. */
             guestId?: string | null;
+            /**
+             * @description The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Same as `airbnb.guestAirbnbId`. `null` when Airbnb has not given it.
+             * @example 248029928
+             */
+            guestAirbnbId: string | null;
             /** @example airbnb */
             platform?: string | null;
             pmsSource?: string | null;
@@ -28524,7 +28539,7 @@ export interface operations {
                     /** @description Send `hours` (or `sameDayCutoff`), `allowRequestToBook`, or both. The half you omit keeps the value Airbnb currently holds. `hours` and `sameDayCutoff` are the same setting: send one. */
                     advanceNotice?: {
                         /**
-                         * @description Counted back from 11:59 PM on the check-in day (listing time): `0` = same-day bookings until midnight, `1` = until 11 PM, `24` = no same-day bookings.
+                         * @description Counted back from 11:59 PM on the check-in day (listing time): `0` = no advance notice (same-day bookings until midnight), `1` = until 11 PM, `24` = no same-day bookings. No advance notice: `{"advanceNotice": {"hours": 0}}`.
                          * @enum {integer|null}
                          */
                         hours?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 48 | 72 | 168 | null;
