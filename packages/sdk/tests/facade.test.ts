@@ -76,6 +76,16 @@ describe('disconnect', () => {
   });
 });
 
+describe('reservations.list by confirmation code', () => {
+  it('forwards confirmation_code as a query param', async () => {
+    const { repull, calls } = client({ data: [], pagination: {} });
+    await repull.reservations.list({ confirmation_code: 'HMABCD1234' });
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].url.pathname).toBe('/v1/reservations');
+    expect(calls[0].url.searchParams.get('confirmation_code')).toBe('HMABCD1234');
+  });
+});
+
 describe('listings.setStatus', () => {
   it('POSTs string ids to /v1/listings/status', async () => {
     const { repull, calls } = client({ active: false, updated: ['4118'], unchanged: ['4119'] });

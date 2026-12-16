@@ -3,6 +3,13 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.99 — 2026-12-16
+
+- Find reservations by confirmation code: `repull.reservations.list({ confirmation_code })` (exact match on the channel's code). `@repull/types` also carries the deprecated aliases `confirmationCode`, `start_date`, `end_date`.
+- `@repull/types`: `number_of_days` on `GET /v1/availability/{propertyId}`; `maxNights`, `closedToArrival`, `closedToDeparture` on `PropertyAvailabilityDay`; 422 / 429 on `listBookingReservations`.
+- Deprecated (`@deprecated` in `@repull/types`, still working): `GET /v1/channels/vrbo/reservations` (use `GET /v1/reservations?platform=vrbo`) and the Expedia listing availability and rate-plan operations.
+- Regenerated from the live spec.
+
 ## 0.2.98 — 2026-12-16
 
 - Booking.com charges: remove a charge with configuration null; copy_fees on create-property; Booking.com-only pets (policies.booking.allowsPets).
