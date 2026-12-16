@@ -3,6 +3,12 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.95 — 2026-12-16
+
+- Booking.com rooms: rename a room (`PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`) and list the names it can take (`GET …/rooms/{roomId}/names`), without touching prices or availability.
+- `@repull/sdk`: `repull.channels.booking.properties.roomNames(id, roomId, { unitTypeId?, hotel_id? })` and `renameRoom(id, roomId, { unitNameId?, name?, unitTypeId? }, { hotelId? })`. New types: `BookingRoomRenameRequest`, `BookingRoomRenameResponse`, `BookingRoomNamesResponse`.
+- Regenerated from the live spec.
+
 ## 0.2.94 — 2026-12-16
 
 - `GET /v1/channels/airbnb/reservations/{code}`: the reservation now carries `guestAirbnbId` at the top level, the guest's Airbnb user id as a string (the number in the guest's airbnb.com profile URL). Same value as `airbnb.guestAirbnbId`; `null` when Airbnb has not given it.
