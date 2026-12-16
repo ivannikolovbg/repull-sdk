@@ -2882,7 +2882,19 @@ export interface paths {
          * Set Booking.com charges
          * @description **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own charges API, which is available only on the official Booking.com connection. On an Extranet connection, change charges in the Booking.com Extranet. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
          *
-         *     Replace the extra-charge set for a Booking.com property. The body carries the target `property_id` and the full `charges` array — Booking treats the write as a full replacement, so include every charge you want to keep.
+         *     Set or remove extra charges (cleaning fee, pet fee, taxes …) on a Booking.com property. The body carries the target `property_id` and `charges` in Booking.com's Charges API shape: `{ "property_charges": [...], "room_charges": [...] }`, each charge a `charge_key` (`type`, `guest_origin`, `travel_purpose`) and its `charge_periods`. The camelCase shape `GET` returns is accepted too, and a bare array is read as `property_charges`.
+         *
+         *     **Only the charge types you name are changed.** Every other charge on the property is left as it is, so you do not need to resend charges you are not changing.
+         *
+         *     **Removing a charge:** send the charge with `configuration: null` on each period to clear, using the `from` date `GET` returns for that period:
+         *
+         *     ```json
+         *     {"property_id":"17734092","charges":{"property_charges":[{"charge_key":{"type":"PETFEE","guest_origin":"ANY","travel_purpose":"ANY"},"charge_periods":[{"applicable":{"from":"2026-11-26"},"configuration":null}]}]}}
+         *     ```
+         *
+         *     An amount of `0` and an empty `charge_periods` do not remove a charge — Booking.com refuses both, and so does this endpoint, with `422 invalid_params` naming the field. A write Booking.com refuses is `422 booking_rejected` with Booking.com's own reason.
+         *
+         *     Modes Booking.com accepts on a write: `PER_STAY`, `PER_NIGHT`, `PER_PERSON_PER_STAY`, `PER_PERSON_PER_NIGHT`, `PERCENTAGE` (with `base`) and `INCALCULABLE`. There is no per-pet mode.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -3017,7 +3029,7 @@ export interface paths {
          *
          *     ## Opening a property
          *
-         *     - `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. Returns 201.
+         *     - `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. The listing's cleaning fee and pet fee are copied to the property as Booking.com charges (a pet fee only when the listing allows pets); send `copy_fees: false` to create it without them and set its charges yourself with `PUT /v1/channels/booking/charges` — later publishes then leave its charges alone. Returns 201.
          *     - `add-room` — add another room type (and its sellable product) to a property (`listing_id`, `property_id`). Returns 201.
          *     - `add-unit` — raise the number of identical units on an existing room (`listing_id`, `property_id`, `room_id`).
          *     - `advance` — run Booking.com's readiness check for a property (`property_id`) and, when it passes, open it. Returns `checked`, `opened`, `sellable` and `blockers` — Booking.com's own reasons it cannot open yet.
@@ -16379,6 +16391,14 @@ export interface components {
                 checkInInstruction?: string | null;
                 /** @description Guest-safety disclosures — exterior cameras, noise monitors, stairs, pets, an unfenced pool. FULL replacement of the canonical set: omit to leave untouched, send `[]` to clear. Canonical storage only — distributing them to Airbnb is `PUT /v1/channels/airbnb/listings/{id}/safety-disclosures`, which merges rather than replaces. */
                 guestSafetyDisclosures?: components["schemas"]["AirbnbSafetyDisclosure"][] | null;
+                /** @description Booking.com-only policy overrides, applied to every Booking.com property the listing is mapped to. Airbnb and the other channels keep following the fields above. */
+                booking?: {
+                    /**
+                     * @description `false` keeps pets — and the pet fee — off Booking.com while `allowsPets` stays true for Airbnb and the other channels. The next Booking.com publish sets the property to "pets not allowed" and removes any pet fee (`PETFEE`) from it. `true` allows pets on Booking.com only. `null` clears the override, so Booking.com follows `allowsPets` again.
+                     * @example false
+                     */
+                    allowsPets?: boolean | null;
+                } | null;
             };
             /** @description Photo set — full replacement by default (pass `photosMode: "append"` to add after existing photos, or `[]` to clear; omit to leave untouched). Each entry is a hosted image URL (string) or a structured ref. URL-ingest only: the URL is persisted and attached to the listing in order — the OTA push downloads it at publish time. Binary/multipart upload is a follow-up. A non-empty array with no valid http(s) URL is reported in `deferred` (existing photos left untouched). */
             photos?: (string | {
@@ -27279,15 +27299,24 @@ export interface operations {
                 "application/json": {
                     /** @description Booking.com hotel/property id. */
                     property_id: string;
-                    /** @description Full charge set to apply. */
+                    /** @description Charges to set or remove, in Booking.com's Charges API shape. Only the charge types named are changed. A period with `configuration: null` removes the charge for that period. */
                     charges: {
+                        /** @description Property-level charges: `{ charge_key: { type, guest_origin, travel_purpose }, charge_periods: [{ applicable: { from }, configuration: { amount: { value, mode, base }, excluded } | null }] }`. */
+                        property_charges?: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Room-level charges, each with a `room_id`. Leave empty to leave room charges alone. */
+                        room_charges?: {
+                            [key: string]: unknown;
+                        }[];
+                    } & {
                         [key: string]: unknown;
-                    }[];
+                    };
                 };
             };
         };
         responses: {
-            /** @description Charges updated */
+            /** @description Charges updated. Booking.com's envelope (`errors`, `warnings`, `meta.ruid`). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27502,6 +27531,8 @@ export interface operations {
                     } & {
                         [key: string]: unknown;
                     };
+                    /** @description `create-property` only. `false` creates the property without copying the listing's fees (cleaning fee, pet fee) as Booking.com charges, now or on later publishes; set them with `PUT /v1/channels/booking/charges`. Default `true`. `copyFees` is accepted as an alias. */
+                    copy_fees?: boolean;
                     /** @description Legal entity id — required for `check-legal-status`, which always answers 404. */
                     leid?: number;
                     /** @description Contacts payload for `set-contacts`. */

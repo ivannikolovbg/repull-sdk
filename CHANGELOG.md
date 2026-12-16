@@ -3,6 +3,14 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.98 — 2026-12-16
+
+- Booking.com charges: remove a charge with configuration null; copy_fees on create-property; Booking.com-only pets (policies.booking.allowsPets).
+- `PUT /v1/channels/booking/charges`: `charges` is now an object with `property_charges` / `room_charges` arrays (was an array); only the charge types named are changed.
+- `POST /v1/channels/booking/setup` (`create-property`): `copy_fees` (default `true`).
+- `@repull/types`: `policies.booking.allowsPets` on `ListingContentUpdateRequest` (`PUT /v1/listings/{id}/content`).
+- Regenerated from the live spec.
+
 ## 0.2.97 — 2026-12-16
 
 - Webhooks: `workspaceScope` (`all` | `attached`) — send events only to attached workspaces, e.g. to keep staging and production apart. An attached endpoint with no workspaces receives nothing.
