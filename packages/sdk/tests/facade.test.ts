@@ -758,3 +758,29 @@ describe('listings.publishToVrbo', () => {
     expect(calls[1].url.searchParams.get('jobId')).toBe('j1');
   });
 });
+
+describe('channels.booking.properties rooms', () => {
+  it('roomNames GETs the names of a room, passing unitTypeId and hotel_id as query params', async () => {
+    const { repull, calls } = client({ names: [], unitTypes: [] });
+    await repull.channels.booking.properties.roomNames('4118', '123456701', { unitTypeId: 29, hotel_id: '1234567' });
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].url.pathname).toBe('/v1/channels/booking/properties/4118/rooms/123456701/names');
+    expect(calls[0].url.searchParams.get('unitTypeId')).toBe('29');
+    expect(calls[0].url.searchParams.get('hotel_id')).toBe('1234567');
+  });
+
+  it('renameRoom PATCHes only the name fields, with hotelId as ?hotel_id=', async () => {
+    const { repull, calls } = client({ changed: true });
+    await repull.channels.booking.properties.renameRoom('4118', '123456701', { unitNameId: 865 }, { hotelId: '1234567' });
+    expect(calls[0].method).toBe('PATCH');
+    expect(calls[0].url.pathname).toBe('/v1/channels/booking/properties/4118/rooms/123456701');
+    expect(calls[0].url.searchParams.get('hotel_id')).toBe('1234567');
+    expect(calls[0].body).toEqual({ unitNameId: 865 });
+  });
+
+  it('renameRoom sends no query string when hotelId is not given', async () => {
+    const { repull, calls } = client({ changed: false });
+    await repull.channels.booking.properties.renameRoom('4118', '123456701', { name: 'One-Bedroom Apartment' });
+    expect(calls[0].url.search).toBe('');
+  });
+});

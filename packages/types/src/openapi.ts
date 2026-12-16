@@ -9054,6 +9054,60 @@ export interface paths {
         patch: operations["update_listing_rate_plan"];
         trace?: never;
     };
+    "/v1/channels/booking/properties/{id}/rooms/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a Booking.com room
+         * @description Give a Booking.com room a new name, and optionally a new unit type, without touching anything else. Only the name (and, for a type change, the type) is sent to Booking.com: never prices, availability or restrictions.
+         *
+         *     `id` is a **Repull listing id** (as on `GET /v1/channels/booking/properties/{id}/rooms`); `roomId` is the Booking.com `roomId` from that endpoint. Any room of the listing's property can be renamed.
+         *
+         *     Booking.com names rooms from a fixed list per unit type, not free text. Send `unitNameId`, or `name` with the exact text of a name. `GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names` lists the names the room can take. A name that states a bedroom count ("Two-Bedroom Apartment", "Studio Apartment" = none) must match the room's bedrooms on Booking.com.
+         *
+         *     To change the unit type too, send `unitTypeId` with a name of that type. Booking.com changes the type on the same room; the room's beds and sub-rooms stay as they are.
+         *
+         *     After the change the room is read back from Booking.com and the name it now holds is returned. Repull's stored copy of the room is updated, so `GET …/rooms` shows the new name. Sending the name the room already has changes nothing (`changed: false`).
+         *
+         *     Refusals: `409 room_name_taken` (another room of the property has this name), `422 invalid_unit_name` (not a name for this unit type or bedroom count; `valid_values` lists the right ones), `422 invalid_unit_type`, `422 not_available_on_extranet` (property connected through the Extranet login), `403 insufficient_access` (Booking.com refused Repull access to the property's rooms), `403 listing_inactive`, `409 ambiguous_booking_mapping` (listing on several properties: pass `?hotel_id=`), `422 booking_rejected`.
+         */
+        patch: operations["rename_booking_room"];
+        trace?: never;
+    };
+    "/v1/channels/booking/properties/{id}/rooms/{roomId}/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the names a Booking.com room can take
+         * @description The names a Booking.com room can be given with `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. Booking.com names rooms from a fixed list per unit type; this returns the names of the room's unit type that fit its bedroom count (a name with no bedroom count fits any room). `current` marks the room's own name; `inUse` marks names another room of the property already has, which Booking.com would refuse.
+         *
+         *     `unitTypes` lists the unit types a room can be given. Pass `?unitTypeId=` to list the names of another type, for a type change.
+         *
+         *     Refusals: `422 not_available_on_extranet` (property connected through the Extranet login), `422 invalid_unit_type`, `403 insufficient_access`, `403 listing_inactive`, `404 not_found` (no such room on the property).
+         */
+        get: operations["list_booking_room_names"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -18167,6 +18221,126 @@ export interface components {
                     /** @description The occupancy rules this rate plan holds on Booking.com — what `PUT /v1/channels/booking/availability` with `type: "derived-pricing"` writes, in the same terms (`percentage: -10` is 10% less). Empty when the rate plan has none; `null` when `source` is `mirror`. The price for a party of `persons` is the nightly price plus `additional` (or changed by `percentage`), on every night. */
                     occupancyPricing?: components["schemas"]["BookingOccupancyRule"][] | null;
                 }[];
+            }[];
+        };
+        /** @description Body of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. Send `unitNameId` or `name` (or both, naming the same name). Any other field is refused: prices, availability and restrictions are never sent from here. */
+        BookingRoomRenameRequest: {
+            /**
+             * @description Booking.com unit name id, from `GET …/rooms/{roomId}/names`.
+             * @example 865
+             */
+            unitNameId?: number;
+            /**
+             * @description The exact text of a Booking.com unit name (case-insensitive), resolved to its id.
+             * @example One-Bedroom Apartment
+             */
+            name?: string;
+            /**
+             * @description Change the room's unit type too (one of `unitTypes[].unitTypeId` from `GET …/rooms/{roomId}/names`). Needs a name of that type. The room's beds and sub-rooms stay as they are.
+             * @example 29
+             */
+            unitTypeId?: number;
+        };
+        /** @description Returned by `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`: the room as Booking.com holds it after the change, read back from Booking.com. */
+        BookingRoomRenameResponse: {
+            /** @description Booking.com hotel id of the room. */
+            hotelId?: string;
+            /** @description Repull listing id echoed back. */
+            listingId?: string;
+            /** @description Booking.com room id. */
+            roomId?: string;
+            /**
+             * @description The name Booking.com now shows for the room.
+             * @example One-Bedroom Apartment
+             */
+            roomName?: string | null;
+            /**
+             * @description Booking.com unit name id of `roomName`.
+             * @example 865
+             */
+            unitNameId?: string | null;
+            /**
+             * @description Booking.com unit type id of the room.
+             * @example 1
+             */
+            unitTypeId?: string | null;
+            /** @example Apartment */
+            unitTypeName?: string | null;
+            /**
+             * @description Bedrooms of the room on Booking.com.
+             * @example 1
+             */
+            bedrooms?: number;
+            /** @description `false` when the room already had this name and type; nothing was sent to Booking.com. */
+            changed?: boolean;
+            /** @description Repull's stored copy of the room was updated, so `GET …/rooms` shows the new name. */
+            stored?: boolean;
+            /** @description The room before the change. */
+            previous?: {
+                /** @example Apartment */
+                roomName?: string | null;
+                /** @example 9 */
+                unitNameId?: string | null;
+                /** @example 1 */
+                unitTypeId?: string | null;
+            };
+        };
+        /** @description Returned by `GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names`: the names the room can take. */
+        BookingRoomNamesResponse: {
+            /** @description Booking.com hotel id of the room. */
+            hotelId?: string;
+            /** @description Repull listing id echoed back. */
+            listingId?: string;
+            /** @description Booking.com room id. */
+            roomId?: string;
+            /**
+             * @description The room's name on Booking.com now.
+             * @example Apartment
+             */
+            roomName?: string | null;
+            /** @example 9 */
+            unitNameId?: string | null;
+            /**
+             * @description The room's unit type.
+             * @example 1
+             */
+            unitTypeId?: string | null;
+            /** @example Apartment */
+            unitTypeName?: string | null;
+            /**
+             * @description Bedrooms of the room on Booking.com. Names that state another bedroom count are left out.
+             * @example 1
+             */
+            bedrooms?: number;
+            /**
+             * @description The unit type `names` belongs to: the room's own, or `?unitTypeId=`.
+             * @example 1
+             */
+            namesForUnitTypeId?: string;
+            names?: {
+                /**
+                 * @description Send as `unitNameId` to rename.
+                 * @example 865
+                 */
+                unitNameId?: string;
+                /** @example One-Bedroom Apartment */
+                name?: string;
+                /**
+                 * @description Bedrooms the name states (0 for a studio); null when it states none.
+                 * @example 1
+                 */
+                bedrooms?: number | null;
+                /** @description The room has this name now. */
+                current?: boolean;
+                /** @description Another room of the property has this name; Booking.com would refuse it (`409 room_name_taken`). */
+                inUse?: boolean;
+            }[];
+            /** @description The unit types a room can be given, for `unitTypeId`. */
+            unitTypes?: {
+                /** @example 29 */
+                unitTypeId?: string;
+                /** @example Holiday Home */
+                name?: string;
             }[];
         };
         /** @description Returned by `GET /v1/channels/booking/availability`. Proxies Booking's `getRoomRateAvailability` — current rate / availability / restriction state per room + rate plan for the requested window, keyed by `property_id`. Field set is whatever Booking.com emits (parsed from their XML), so the object is open-ended. */
@@ -55457,6 +55631,86 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    rename_booking_room: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Without it such a listing is refused with `409 ambiguous_booking_mapping`. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. */
+                id: number;
+                /** @description Booking.com room id (`roomId` from `GET /v1/channels/booking/properties/{id}/rooms`). */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingRoomRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The room as Booking.com now holds it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingRoomRenameResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Booking.com did not answer, or accepted the change but the room did not read back with the new name (`upstream_error`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_booking_room_names: {
+        parameters: {
+            query?: {
+                /** @description List the names of this unit type instead of the room's own (one of `unitTypes[].unitTypeId`). */
+                unitTypeId?: number;
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Omit it and the oldest mapping is used. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. */
+                id: number;
+                /** @description Booking.com room id (`roomId` from `GET /v1/channels/booking/properties/{id}/rooms`). */
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The names the room can take */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingRoomNamesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }

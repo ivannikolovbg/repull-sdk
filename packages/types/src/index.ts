@@ -73,6 +73,12 @@ export type BookingPropertyActionRequest = components['schemas']['BookingPropert
 /** Response of `POST /v1/channels/booking/properties/{id}`. */
 export type BookingPropertyActionResponse =
   components['schemas']['BookingPropertyActionResponse'];
+/** Body of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}` — rename a Booking.com room. */
+export type BookingRoomRenameRequest = components['schemas']['BookingRoomRenameRequest'];
+/** Response of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. */
+export type BookingRoomRenameResponse = components['schemas']['BookingRoomRenameResponse'];
+/** Response of `GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names`. */
+export type BookingRoomNamesResponse = components['schemas']['BookingRoomNamesResponse'];
 /** Booking.com half of a publish result. */
 export type BookingPublishResult = components['schemas']['BookingPublishResult'];
 /**
