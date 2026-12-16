@@ -2105,12 +2105,26 @@ export interface paths {
          * Get Airbnb checkout guide
          * @description Return the checkout tasks an Airbnb listing shows guests at departure, in the order Airbnb shows them, with the host's note for each (`instructions`, `null` when the task has none). Read from Repull's synced copy of the listing; no call to Airbnb. `taskType` uses the same values as `checkoutTasks[].taskType` on `PUT /v1/listings/{id}/content`. `data` is empty when the listing has no checkout tasks. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
+         *     The requests Airbnb keeps on the listing itself are at the top level: `requestsBeforeCheckout` (what the guest is asked to do before leaving, as one text) and `lockUp` (`{ enabled, detail }`). On Airbnb's current API these replace the structured tasks: `data` keeps the older task list as synced, and `requestsBeforeCheckout` / `lockUp` are what Airbnb shows guests now. `?source=live` reads them from Airbnb now.
+         *
          *     `contentReview` is Airbnb's review of the checkout additional requests: what it flagged and how to fix it (`null` until Airbnb reviews them; full detail at `GET …/content-reviews`).
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
         get: operations["get_airbnb_checkout_guide"];
-        put?: never;
+        /**
+         * Update the Airbnb checkout requests
+         * @description Set what the guest is asked to do before leaving (`requestsBeforeCheckout`, one text) and the lock-up step (`lockUp: { enabled, detail }`) on the Airbnb listing. This is how checkout tasks reach Airbnb on its current API, and it needs no extra certification. Tasks such as returning keys, taking out the trash or turning things off go in `requestsBeforeCheckout` as text. The answer is what Airbnb holds after the write, read back.
+         *
+         *     Send only the fields to change; a field you leave out keeps its value. `null` (or `""` for text) removes a field — Repull sends Airbnb the value that clears it. Turning lock-up off (`{ "enabled": false }` or `null`) removes its detail.
+         *
+         *     Airbnb allows 300 writes per minute that change the requests during the stay or before checkout, shared by every app user. Over it Airbnb rejects the **whole** update — no field in it is saved. Repull retries with backoff first; if it still fails you get `429 airbnb_rate_limited` saying so, and the same request can be sent again.
+         *
+         *     Airbnb reviews the requests text after saving it and never blocks the save: `contentReview` shows the result (webhook `listing.content_review.status_changed`).
+         *
+         *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
+         */
+        put: operations["update_airbnb_checkout_guide"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2446,7 +2460,7 @@ export interface paths {
          *
          *     `result.lockedFields` names the fields Airbnb will not let this listing change at all. They are not retryable by anyone: Airbnb answers 200 and applies nothing. `GET /v1/channels/airbnb/listings/{id}` reports the same list up front.
          *
-         *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
+         *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. Checkout tasks reach Airbnb as its before-checkout requests: a `lock_up` task becomes `lockUp`, and the other tasks (towels, trash, turning things off, keys, additional requests) become lines of `requestsBeforeCheckout` — `GET /v1/channels/airbnb/listings/{id}/checkout-guide` shows the result, `PUT …/checkout-guide` sets them directly. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
          *
          *     `force: true` re-pushes every section, ignoring dirty-field tracking. Without it only the sections changed since the last successful publish are sent.
          *
@@ -6956,7 +6970,7 @@ export interface paths {
         };
         /**
          * Get Airbnb house rules
-         * @description The listing's house rules under the names Vrbo's `GET /v1/channels/vrbo/listings/{id}/house-rules` uses: check-in and check-out times, guest capacity, whether children, infants, pets, smoking and events are allowed, Airbnb's "things to know" (`expectations`), and the written rules per language. `contentReview` is Airbnb's review of the written rules — what it flagged and how to fix it (`GET …/content-reviews` has the full detail). **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
+         * @description The listing's house rules under the names Vrbo's `GET /v1/channels/vrbo/listings/{id}/house-rules` uses: check-in and check-out times, guest capacity, whether children, infants, pets, smoking and events are allowed, Airbnb's "things to know" (`expectations`), and the written rules per language. It also has the rules Airbnb keeps on the listing itself: the requests during the stay (`requestsDuringStay`), local rules from a homeowners association or the local government (`localRules`) and quiet hours (`quietHours`). `contentReview` is Airbnb's review of the written rules — what it flagged and how to fix it (`GET …/content-reviews` has the full detail). **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb. `?source=live` reads the request fields from Airbnb now.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          *
@@ -6965,11 +6979,19 @@ export interface paths {
         get: operations["get_airbnb_house_rules"];
         /**
          * Update Airbnb house rules
-         * @description Write the house rules text for one language — the same write as `PUT …/descriptions` `{ locale, description: { house_rules } }`, with the same answer (`written`, `blockedFields`). On Airbnb the check-in and check-out times are booking settings: set them with `PUT …/booking-settings`. Whether pets, smoking, events or children are allowed is set in the Airbnb app.
+         * @description Two kinds of write, one per request:
+         *
+         *     **Listing-wide rules** — any of `requestsDuringStay` (the house rules as one text), `localRules` (`{ types, description }`, types `HOMEOWNERS_ASSOCIATION` / `LOCAL_GOVERNMENT`; rules that carry fines go here) and `quietHours` (`{ start, end }`, whole hours, one window that may not overlap 9:00–17:00). Written to the listing on Airbnb; the answer is what Airbnb holds after the write, read back. Send only the fields to change; a field you leave out keeps its value. `null` (or `""` for text) removes a field — Repull sends Airbnb the value that clears it.
+         *
+         *     Airbnb allows 300 writes per minute that change the requests during the stay or before checkout, shared by every app user. Over it Airbnb rejects the **whole** update — no field in it is saved. Repull retries with backoff first; if it still fails you get `429 airbnb_rate_limited` saying so, and the same request can be sent again.
+         *
+         *     Airbnb reviews the requests text after saving it and never blocks the save: `contentReview` shows the result (webhook `listing.content_review.status_changed`).
+         *
+         *     **Written rules for one language** — `{ locale, houseRules }`, the same write as `PUT …/descriptions` `{ locale, description: { house_rules } }`, with the same answer (`written`, `blockedFields`).
+         *
+         *     On Airbnb the check-in and check-out times are booking settings: set them with `PUT …/booking-settings`. Whether pets, smoking, events or children are allowed is set in the Airbnb app.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
-         *
-         *     On a listing Airbnb has grouped into a property (`airbnbPropertyId`), the written house rules still belong to the listing (the property keeps no written house rules), so `appliedTo.property` is `[]`; pets, events and check-in/out are the property's.
          */
         put: operations["update_airbnb_house_rules"];
         post?: never;
@@ -25373,7 +25395,10 @@ export interface operations {
     };
     get_airbnb_checkout_guide: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `live` reads the request fields from Airbnb now (and updates Repull's copy); default is Repull's stored copy. */
+                source?: "live" | "stored";
+            };
             header?: never;
             path: {
                 /** @description Repull listing id (numeric string). */
@@ -25443,6 +25468,26 @@ export interface operations {
                             /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
                             details?: string;
                         } | null;
+                        /**
+                         * @description What the guest is asked to do before leaving, as one text. `null` when empty.
+                         * @example Please close all windows before you leave.
+                         */
+                        requestsBeforeCheckout?: string | null;
+                        /** @description The "lock up" checkout step and its note. `detail` is `null` when there is no note or lock-up is off. */
+                        lockUp?: {
+                            enabled: boolean;
+                            detail: string | null;
+                        };
+                        /**
+                         * @description Where the request fields come from: `airbnb` = Repull's copy of Airbnb's current read (see `requestsSyncedAt`); `legacy_sync` = the listing has not been read on Airbnb's newer API yet, so the values come from the older sync (it has no local rules or quiet hours); `none` = no data yet. `?source=live` reads Airbnb now.
+                         * @enum {string}
+                         */
+                        requestsSource?: "airbnb" | "legacy_sync" | "none";
+                        /**
+                         * Format: date-time
+                         * @description When Repull last read these fields from Airbnb.
+                         */
+                        requestsSyncedAt?: string | null;
                         data: ({
                             /**
                              * @description Repull's id for the listing's Airbnb connection.
@@ -25470,7 +25515,137 @@ export interface operations {
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    update_airbnb_checkout_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    requestsBeforeCheckout?: string | null;
+                    lockUp?: {
+                        enabled: boolean;
+                        detail?: string | null;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved on Airbnb */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        listingId: number;
+                        airbnbListingId: string;
+                        written: string[];
+                        /** @description Fields you sent that Airbnb does not show after the write (read back). Normally `[]`. */
+                        notApplied: string[];
+                        /**
+                         * @description Present only when the read-back failed; `data` then shows the stored copy.
+                         * @enum {string}
+                         */
+                        readBack?: "unavailable";
+                        data: {
+                            /**
+                             * @description What the guest is asked to do before leaving, as one text. `null` when empty.
+                             * @example Please close all windows before you leave.
+                             */
+                            requestsBeforeCheckout?: string | null;
+                            /** @description The "lock up" checkout step and its note. `detail` is `null` when there is no note or lock-up is off. */
+                            lockUp?: {
+                                enabled: boolean;
+                                detail: string | null;
+                            };
+                            /**
+                             * @description Where the request fields come from: `airbnb` = Repull's copy of Airbnb's current read (see `requestsSyncedAt`); `legacy_sync` = the listing has not been read on Airbnb's newer API yet, so the values come from the older sync (it has no local rules or quiet hours); `none` = no data yet. `?source=live` reads Airbnb now.
+                             * @enum {string}
+                             */
+                            requestsSource?: "airbnb" | "legacy_sync" | "none";
+                            /**
+                             * Format: date-time
+                             * @description When Repull last read these fields from Airbnb.
+                             */
+                            requestsSyncedAt?: string | null;
+                        };
+                        /** @description Airbnb's content review of this text (`null` when Airbnb has not reviewed it). Full detail: `GET /v1/channels/airbnb/listings/{id}/content-reviews`. See https://repull.dev/docs/channels/airbnb/content-review. */
+                        contentReview?: {
+                            /**
+                             * @description `requests_during_stay` (the house rules text) or `requests_before_checkout` (the checkout additional requests). Airbnb may add fields: handle unknown values.
+                             * @example requests_during_stay
+                             */
+                            fieldType?: string;
+                            /**
+                             * @description `clear` — nothing found. `issues_found` — Airbnb found content it does not allow; it goes back to `clear` once the text is fixed. `issues_confirmed` — Airbnb confirmed the issue; it may lead to enforcement on the listing (the host can appeal in Airbnb). Handle unknown values.
+                             * @example issues_confirmed
+                             */
+                            reviewStatus?: string;
+                            issueCount?: number;
+                            issues?: {
+                                /**
+                                 * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`. Airbnb adds types over time: show unknown ones with their flagged text and the generic `guidance`.
+                                 * @example fees
+                                 */
+                                issueType: string;
+                                annotations: {
+                                    /**
+                                     * @description First flagged character (0-based).
+                                     * @example 26
+                                     */
+                                    startIndex: number;
+                                    /**
+                                     * @description Last flagged character — **inclusive** (`text.slice(startIndex, endIndex + 1)`).
+                                     * @example 44
+                                     */
+                                    endIndex: number;
+                                    /**
+                                     * @description The flagged text, as Airbnb quoted it. Prefer it over the indices to highlight.
+                                     * @example $5 fee for cleaning
+                                     */
+                                    substring: string;
+                                    /** @description True when Repull's stored copy of the field has `substring` at these indices. False when the stored copy is older or differs: highlight by searching for `substring`. */
+                                    locatedInStoredText: boolean;
+                                }[];
+                                guidance: {
+                                    /** @example Fees belong in the listing's fees, not in the text. Remove the fee from the text and add it as a fee. */
+                                    message: string;
+                                    /**
+                                     * @description The Repull endpoint where this belongs instead, or `null` when the fix is to change the text.
+                                     * @example PUT /v1/channels/airbnb/listings/6250/fees
+                                     */
+                                    endpoint: string | null;
+                                };
+                            }[];
+                            /** Format: date-time */
+                            statusChangedAt?: string | null;
+                            /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
+                            details?: string;
+                        } | null;
+                        contentReviewNote?: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
         };
     };
     list_airbnb_listing_descriptions: {
@@ -44129,7 +44304,10 @@ export interface operations {
     };
     get_airbnb_house_rules: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `live` reads the request fields from Airbnb now (and updates Repull's copy); default is Repull's stored copy. */
+                source?: "live" | "stored";
+            };
             header?: never;
             path: {
                 /** @description Repull listing id (numeric string), not the Airbnb listing id. */
@@ -44183,6 +44361,33 @@ export interface operations {
                                 text?: string | null;
                                 additionalRules?: unknown;
                             }[];
+                            /**
+                             * @description The requests during the stay: the house rules as one text, as Airbnb shows them on the listing. `null` when empty.
+                             * @example Please remove your shoes inside.
+                             */
+                            requestsDuringStay?: string | null;
+                            /** @description Rules set by a homeowners association or the local government, including any fines. `null` when the listing has none. */
+                            localRules?: {
+                                types?: ("HOMEOWNERS_ASSOCIATION" | "LOCAL_GOVERNMENT")[];
+                                description?: string | null;
+                            } | null;
+                            /** @description One quiet-hours window, whole hours on a 24 h clock. `null` when the listing has none. */
+                            quietHours?: {
+                                /** @example 22:00 */
+                                start?: string;
+                                /** @example 08:00 */
+                                end?: string;
+                            } | null;
+                            /**
+                             * @description Where the request fields come from: `airbnb` = Repull's copy of Airbnb's current read (see `requestsSyncedAt`); `legacy_sync` = the listing has not been read on Airbnb's newer API yet, so the values come from the older sync (it has no local rules or quiet hours); `none` = no data yet. `?source=live` reads Airbnb now.
+                             * @enum {string}
+                             */
+                            requestsSource?: "airbnb" | "legacy_sync" | "none";
+                            /**
+                             * Format: date-time
+                             * @description When Repull last read these fields from Airbnb.
+                             */
+                            requestsSyncedAt?: string | null;
                             /**
                              * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`.
                              * @example 900001
@@ -44251,7 +44456,10 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
+            502: components["responses"]["AirbnbUpstreamError"];
         };
     };
     update_airbnb_house_rules: {
@@ -44266,13 +44474,19 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "locale": "en",
-                 *       "houseRules": "No parties. Quiet hours 22:00–08:00."
-                 *     }
-                 */
                 "application/json": {
+                    requestsDuringStay?: string | null;
+                    localRules?: {
+                        types?: ("HOMEOWNERS_ASSOCIATION" | "LOCAL_GOVERNMENT")[];
+                        description?: string | null;
+                    } | null;
+                    quietHours?: {
+                        /** @example 22:00 */
+                        start: string;
+                        /** @example 08:00 */
+                        end: string;
+                    } | null;
+                } | {
                     /** @example en */
                     locale: string;
                     houseRules: string | null;
@@ -44280,13 +44494,105 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved on Airbnb */
+            /** @description Saved on Airbnb. The listing-wide write answers `{ listingId, airbnbListingId, written, notApplied, data, contentReview }`; the one-language write answers like `PUT …/descriptions`. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
+                    "application/json": ({
+                        listingId: number;
+                        airbnbListingId: string;
+                        written: string[];
+                        /** @description Fields you sent that Airbnb does not show after the write (read back). Normally `[]`. */
+                        notApplied: string[];
+                        /**
+                         * @description Present only when the read-back failed; `data` then shows the stored copy.
+                         * @enum {string}
+                         */
+                        readBack?: "unavailable";
+                        data: {
+                            requestsDuringStay?: string | null;
+                            /** @description Rules set by a homeowners association or the local government, including any fines. `null` when the listing has none. */
+                            localRules?: {
+                                types?: ("HOMEOWNERS_ASSOCIATION" | "LOCAL_GOVERNMENT")[];
+                                description?: string | null;
+                            } | null;
+                            /** @description One quiet-hours window, whole hours on a 24 h clock. `null` when the listing has none. */
+                            quietHours?: {
+                                /** @example 22:00 */
+                                start?: string;
+                                /** @example 08:00 */
+                                end?: string;
+                            } | null;
+                            /**
+                             * @description Where the request fields come from: `airbnb` = Repull's copy of Airbnb's current read (see `requestsSyncedAt`); `legacy_sync` = the listing has not been read on Airbnb's newer API yet, so the values come from the older sync (it has no local rules or quiet hours); `none` = no data yet. `?source=live` reads Airbnb now.
+                             * @enum {string}
+                             */
+                            requestsSource?: "airbnb" | "legacy_sync" | "none";
+                            /**
+                             * Format: date-time
+                             * @description When Repull last read these fields from Airbnb.
+                             */
+                            requestsSyncedAt?: string | null;
+                        };
+                        /** @description Airbnb's content review of this text (`null` when Airbnb has not reviewed it). Full detail: `GET /v1/channels/airbnb/listings/{id}/content-reviews`. See https://repull.dev/docs/channels/airbnb/content-review. */
+                        contentReview?: {
+                            /**
+                             * @description `requests_during_stay` (the house rules text) or `requests_before_checkout` (the checkout additional requests). Airbnb may add fields: handle unknown values.
+                             * @example requests_during_stay
+                             */
+                            fieldType?: string;
+                            /**
+                             * @description `clear` — nothing found. `issues_found` — Airbnb found content it does not allow; it goes back to `clear` once the text is fixed. `issues_confirmed` — Airbnb confirmed the issue; it may lead to enforcement on the listing (the host can appeal in Airbnb). Handle unknown values.
+                             * @example issues_confirmed
+                             */
+                            reviewStatus?: string;
+                            issueCount?: number;
+                            issues?: {
+                                /**
+                                 * @description `onerous_task`, `fees`, `fines`, `local_fines`, `personal_information`, `third_party_platform`, `contracts`, `security_deposit`, `contradiction`. Airbnb adds types over time: show unknown ones with their flagged text and the generic `guidance`.
+                                 * @example fees
+                                 */
+                                issueType: string;
+                                annotations: {
+                                    /**
+                                     * @description First flagged character (0-based).
+                                     * @example 26
+                                     */
+                                    startIndex: number;
+                                    /**
+                                     * @description Last flagged character — **inclusive** (`text.slice(startIndex, endIndex + 1)`).
+                                     * @example 44
+                                     */
+                                    endIndex: number;
+                                    /**
+                                     * @description The flagged text, as Airbnb quoted it. Prefer it over the indices to highlight.
+                                     * @example $5 fee for cleaning
+                                     */
+                                    substring: string;
+                                    /** @description True when Repull's stored copy of the field has `substring` at these indices. False when the stored copy is older or differs: highlight by searching for `substring`. */
+                                    locatedInStoredText: boolean;
+                                }[];
+                                guidance: {
+                                    /** @example Fees belong in the listing's fees, not in the text. Remove the fee from the text and add it as a fee. */
+                                    message: string;
+                                    /**
+                                     * @description The Repull endpoint where this belongs instead, or `null` when the fix is to change the text.
+                                     * @example PUT /v1/channels/airbnb/listings/6250/fees
+                                     */
+                                    endpoint: string | null;
+                                };
+                            }[];
+                            /** Format: date-time */
+                            statusChangedAt?: string | null;
+                            /** @example GET /v1/channels/airbnb/listings/6250/content-reviews */
+                            details?: string;
+                        } | null;
+                        contentReviewNote?: string;
+                    } & {
+                        [key: string]: unknown;
+                    }) | ({
                         listingId?: string;
                         airbnbListingId?: string;
                         locale?: string;
@@ -44304,7 +44610,7 @@ export interface operations {
                         airbnbPropertyId?: string | null;
                     } & {
                         [key: string]: unknown;
-                    };
+                    });
                 };
             };
             401: components["responses"]["Unauthorized"];
