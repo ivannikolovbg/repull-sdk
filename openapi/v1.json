@@ -2170,11 +2170,6 @@
           "senderName": {
             "type": "string"
           },
-          "senderAvatar": {
-            "type": "string",
-            "format": "uri",
-            "nullable": true
-          },
           "channel": {
             "type": "string",
             "nullable": true,
@@ -2369,11 +2364,6 @@
           },
           "guestName": {
             "type": "string",
-            "nullable": true
-          },
-          "guestAvatar": {
-            "type": "string",
-            "format": "uri",
             "nullable": true
           },
           "reviewerRole": {
@@ -4440,7 +4430,8 @@
           "senderAvatar": {
             "type": "string",
             "format": "uri",
-            "nullable": true
+            "nullable": true,
+            "description": "Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos."
           },
           "translatedBody": {
             "type": "string",
@@ -4573,7 +4564,8 @@
           "senderAvatar": {
             "type": "string",
             "format": "uri",
-            "nullable": true
+            "nullable": true,
+            "description": "Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos."
           },
           "translatedBody": {
             "type": "string",
@@ -4701,7 +4693,8 @@
           "senderAvatar": {
             "type": "string",
             "format": "uri",
-            "nullable": true
+            "nullable": true,
+            "description": "Photo of the teammate who wrote the message, when one is on file. Always `null` for a guest's message: Airbnb, Booking.com and Vrbo do not share guest photos."
           },
           "translatedBody": {
             "type": "string",
@@ -10146,7 +10139,8 @@
           "guestAirbnbId": {
             "type": "string",
             "nullable": true,
-            "description": "The guest's Airbnb user id."
+            "description": "The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Not the same as `guestId`, which is the guest in Repull (`GET /v1/guests/{id}`). `null` when Airbnb has not given it.",
+            "example": "248029928"
           },
           "guestFirstName": {
             "type": "string",
@@ -10158,7 +10152,8 @@
           },
           "guestProfilePicture": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Always `null`: Airbnb does not share guest photos with connected software (its reservation, message and review data carry none). Kept for existing integrations."
           },
           "airbnbStatus": {
             "type": "string",
@@ -10255,6 +10250,7 @@
           "status",
           "checkIn",
           "checkOut",
+          "guestAirbnbId",
           "guestName",
           "guestCount",
           "totalPrice",
@@ -10299,7 +10295,14 @@
           },
           "guestId": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "The guest in Repull: `GET /v1/guests/{id}`."
+          },
+          "guestAirbnbId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Same as `airbnb.guestAirbnbId`. `null` when Airbnb has not given it.",
+            "example": "248029928"
           },
           "platform": {
             "type": "string",
@@ -40607,7 +40610,7 @@
                           72,
                           168
                         ],
-                        "description": "Counted back from 11:59 PM on the check-in day (listing time): `0` = same-day bookings until midnight, `1` = until 11 PM, `24` = no same-day bookings."
+                        "description": "Counted back from 11:59 PM on the check-in day (listing time): `0` = no advance notice (same-day bookings until midnight), `1` = until 11 PM, `24` = no same-day bookings. No advance notice: `{\"advanceNotice\": {\"hours\": 0}}`."
                       },
                       "sameDayCutoff": {
                         "type": "string",
