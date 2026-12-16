@@ -91,6 +91,9 @@ import type {
   ListingStatusBatchResponse,
   BookingPropertyActionRequest,
   BookingPropertyActionResponse,
+  BookingRoomRenameRequest,
+  BookingRoomRenameResponse,
+  BookingRoomNamesResponse,
   ConnectDisconnectResponse,
   ListResponse,
   MarketBrowseResponse,
@@ -1785,6 +1788,56 @@ class BookingPropertiesNamespace {
     opts: { hotelId?: string } = {},
   ): Promise<BookingPropertyActionResponse> {
     return this.action(id, { action: 'relist', ...opts });
+  }
+
+  /**
+   * GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names — the names
+   * a Booking.com room can be given with `renameRoom`. Booking.com names rooms
+   * from a fixed list per unit type; `current` marks the room's own name,
+   * `inUse` marks names another room of the property already has.
+   *
+   * `id` is a **Repull listing id**; `roomId` is the Booking.com room id from
+   * `GET …/rooms`. Pass `unitTypeId` to list the names of another unit type
+   * (for a type change), and `hotel_id` when the listing is mapped to several
+   * Booking.com properties. Read only.
+   */
+  roomNames(
+    id: string | number,
+    roomId: string | number,
+    query: { unitTypeId?: number; hotel_id?: string } = {},
+  ): Promise<BookingRoomNamesResponse> {
+    return this.client.request<BookingRoomNamesResponse>(
+      'GET',
+      `/v1/channels/booking/properties/${encodeURIComponent(String(id))}/rooms/${encodeURIComponent(String(roomId))}/names`,
+      { query: query as Record<string, unknown> },
+    );
+  }
+
+  /**
+   * PATCH /v1/channels/booking/properties/{id}/rooms/{roomId} — rename a
+   * Booking.com room, and optionally change its unit type. Only the name (and
+   * type) is sent to Booking.com: never prices, availability or restrictions.
+   *
+   * Send `unitNameId`, or `name` with the exact text of a name from
+   * `roomNames`. Booking.com names rooms from a fixed list, not free text.
+   * Returns the room as Booking.com holds it after the change
+   * (`changed: false` when it already had that name).
+   *
+   * When the listing is mapped to several Booking.com properties, name one
+   * with `hotelId` (sent as `?hotel_id=`), or the request is refused with
+   * `409 ambiguous_booking_mapping`.
+   */
+  renameRoom(
+    id: string | number,
+    roomId: string | number,
+    body: BookingRoomRenameRequest,
+    opts: { hotelId?: string } = {},
+  ): Promise<BookingRoomRenameResponse> {
+    return this.client.request<BookingRoomRenameResponse>(
+      'PATCH',
+      `/v1/channels/booking/properties/${encodeURIComponent(String(id))}/rooms/${encodeURIComponent(String(roomId))}`,
+      { body, query: opts.hotelId ? { hotel_id: opts.hotelId } : undefined },
+    );
   }
 }
 
