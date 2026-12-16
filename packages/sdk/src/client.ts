@@ -481,8 +481,13 @@ class GroupHoldsNamespace {
 class WorkspacesNamespace {
   constructor(private readonly client: Repull) {}
 
-  /** GET /v1/workspaces — newest first, cursor-paginated; filter by your own `externalRef`. */
-  list(query: { limit?: number; cursor?: string; externalRef?: string } = {}): Promise<WorkspaceListResponse> {
+  /**
+   * GET /v1/workspaces — newest first, cursor-paginated; filter by your own `externalRef`.
+   * Left out, `active` works as `'true'` (deactivated workspaces hidden, since 2026-12-15); pass `'false'`
+   * for only deactivated ones or `'all'` for both. An `externalRef` lookup without `active` also finds
+   * a deactivated workspace.
+   */
+  list(query: { limit?: number; cursor?: string; externalRef?: string; active?: 'true' | 'false' | 'all' } = {}): Promise<WorkspaceListResponse> {
     return this.client.request('GET', '/v1/workspaces', { query });
   }
 }
