@@ -3,6 +3,13 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.100 — 2026-12-17
+
+- `GET /v1/billing` and `GET /v1/usage/tier`: `billingUnit` (`listing` or `room`) and `billable` (`unit`, `quantity`, `listings`, `rooms`); `GET /v1/billing?include=listings` adds `billable.byListing`.
+- New: `GET /v1/listings/{id}/calendar-settings`
+- New: `PATCH /v1/listings/{id}/calendar-settings`
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.99 — 2026-12-16
 
 - Find reservations by confirmation code: `repull.reservations.list({ confirmation_code })` (exact match on the channel's code). `@repull/types` also carries the deprecated aliases `confirmationCode`, `start_date`, `end_date`.
