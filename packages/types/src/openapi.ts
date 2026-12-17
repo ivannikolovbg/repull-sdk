@@ -95,7 +95,7 @@ export interface paths {
          *
          *     **`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.
          *
-         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival` and `closedToDeparture` — the stored calendar the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned, from the same rows. It does not expose Booking.com's per-rate-plan restrictions or the dedicated stop-sell flag; for those per rate plan use the channel routes: `GET`/`PUT /v1/channels/booking/availability` (with the room + rate ids from `GET /v1/channels/booking/properties/{id}/rooms`). To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
+         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`) and the night's `notes` — the stored calendar the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned, from the same rows. It does not expose Booking.com's per-rate-plan restrictions or the dedicated stop-sell flag; for those per rate plan use the channel routes: `GET`/`PUT /v1/channels/booking/availability` (with the room + rate ids from `GET /v1/channels/booking/properties/{id}/rooms`). To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
@@ -109,6 +109,8 @@ export interface paths {
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          *
          *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
+         *
+         *     **Airbnb only (`channels: ["airbnb"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`.
          */
         put: operations["updateAvailability"];
         post?: never;
@@ -1534,7 +1536,10 @@ export interface paths {
         get: operations["get_airbnb_listing_availability"];
         /**
          * Update Airbnb availability
-         * @description Push availability + restrictions to Airbnb. `type: "calendar"` writes per-date restrictions — min/max nights, closed-to-arrival, closed-to-departure, and stop-sell (`availability: "unavailable"`) — via a batch of operations that each target either a date range or an explicit date list. `type: "rules"` writes listing-level availability rules (default min/max nights, booking lead time, turnover days, seasonal/day-of-week min nights). Restrictions never leak across channels — this endpoint writes only to Airbnb.
+         * @deprecated
+         * @description **Deprecated** — use `PUT /v1/availability/{id} with channels ["airbnb"] (type calendar), or PATCH /v1/listings/{id}/calendar-settings (type rules)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-availability). It is removed only once no one calls it.
+         *
+         *     Push availability + restrictions to Airbnb. `type: "calendar"` writes per-date restrictions — min/max nights, closed-to-arrival, closed-to-departure, and stop-sell (`availability: "unavailable"`) — via a batch of operations that each target either a date range or an explicit date list. `type: "rules"` writes listing-level availability rules (default min/max nights, booking lead time, turnover days, seasonal/day-of-week min nights). Restrictions never leak across channels — this endpoint writes only to Airbnb.
          *
          *     `{id}` is the **Repull listing id** (from `GET /v1/properties` or `GET /v1/channels/airbnb/listings`), not the Airbnb listing id — Repull translates it before calling Airbnb.
          *
@@ -1711,7 +1716,10 @@ export interface paths {
         };
         /**
          * Get Airbnb reservation
-         * @description Fetch a single Airbnb reservation by Airbnb confirmation code (e.g. `HMABCDEF12`).
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/reservations/{code}?include=channel_data`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-reservations). It is removed only once no one calls it.
+         *
+         *     Fetch a single Airbnb reservation by Airbnb confirmation code (e.g. `HMABCDEF12`).
          *
          *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
@@ -3420,7 +3428,7 @@ export interface paths {
         };
         /**
          * Get plan and usage
-         * @description The workspace's plan, its request limits, usage this period, and where the owner manages the plan. Same numbers as `GET /v1/usage/tier`.
+         * @description The workspace's plan, its request limits, usage this period, where the owner manages the plan, and what the plan counts: `billingUnit` says whether the workspace is billed per listing or per room, and `billable` gives the count in that unit. Add `?include=listings` to see each billable listing and its rooms. Same numbers as `GET /v1/usage/tier`.
          */
         get: operations["get_billing"];
         put?: never;
@@ -3484,7 +3492,7 @@ export interface paths {
         };
         /**
          * Get tier and quota
-         * @description Lightweight current-tier snapshot for status badges and quota meters — plan limits (daily requests, monthly requests, daily AI requests, dynamic-pricing listings), the amount used, the amount remaining, and the next reset. Two request quotas are reported and they reset at different times: `dailyRequests` is the daily circuit breaker that stops runaway client loops (resets at `dailyResetsAt`, the next UTC midnight) and `monthlyRequests` is the billing quota (resets at `resetsAt`). Exceeding the daily cap returns 429 `daily_limit_exceeded`; exceeding the monthly one returns 429 `rate_limit_exceeded`. `null` limits mean unlimited on that dimension.
+         * @description Lightweight current-tier snapshot for status badges and quota meters — plan limits (daily requests, monthly requests, daily AI requests, dynamic-pricing listings), the amount used, the amount remaining, and the next reset. Two request quotas are reported and they reset at different times: `dailyRequests` is the daily circuit breaker that stops runaway client loops (resets at `dailyResetsAt`, the next UTC midnight) and `monthlyRequests` is the billing quota (resets at `resetsAt`). Exceeding the daily cap returns 429 `daily_limit_exceeded`; exceeding the monthly one returns 429 `rate_limit_exceeded`. `null` limits mean unlimited on that dimension. `billingUnit` and `billable` say whether the workspace is billed per listing or per room and the count in that unit (as on `GET /v1/billing`).
          */
         get: operations["get_usage_tier"];
         put?: never;
@@ -9166,6 +9174,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/listings/{id}/calendar-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a listing's calendar settings
+         * @description The rules every date of the listing follows unless the date sets its own: default minimum and maximum stay, advance notice, booking window, preparation time, the weekdays a stay may start or end on, and minimum stay by weekday. These are Airbnb's per-listing rules, read from Repull's stored copy (refreshed by the Airbnb sync and by every `PATCH`). Replaces `GET /v1/channels/airbnb/listings/{id}/availability` without dates (`rules`).
+         *
+         *     A listing that is not on Airbnb returns `422 channel_not_supported`. Returns `403 listing_inactive` when the listing is inactive.
+         */
+        get: operations["get_listing_calendar_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a listing's calendar settings
+         * @description Changes the listing's calendar settings on Airbnb. Airbnb replaces the whole rules document on every change, so what you send is merged onto what Airbnb holds now — sending only `defaultMinNights` leaves the booking window, advance notice and the rest as they are. The answer is the settings Airbnb holds after the change, read back from Airbnb. Replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "rules"`.
+         *
+         *     A listing that is not on Airbnb returns `422 channel_not_supported`; a listing Airbnb does not let Repull write (API sync not switched on for it) returns `403 listing_not_api_connected`. Airbnb's refusals come back with Airbnb's reason.
+         */
+        patch: operations["update_listing_calendar_settings"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9318,6 +9354,13 @@ export interface components {
              * @example false
              */
             closedToDeparture?: boolean;
+            /**
+             * @description Why the night is or isn't bookable: `available`, `booked` (a reservation holds it) or `blocked` (closed by the host or a rule). Null when not stored.
+             * @example booked
+             */
+            availabilityType?: string | null;
+            /** @description The host's note on the night (Airbnb calendar notes). Null when none. */
+            notes?: string | null;
             /**
              * @description Only on a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing): each active unit and whether it is free that night. A unit is taken when a stay is on it, a room block covers it, or (for a unit that is a listing of its own) its own calendar is closed. Ids are the listing's `units[].id` and a reservation's `unit.id`.
              * @example [
@@ -9760,6 +9803,14 @@ export interface components {
         Reservation: {
             /** @description The connected account this reservation belongs to. On the list and on `GET /v1/reservations/{id}`, resolved the same way for every platform. Null when it cannot be resolved. */
             account?: components["schemas"]["RecordAccount"] | null;
+            /** @description Only with `?include=channel_data`. The booking as its channel describes it, from the same read as the channel's own endpoint: Airbnb — `GET /v1/channels/airbnb/reservations/{code}` (on the list: a row of `GET /v1/channels/airbnb/reservations`); Booking.com — the reservation as Booking.com returns it (detail only, read live); tiket.com — the rows of `GET /v1/channels/tiket/reservations`; Vrbo / Expedia — their live view (detail only). `null` for a direct booking, a stay that came through a PMS, or (on the list) a channel read live. */
+            channelData?: unknown;
+            /** @description Only with `?include=channel_data`, when the channel could not be read live: why `channelData` is null. The reservation itself is unaffected. */
+            channelDataError?: {
+                code?: string;
+                message?: string;
+                status?: number;
+            };
             /** @description Internal Repull reservation ID */
             id: string;
             /** @description Internal Repull listing ID this reservation is on. */
@@ -21633,7 +21684,59 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AvailabilityWriteRequest"];
+                "application/json": components["schemas"]["AvailabilityWriteRequest"] | {
+                    /**
+                     * @example [
+                     *       "airbnb"
+                     *     ]
+                     */
+                    channels: "airbnb"[];
+                    /** @description Several changes in one call, each with its own dates. */
+                    operations?: {
+                        /** @description ISO dates, or inclusive ranges `YYYY-MM-DD:YYYY-MM-DD`. */
+                        dates?: string[];
+                        /** Format: date */
+                        startDate?: string;
+                        /**
+                         * Format: date
+                         * @description Inclusive.
+                         */
+                        endDate?: string;
+                        available?: boolean;
+                        /** @description Nightly price in the listing currency. */
+                        price?: number;
+                        /** @description 1-1125, or -1 to use the listing default. */
+                        minNights?: number;
+                        /** @description 1-1125, or -1 to use the listing default. */
+                        maxNights?: number;
+                        closedToArrival?: boolean;
+                        closedToDeparture?: boolean;
+                        /**
+                         * @description Why a blocked night is blocked. Defaults to `BLOCKED_BY_HOST`.
+                         * @enum {string}
+                         */
+                        busySubtype?: "BLOCKED_BY_HOST" | "OUTSIDE_RESERVATION";
+                        notes?: string;
+                        /** @description Airbnb multi-unit listings only: units left to sell. */
+                        availableUnits?: number;
+                    }[];
+                    /** @description ISO dates, or inclusive ranges `YYYY-MM-DD:YYYY-MM-DD`. */
+                    dates?: string[];
+                    /** Format: date */
+                    startDate?: string;
+                    /** Format: date */
+                    endDate?: string;
+                    available?: boolean;
+                    price?: number;
+                    minNights?: number;
+                    maxNights?: number;
+                    closedToArrival?: boolean;
+                    closedToDeparture?: boolean;
+                    /** @enum {string} */
+                    busySubtype?: "BLOCKED_BY_HOST" | "OUTSIDE_RESERVATION";
+                    notes?: string;
+                    availableUnits?: number;
+                };
             };
         };
         responses: {
@@ -21643,7 +21746,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AvailabilityWriteResult"];
+                    "application/json": components["schemas"]["AvailabilityWriteResult"] | {
+                        success?: boolean;
+                        keptClosed?: components["schemas"]["KeptClosedNight"][];
+                        warning?: string;
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -21674,8 +21781,8 @@ export interface operations {
                 offset?: components["parameters"]["Offset"];
                 /** @description Filter by booking platform */
                 platform?: string;
-                /** @description Filter by lifecycle status. **Case-insensitive** — `confirmed`, `Confirmed`, and `CONFIRMED` all match. Each public value expands to the full set of internal sub-states server-side: `confirmed` matches `accept`/`confirmed`/`modified`, `cancelled` matches every cancellation sub-state (`cancelled_by_host`, `declined`, `expired`, etc.), `pending` covers three different situations, told apart by `pendingReason` on each reservation: a booking **request** awaiting the host (`host_approval` — answer it with `POST /v1/reservations/{id}/accept` or `/decline` before its `respondBy`), and a booking Airbnb is holding for the guest to pay (`guest_payment`) or to complete identity verification (`guest_verification`), which need no action from the host. `completed` is a derived state — combine `status=confirmed` with `check_out_before=<today>` to filter for past stays. `pending` lists only bookings that can still go ahead: a request the channel already let lapse (Airbnb expires a request 24 hours after the guest asks) and any pending booking whose check-in date has passed are left out and appear under `cancelled` with `statusDetail: "request_expired"` instead. The stored record is not changed — this is derived when you read it. Airbnb **inquiries** (questions before booking) are not reservations: list them with `GET /v1/inquiries`. */
-                status?: "confirmed" | "pending" | "cancelled" | "completed";
+                /** @description Filter by lifecycle status. Airbnb's own status names are accepted too, so a filter moved from `GET /v1/channels/airbnb/reservations` keeps working: `accepted` (= `confirmed`), `denied` (the host declined the request), `request_voided`, `expired` (a request nobody answered in time) and `failed_verification`. **Case-insensitive** — `confirmed`, `Confirmed`, and `CONFIRMED` all match. Each public value expands to the full set of internal sub-states server-side: `confirmed` matches `accept`/`confirmed`/`modified`, `cancelled` matches every cancellation sub-state (`cancelled_by_host`, `declined`, `expired`, etc.), `pending` covers three different situations, told apart by `pendingReason` on each reservation: a booking **request** awaiting the host (`host_approval` — answer it with `POST /v1/reservations/{id}/accept` or `/decline` before its `respondBy`), and a booking Airbnb is holding for the guest to pay (`guest_payment`) or to complete identity verification (`guest_verification`), which need no action from the host. `completed` is a derived state — combine `status=confirmed` with `check_out_before=<today>` to filter for past stays. `pending` lists only bookings that can still go ahead: a request the channel already let lapse (Airbnb expires a request 24 hours after the guest asks) and any pending booking whose check-in date has passed are left out and appear under `cancelled` with `statusDetail: "request_expired"` instead. The stored record is not changed — this is derived when you read it. Airbnb **inquiries** (questions before booking) are not reservations: list them with `GET /v1/inquiries`. */
+                status?: "confirmed" | "pending" | "cancelled" | "completed" | "accepted" | "denied" | "request_voided" | "expired" | "failed_verification";
                 /** @description Filter to a single listing */
                 listingId?: number;
                 /** @description Check-in date >= this value */
@@ -21723,6 +21830,10 @@ export interface operations {
                  * @description Use `confirmation_code` (snake_case) instead.
                  */
                 confirmationCode?: string;
+                /** @description Airbnb's own listing id: the Airbnb bookings of the listing linked to it. This is what `listing_id` meant on `GET /v1/channels/airbnb/reservations`; here `listing_id` is the Repull listing id. An Airbnb id not linked in this workspace returns an empty page. */
+                airbnb_listing_id?: string;
+                /** @description `channel_data` adds `channelData` to each row: the booking as its channel describes it, from Repull's stored copy — for Airbnb the row `GET /v1/channels/airbnb/reservations` returns (raw Airbnb status, Airbnb listing and guest ids, account, payout), for tiket.com the rows of `GET /v1/channels/tiket/reservations` (one per room). Other rows carry `channelData: null` on the list; `GET /v1/reservations/{id}?include=channel_data` also reads Booking.com, Vrbo and Expedia live. */
+                include?: "channel_data";
                 /**
                  * @deprecated
                  * @description Alias for `check_in_after`, the name `GET /v1/channels/airbnb/reservations` takes. Use `check_in_after`.
@@ -21872,7 +21983,10 @@ export interface operations {
     };
     get_reservation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `channel_data` adds `channelData`: the booking as its channel describes it, from the same read as the channel's own endpoint. Airbnb: what `GET /v1/channels/airbnb/reservations/{code}` returns (stored; raw Airbnb status, Airbnb ids, account, payout). Booking.com: the reservation as Booking.com returns it, read live (a property connected through the Extranet login: Repull's stored copy). tiket.com: the rows of `GET /v1/channels/tiket/reservations` (one per room). Vrbo and Expedia: their live view (`GET /v1/channels/vrbo/reservations/{code}`, `GET /v1/channels/expedia/reservations/{code}`). `null` for a direct booking or a stay that came through a PMS. When a live read fails, `channelData` is `null` and `channelDataError` says why; the reservation is still returned. */
+                include?: "channel_data";
+            };
             header?: {
                 /** @description Apply a custom or built-in schema to transform the response. Built-in: `native` (default), `calry`, `calry-v1`. Custom: any schema name created via `POST /v1/schema/custom`. Unknown / inactive schema names fall back to `native`. */
                 "X-Schema"?: components["parameters"]["XSchemaHeader"];
@@ -28187,7 +28301,10 @@ export interface operations {
     };
     get_billing: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `listings` adds `billable.byListing`: each billable listing and the rooms it counts for. */
+                include?: "listings";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -28220,6 +28337,42 @@ export interface operations {
                          * @example https://repull.dev/dashboard/settings
                          */
                         manageUrl?: string;
+                        /**
+                         * @description What the plan counts: `listing` (each billable listing counts 1, the default) or `room` (for hotels that list room types as listings: each billable listing counts its rooms, at least 1). A sub-workspace follows the plan of the workspace that opened it. `null` if it could not be read.
+                         * @enum {string|null}
+                         */
+                        billingUnit?: "listing" | "room" | null;
+                        /** @description What the plan counts today. Billable listings are the active ones (not merged, not hotel shells) across the workspace and its sub-workspaces. `null` if it could not be read. */
+                        billable?: {
+                            /**
+                             * @description Same as `billingUnit`.
+                             * @enum {string}
+                             */
+                            unit?: "listing" | "room";
+                            /**
+                             * @description The billed count in `unit`: `rooms` when billed per room, otherwise `listings`.
+                             * @example 62
+                             */
+                            quantity?: number;
+                            /**
+                             * @description Billable listings.
+                             * @example 62
+                             */
+                            listings?: number;
+                            /**
+                             * @description Rooms across the billable listings. Each listing counts its physical rooms (for example a Booking.com room type's number of rooms, or a multi-unit listing's units), at least 1.
+                             * @example 109
+                             */
+                            rooms?: number;
+                            /** @description Only with `?include=listings`: each billable listing and the rooms it counts for. A sub-workspace sees its own listings; the plan owner sees every listing on the plan. */
+                            byListing?: {
+                                /** @example 34488 */
+                                listingId?: string;
+                                name?: string | null;
+                                /** @example 4 */
+                                rooms?: number;
+                            }[];
+                        } | null;
                     };
                 };
             };
@@ -28455,6 +28608,34 @@ export interface operations {
                         dailyResetsAt?: string;
                         /** Format: date-time */
                         resetsAt?: string;
+                        /**
+                         * @description What the plan counts: `listing` (each billable listing counts 1, the default) or `room` (for hotels that list room types as listings: each billable listing counts its rooms, at least 1). A sub-workspace follows the plan of the workspace that opened it. `null` if it could not be read.
+                         * @enum {string|null}
+                         */
+                        billingUnit?: "listing" | "room" | null;
+                        /** @description What the plan counts today. Billable listings are the active ones (not merged, not hotel shells) across the workspace and its sub-workspaces. `null` if it could not be read. */
+                        billable?: {
+                            /**
+                             * @description Same as `billingUnit`.
+                             * @enum {string}
+                             */
+                            unit?: "listing" | "room";
+                            /**
+                             * @description The billed count in `unit`: `rooms` when billed per room, otherwise `listings`.
+                             * @example 62
+                             */
+                            quantity?: number;
+                            /**
+                             * @description Billable listings.
+                             * @example 62
+                             */
+                            listings?: number;
+                            /**
+                             * @description Rooms across the billable listings. Each listing counts its physical rooms (for example a Booking.com room type's number of rooms, or a multi-unit listing's units), at least 1.
+                             * @example 109
+                             */
+                            rooms?: number;
+                        } | null;
                     };
                 };
             };
@@ -56141,6 +56322,227 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_listing_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 4118 */
+                        listingId?: string;
+                        /**
+                         * @description The channel these settings belong to.
+                         * @enum {string}
+                         */
+                        channel?: "airbnb";
+                        /**
+                         * @description Shortest stay, in nights, unless a date sets its own.
+                         * @example 2
+                         */
+                        defaultMinNights?: number | null;
+                        /**
+                         * @description Longest stay, in nights, unless a date sets its own.
+                         * @example 30
+                         */
+                        defaultMaxNights?: number | null;
+                        /** @description Whether guests may still request a stay longer than `defaultMaxNights`. */
+                        allowRequestsAboveMaxNights?: boolean | null;
+                        /**
+                         * @description Notice a booking needs: 0-24, 48, 72 or 168 hours. Airbnb counts it back from 11:59 PM on the check-in day in the listing's time zone, so 0-23 is a same-day cutoff (`3` = same-day bookings until 9 PM); 24 and above means no same-day bookings.
+                         * @example 24
+                         */
+                        advanceNoticeHours?: number | null;
+                        /** @description Whether guests may still request to book inside the notice period. */
+                        allowRequestsInsideAdvanceNotice?: boolean | null;
+                        /**
+                         * @description How far ahead guests may book, in days. `null` when there is no limit (`bookingWindowUnlimited: true`) or none is stored.
+                         * @example 365
+                         */
+                        bookingWindowDays?: number | null;
+                        bookingWindowUnlimited?: boolean | null;
+                        /** @description Whether guests may request dates beyond the booking window. */
+                        allowRequestsBeyondBookingWindow?: boolean | null;
+                        /** @description Nights blocked before and after each stay. */
+                        preparationNights?: number | null;
+                        /** @description Weekdays a stay may start on. All seven = any day. */
+                        checkInDays?: number[] | null;
+                        /** @description Weekdays a stay may end on. All seven = any day. */
+                        checkOutDays?: number[] | null;
+                        /**
+                         * @description Minimum stay for stays starting on a given weekday.
+                         * @example [
+                         *       {
+                         *         "day": 5,
+                         *         "minNights": 2
+                         *       },
+                         *       {
+                         *         "day": 6,
+                         *         "minNights": 2
+                         *       }
+                         *     ]
+                         */
+                        minNightsByWeekday?: {
+                            /** @description 0 = Sunday … 6 = Saturday. */
+                            day?: number;
+                            minNights?: number;
+                        }[] | null;
+                        /**
+                         * Format: date-time
+                         * @description When Repull last stored these settings.
+                         */
+                        updatedAt?: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            /** @description `channel_not_supported` — the listing is not on a channel with calendar settings (today: Airbnb). `supported_channels` names them. Per-date stay rules for every channel are `PUT /v1/availability/{id}`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_listing_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Repull listing id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    defaultMinNights?: number;
+                    defaultMaxNights?: number;
+                    allowRequestsAboveMaxNights?: boolean;
+                    /** @description 0-24, 48, 72 or 168. */
+                    advanceNoticeHours?: number;
+                    allowRequestsInsideAdvanceNotice?: boolean;
+                    /** @description `null` = no limit. */
+                    bookingWindowDays?: number | null;
+                    allowRequestsBeyondBookingWindow?: boolean;
+                    preparationNights?: number;
+                    checkInDays?: number[];
+                    checkOutDays?: number[];
+                    /** @description One entry per weekday. `[]` clears them. */
+                    minNightsByWeekday?: {
+                        /** @description 0 = Sunday … 6 = Saturday. */
+                        day: number;
+                        minNights: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The settings Airbnb holds after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 4118 */
+                        listingId?: string;
+                        /**
+                         * @description The channel these settings belong to.
+                         * @enum {string}
+                         */
+                        channel?: "airbnb";
+                        /**
+                         * @description Shortest stay, in nights, unless a date sets its own.
+                         * @example 2
+                         */
+                        defaultMinNights?: number | null;
+                        /**
+                         * @description Longest stay, in nights, unless a date sets its own.
+                         * @example 30
+                         */
+                        defaultMaxNights?: number | null;
+                        /** @description Whether guests may still request a stay longer than `defaultMaxNights`. */
+                        allowRequestsAboveMaxNights?: boolean | null;
+                        /**
+                         * @description Notice a booking needs: 0-24, 48, 72 or 168 hours. Airbnb counts it back from 11:59 PM on the check-in day in the listing's time zone, so 0-23 is a same-day cutoff (`3` = same-day bookings until 9 PM); 24 and above means no same-day bookings.
+                         * @example 24
+                         */
+                        advanceNoticeHours?: number | null;
+                        /** @description Whether guests may still request to book inside the notice period. */
+                        allowRequestsInsideAdvanceNotice?: boolean | null;
+                        /**
+                         * @description How far ahead guests may book, in days. `null` when there is no limit (`bookingWindowUnlimited: true`) or none is stored.
+                         * @example 365
+                         */
+                        bookingWindowDays?: number | null;
+                        bookingWindowUnlimited?: boolean | null;
+                        /** @description Whether guests may request dates beyond the booking window. */
+                        allowRequestsBeyondBookingWindow?: boolean | null;
+                        /** @description Nights blocked before and after each stay. */
+                        preparationNights?: number | null;
+                        /** @description Weekdays a stay may start on. All seven = any day. */
+                        checkInDays?: number[] | null;
+                        /** @description Weekdays a stay may end on. All seven = any day. */
+                        checkOutDays?: number[] | null;
+                        /**
+                         * @description Minimum stay for stays starting on a given weekday.
+                         * @example [
+                         *       {
+                         *         "day": 5,
+                         *         "minNights": 2
+                         *       },
+                         *       {
+                         *         "day": 6,
+                         *         "minNights": 2
+                         *       }
+                         *     ]
+                         */
+                        minNightsByWeekday?: {
+                            /** @description 0 = Sunday … 6 = Saturday. */
+                            day?: number;
+                            minNights?: number;
+                        }[] | null;
+                        /**
+                         * Format: date-time
+                         * @description When Repull last stored these settings.
+                         */
+                        updatedAt?: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            /** @description `channel_not_supported` — the listing is not on a channel with calendar settings (today: Airbnb). `supported_channels` names them. Per-date stay rules for every channel are `PUT /v1/availability/{id}`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
