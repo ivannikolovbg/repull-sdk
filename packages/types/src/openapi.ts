@@ -187,6 +187,7 @@ export interface paths {
          *     | OwnerRez | ✓ | ✓ | – | ✓ | – | No cancel through OwnerRez's API; priced by the property's own rates; needs the `full` scope. |
          *     | Track | ✓ | ✓ | ✓ | ✓ | ✓ | Track decides Hold vs Confirmed from the property's channel mode; a set price on a Channel Key needs "Allow Custom Pricing"; a unit change needs `moveReasonId` on the connection; a date change re-prices at Track's current rates. |
          *     | CiiRUS | ✓ | ✓ | ✓ | ✓ | ✓ | A set price is the rent, with CiiRUS adding its taxes; no tentative holds. |
+         *     | Streamline | off | – | – | ✓ | ✓ | Quotes use Streamline's own price. Creating bookings through Repull is not switched on yet (`422 pms_write_unsupported`); Streamline's API has no change or cancel — do those in Streamline. |
          *
          *     Every PMS except Cloudbeds refuses group bookings, and every vacation-rental PMS refuses to change or cancel a booking that came from a channel (Airbnb, Booking.com, Vrbo…) — that is done on the channel.
          *
@@ -1015,7 +1016,7 @@ export interface paths {
          * Price a stay
          * @description Returns the full price breakdown for a stay — nightly total, length-of-stay discount, cleaning fee, pet and other fees, taxes, and the total. Works for every workspace.
          *
-         *     `pricingSource` says what the price is based on. `website`: the workspace has a booking website, and the quote is what a guest is charged there, with the site's markup, custom fees and tax overrides. `listing`: the workspace has no booking website (and no `website_id` was sent), so the quote is the host's own price for the listing: its nightly rates, length-of-stay discount, cleaning, pet and other fees, and its taxes. A listing-based quote does not include the guest fees a channel adds on its own side, such as Airbnb's or Booking.com's service fees, so it can be lower than the price a guest sees there.
+         *     `pricingSource` says what the price is based on. `website`: the workspace has a booking website, and the quote is what a guest is charged there, with the site's markup, custom fees and tax overrides. `listing`: the workspace has no booking website (and no `website_id` was sent), so the quote is the host's own price for the listing: its nightly rates, length-of-stay discount, cleaning, pet and other fees, and its taxes. A listing-based quote does not include the guest fees a channel adds on its own side, such as Airbnb's or Booking.com's service fees, so it can be lower than the price a guest sees there. `pms`: the listing is managed in a PMS that quotes its own stays (Streamline VRS), so the quote is the PMS's live price, and `provider` names the PMS.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
@@ -4886,6 +4887,7 @@ export interface paths {
          *     | OwnerRez | ✓ | ✓ | – | ✓ | – | No cancel through OwnerRez's API; priced by the property's own rates; needs the `full` scope. |
          *     | Track | ✓ | ✓ | ✓ | ✓ | ✓ | Track decides Hold vs Confirmed from the property's channel mode; a set price on a Channel Key needs "Allow Custom Pricing"; a unit change needs `moveReasonId` on the connection; a date change re-prices at Track's current rates. |
          *     | CiiRUS | ✓ | ✓ | ✓ | ✓ | ✓ | A set price is the rent, with CiiRUS adding its taxes; no tentative holds. |
+         *     | Streamline | off | – | – | ✓ | ✓ | Quotes use Streamline's own price. Creating bookings through Repull is not switched on yet (`422 pms_write_unsupported`); Streamline's API has no change or cancel — do those in Streamline. |
          *
          *     Every PMS except Cloudbeds refuses group bookings, and every vacation-rental PMS refuses to change or cancel a booking that came from a channel (Airbnb, Booking.com, Vrbo…) — that is done on the channel.
          *
@@ -9200,6 +9202,38 @@ export interface paths {
          *     A listing that is not on Airbnb returns `422 channel_not_supported`; a listing Airbnb does not let Repull write (API sync not switched on for it) returns `403 listing_not_api_connected`. Airbnb's refusals come back with Airbnb's reason.
          */
         patch: operations["update_listing_calendar_settings"];
+        trace?: never;
+    };
+    "/v1/connect/streamline/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Streamline VRS credentials for a Connect session
+         * @description Completes a credentials-pattern connection for Streamline VRS (Partner OLB) with the property manager's Streamline token pair and the distributor code they created for Repull.
+         *
+         *     **Before connecting.** The property manager finishes Streamline's onboarding wizard for Repull, which opts their units in to Repull and makes Streamline email them a **token key** and **token secret**. They also create a **distributor code** for Repull in Streamline → Distribution Manager → Distributors. `advertiserId` is only needed when Repull asks for it.
+         *
+         *     **What syncs.** Units opted in to Repull become listings (with descriptions, photos, amenities, rooms, house rules, fees and taxes) with their availability, rates and stay rules. Reservations are the bookings made through Repull's distributor code. Quotes come live from Streamline. Creating bookings in Streamline through Repull is not switched on yet; Streamline's API has no change or cancel, and no guest messaging.
+         *
+         *     **Tokens.** A Streamline token pair lasts 90 days; Repull renews it before it expires. A token renewed or revoked outside Repull stops working — connect again with the new pair.
+         *
+         *     The credentials are validated against Streamline before anything is stored, so a refused token returns `invalid_credentials` rather than creating a dead connection. On success only the credential fields below (plus the resolved `advertiserId` and the token's expiry date) are stored, and the first sync of listings and reservations is queued.
+         *
+         *     Reconnecting replaces the stored credentials on the workspace's existing Streamline connection — the `pmsConnectionId` stays the same.
+         *
+         *     No API key required when called with a `sessionId` — the session is the capability token.
+         */
+        post: operations["submitStreamlineCredentials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -19972,10 +20006,15 @@ export interface components {
             /** @description The booking website the stay was priced against. Null when `pricingSource` is `listing`. */
             websiteId?: string | null;
             /**
-             * @description What the price is based on. `website`: the workspace's booking website, with its markup, custom fees and tax overrides. `listing`: the host's own rates, fees and taxes for the listing (the workspace has no booking website). A listing price does not include the guest fees a channel such as Airbnb or Booking.com adds on its side.
+             * @description What the price is based on. `website`: the workspace's booking website, with its markup, custom fees and tax overrides. `listing`: the host's own rates, fees and taxes for the listing (the workspace has no booking website). `pms`: a live quote from the PMS that manages the listing (named in `provider`), at the PMS's own price. A listing or PMS price does not include the guest fees a channel such as Airbnb or Booking.com adds on its side.
              * @enum {string}
              */
-            pricingSource?: "website" | "listing";
+            pricingSource?: "website" | "listing" | "pms";
+            /**
+             * @description The PMS that priced the stay, when `pricingSource` is `pms` (e.g. `streamline`).
+             * @example streamline
+             */
+            provider?: string | null;
             /** Format: date */
             checkIn?: string;
             /** Format: date */
@@ -56536,6 +56575,140 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description `channel_not_supported` — the listing is not on a channel with calendar settings (today: Airbnb). `supported_channels` names them. Per-date stay rules for every channel are `PUT /v1/availability/{id}`. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitStreamlineCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "credentials": {
+                 *         "tokenKey": "a1b2c3…",
+                 *         "tokenSecret": "…",
+                 *         "distributorCode": "REPULL"
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Connect session id from `POST /v1/connect/streamline`. Omit when calling with your API key. */
+                    sessionId?: string;
+                    /**
+                     * @description Optional: what the app may change in Streamline, set before the first sync. Same shape as `PATCH /v1/connect/{provider}/write-policy`; switches you leave out keep the provider default.
+                     * @example {
+                     *       "reservations": {
+                     *         "api": false
+                     *       }
+                     *     }
+                     */
+                    writePolicy?: Record<string, never>;
+                    /** @description The Streamline token pair and distributor code. Snake_case spellings of these four fields are accepted too. */
+                    credentials: {
+                        /** @description Token key from Streamline's onboarding email. */
+                        tokenKey: string;
+                        /** @description Token secret from Streamline's onboarding email. */
+                        tokenSecret: string;
+                        /** @description The distributor code created for Repull in Streamline → Distribution Manager → Distributors. */
+                        distributorCode: string;
+                        /**
+                         * @description The property manager's advertiser id in Repull's Streamline partner feed. Only when Repull asks for it; otherwise it is resolved automatically.
+                         * @example 3b3ghi
+                         */
+                        advertiserId?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Credentials accepted, the connection stored and its first sync queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example streamline */
+                        provider?: string;
+                        connected?: boolean;
+                        /** @description Id of the stored connection. */
+                        pmsConnectionId?: string;
+                        /** @description False when an existing connection was updated. */
+                        created?: boolean;
+                        sessionId?: string | null;
+                        accountInfo?: {
+                            /**
+                             * @description The property manager's advertiser id in Repull's Streamline partner feed.
+                             * @example 3b3ghi
+                             */
+                            advertiserId?: string;
+                            /** @description The property manager's company name. */
+                            accountName?: string | null;
+                            /**
+                             * Format: date
+                             * @description The date the token pair expires. Repull renews it before then. Null when Streamline did not say.
+                             */
+                            tokenExpiresOn?: string | null;
+                        };
+                        /** @description Whether the first import of listings and reservations was queued. When it was not, the connection still stands and polling syncs it. */
+                        firstSync?: {
+                            queued?: boolean;
+                            error?: string;
+                        };
+                        writePolicy?: components["schemas"]["PmsWritePolicy"];
+                    };
+                };
+            };
+            /** @description `invalid_params`: a required credential is missing (`field` names it), or `credentials.advertiserId` is not one Streamline shows to Repull, or the token could not be matched to one property manager without `advertiserId`. Send `advertiserId` as Repull gave it to you. Nothing was stored. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_credentials`: Streamline refused the token key and secret. Check them against Streamline's onboarding email; a token renewed or revoked elsewhere stops working. Nothing was stored. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `invalid_params` on `credentials.advertiserId`: Streamline does not show the property manager's units to Repull yet. Finish Streamline's onboarding wizard and opt the units in to Repull, then connect again. Nothing was stored. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `network_error`: Streamline could not be reached or did not complete the check. Nothing was stored; retrying is safe. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `provider_unavailable`: Streamline connections are not available right now. Not a problem with your credentials. Nothing was stored. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
