@@ -2406,6 +2406,8 @@ export interface paths {
          *
          *     **Partial update:** every field is optional. Only the fields you send are written; absent fields are left untouched. `amenities` is a FULL replacement of the amenity set (omit to leave untouched, send `[]` to clear).
          *
+         *     **Everything a publish sends is settable here:** besides title, descriptions, amenities, address, occupancy, rooms, rates and policies, that includes the other description sections (`space`, `guestAccess`, `interactionWithGuests`, `neighborhoodOverview`, `transit`, `notes`), WiFi, house manual and directions (`details`), floor area, year built and floors (`details`), max stay, booking window, preparation time and advance notice (`stayRules`), pet fee and damage deposit (`policies`), last-minute and early-bird discounts (`pricing`), the check-in guide (`checkinGuide`), permit numbers (`permits`) and whether the listing's fees are copied to Booking.com (`policies.booking.copyFees`). A wrong value is refused with `422 invalid_params` naming the field, and nothing is written.
+         *
          *     **Multilingual:** send `locale` to say which language this copy is in (`it`, `pt-BR`, …). Canonical content is stored per locale, so each language keeps its own row instead of overwriting the English one. Omit it for English.
          *
          *     **Local write only — NOT a channel publish.** This mutates Repull's own copy of the content. It does NOT push to Airbnb, Booking.com or Vrbo; it marks the channels dirty so a later publish knows what changed. Distribution stays a separate explicit step: `POST /v1/listings/{id}/publish/airbnb`, `/publish/booking` or `/publish/vrbo` (each creates the listing on the channel, or updates the one already there). To change one channel only, use its own endpoints (`/v1/channels/airbnb/listings/{id}/…`, `/v1/channels/vrbo/listings/{id}/…`).
@@ -16480,7 +16482,7 @@ export interface components {
              * @example it
              */
             locale?: string;
-            /** @description Guest-facing title. Written to the listing name and the description row for `locale`. */
+            /** @description Guest-facing title. Written to the listing name, its public name (what Airbnb and Booking.com show) and the description row for `locale`. */
             title?: string | null;
             /** @description Alias for `title`. */
             name?: string | null;
@@ -16488,6 +16490,36 @@ export interface components {
             description?: string | null;
             /** @description Short summary / tagline. */
             summary?: string | null;
+            /**
+             * @description About the property ("Your property" on Airbnb). Stored per `locale`.
+             * @example Two bedrooms upstairs, an open kitchen and a balcony over the square.
+             */
+            space?: string | null;
+            /**
+             * @description What guests can use ("Guest access" on Airbnb). Stored per `locale`.
+             * @example The whole flat is yours; the storage room is locked.
+             */
+            guestAccess?: string | null;
+            /**
+             * @description How you are in touch during the stay ("Interaction with guests" on Airbnb). Stored per `locale`.
+             * @example Self check-in; we answer messages within the hour.
+             */
+            interactionWithGuests?: string | null;
+            /**
+             * @description The neighbourhood. Stored per `locale`.
+             * @example Cafes and the market are a two-minute walk away.
+             */
+            neighborhoodOverview?: string | null;
+            /**
+             * @description Getting around. Stored per `locale`.
+             * @example Metro line 2 stops at the corner.
+             */
+            transit?: string | null;
+            /**
+             * @description Other things to note. Stored per `locale`.
+             * @example The building has no lift.
+             */
+            notes?: string | null;
             /** @description FULL replacement of the amenity set. Accepts canonical keys as a string[] or structured rows. Omit to leave amenities untouched; send `[]` to clear them. */
             amenities?: string[] | {
                 amenityKey: string;
@@ -16545,6 +16577,82 @@ export interface components {
                  * @enum {string|null}
                  */
                 roomTypeCategory?: "entire_home" | "private_room" | "shared_room" | "hotel_room" | null;
+                /**
+                 * @description WiFi network name, sent to Airbnb with the listing details.
+                 * @example Casa-Guest
+                 */
+                wifiNetwork?: string | null;
+                /**
+                 * @description WiFi password, sent to Airbnb with the listing details.
+                 * @example sunny-loft-24
+                 */
+                wifiPassword?: string | null;
+                /**
+                 * @description House manual guests see after booking.
+                 * @example The boiler switch is in the hall cupboard.
+                 */
+                houseManual?: string | null;
+                /**
+                 * @description Directions to the property guests see after booking.
+                 * @example Enter through the blue gate on Rua Nova.
+                 */
+                directions?: string | null;
+                /** @description Floor area. `null` clears it. */
+                propertySize?: {
+                    /**
+                     * @description More than 0.
+                     * @example 85
+                     */
+                    value: number;
+                    /**
+                     * @example sqm
+                     * @enum {string}
+                     */
+                    unit: "sqft" | "sqm";
+                } | null;
+                /**
+                 * @description Year the building was built.
+                 * @example 1998
+                 */
+                yearBuilt?: number | null;
+                /**
+                 * @description Floors in the building.
+                 * @example 4
+                 */
+                numberOfFloors?: number | null;
+                /**
+                 * @description Floor the listing is on (0 = ground floor).
+                 * @example 2
+                 */
+                listingFloor?: number | null;
+            };
+            /** @description Booking rules other than the minimum stay. Only the fields you send are written; `null` clears one. Sent to Airbnb as its availability rules by the next Airbnb publish. */
+            stayRules?: {
+                /**
+                 * @description Longest stay, in nights.
+                 * @example 90
+                 */
+                maxNights?: number | null;
+                /**
+                 * @description How many days ahead a stay can be booked.
+                 * @example 365
+                 */
+                bookingWindowDays?: number | null;
+                /**
+                 * @description Nights blocked before and after each stay.
+                 * @example 1
+                 */
+                preparationDays?: number | null;
+                /**
+                 * @description Hours of notice a guest must give before check-in.
+                 * @example 24
+                 */
+                advanceNoticeHours?: number | null;
+                /**
+                 * @description Whether guests may still request a stay inside the notice window. Sent to Airbnb together with `advanceNoticeHours`, so set that too.
+                 * @example true
+                 */
+                allowRequestToBook?: boolean | null;
             };
             occupancy?: {
                 maxGuests?: number | null;
@@ -16716,6 +16824,26 @@ export interface components {
                 weeklyDiscount?: number | null;
                 /** @description A percentage, not a fraction: `20` is 20% off a stay of 28 nights or more. Values between 0 and 1 are refused, as for `weeklyDiscount`. */
                 monthlyDiscount?: number | null;
+                /**
+                 * @description A percentage off a stay booked at most `lastMinuteDays` days before check-in. Sent to Airbnb when both are set. `0` removes it.
+                 * @example 15
+                 */
+                lastMinuteDiscount?: number | null;
+                /**
+                 * @description Days before check-in within which `lastMinuteDiscount` applies.
+                 * @example 3
+                 */
+                lastMinuteDays?: number | null;
+                /**
+                 * @description A percentage off a stay booked at least `earlyBirdDays` days before check-in. Sent to Airbnb when both are set. `0` removes it.
+                 * @example 10
+                 */
+                earlyBirdDiscount?: number | null;
+                /**
+                 * @description Days before check-in from which `earlyBirdDiscount` applies.
+                 * @example 90
+                 */
+                earlyBirdDays?: number | null;
                 /** @description Guests covered by the nightly rate before `pricePerExtraGuest` applies. */
                 guestsIncluded?: number | null;
                 /** @description ISO 4217, e.g. `USD`. */
@@ -16738,6 +16866,16 @@ export interface components {
                 allowsPets?: boolean | null;
                 allowsSmoking?: boolean | null;
                 allowsEvents?: boolean | null;
+                /**
+                 * @description Pet fee per stay. Sent to Airbnb as its pet fee and to Booking.com where pets are allowed there. `0` removes it.
+                 * @example 25
+                 */
+                petFee?: number | null;
+                /**
+                 * @description Damage deposit, sent to Booking.com as its damage policy (Booking.com takes at most 300). The Airbnb security deposit is `pricing.securityDeposit`.
+                 * @example 200
+                 */
+                damageDeposit?: number | null;
                 /**
                  * @description Quiet-hours window start, e.g. "22:00". Distributed to Airbnb by the publish path.
                  * @example 22:00
@@ -16768,8 +16906,37 @@ export interface components {
                         /** @example 360 */
                         maxDays?: number | null;
                     } | null;
+                    /**
+                     * @description `false` stops copying the listing's fees (cleaning fee, pet fee) to the Booking.com property, for a property whose charges you manage elsewhere. `true` or `null` copies them again on the next Booking.com publish. Same setting as `copy_fees` when the property was created.
+                     * @example false
+                     */
+                    copyFees?: boolean | null;
                 } | null;
             };
+            /** @description The check-in guide for `locale`. `steps` is a FULL replacement: omit `checkinGuide` to leave it, send `steps: []` to clear the stored guide (an empty guide never clears Airbnb's). The next Airbnb publish edits Airbnb's steps in place, so a step keeps its photo there. */
+            checkinGuide?: {
+                steps: {
+                    /** @example Front gate */
+                    title?: string | null;
+                    /** @example Enter code 2468 on the keypad by the gate. */
+                    description: string;
+                }[];
+            };
+            /** @description Permit, licence or registration numbers. FULL replacement: omit to leave them, send `[]` to clear. Each one is in force: Booking.com gets the numbers as the property licence; Airbnb updates the number on the registration it already has for that `regulatoryBody`. */
+            permits?: {
+                /** @example 12345/AL */
+                number: string;
+                /**
+                 * @description Who issued it, as Airbnb names the regulatory body. Needed for Airbnb.
+                 * @example lisbon
+                 */
+                regulatoryBody?: string | null;
+                /**
+                 * @description Airbnb's regulation type, when the body has several.
+                 * @example registration
+                 */
+                regulationType?: string | null;
+            }[];
             /** @description Photo set — full replacement by default (pass `photosMode: "append"` to add after existing photos, or `[]` to clear; omit to leave untouched). Each entry is a hosted image URL (string) or a structured ref. URL-ingest only: the URL is persisted and attached to the listing in order — the OTA push downloads it at publish time. Binary/multipart upload is a follow-up. A non-empty array with no valid http(s) URL is reported in `deferred` (existing photos left untouched). */
             photos?: (string | {
                 /**
