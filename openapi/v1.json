@@ -14292,7 +14292,70 @@
               "bathrooms": {
                 "type": "number",
                 "nullable": true,
-                "description": "Decimal, e.g. 1.5."
+                "description": "Decimal, e.g. 1.5 (0 to 20, in halves). Booking.com: the room gets this many bathrooms (a half bathroom counts as one); when it already has that many, Booking.com's own bathrooms (and where they are) are left alone. Send `bathroomDetails` to say what they are.",
+                "example": 2
+              },
+              "maxAdults": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 1,
+                "maximum": 100,
+                "description": "Max adults, at most `maxGuests`. Booking.com: the room's max adults (an RLO rate is priced for up to this many). `null`: same as `maxGuests`, which is what Booking.com gets when this is not set.",
+                "example": 4
+              },
+              "maxChildren": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Max children (ages 3-17), at most `maxGuests`. Booking.com: the room's max children. `null`: the Booking.com room keeps its own value.",
+                "example": 2
+              },
+              "bathroomDetails": {
+                "type": "array",
+                "nullable": true,
+                "maxItems": 20,
+                "description": "The bathrooms, one entry each. Booking.com: the room gets exactly these (it replaces Booking.com's list). `[]` = no bathrooms; `null` clears it, so only `bathrooms` (the count) is sent.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "shared"
+                      ]
+                    },
+                    "location": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "ensuite",
+                        "next_door",
+                        "down_the_hall",
+                        "opposite_the_room",
+                        "in_the_hallway",
+                        "other",
+                        "inside_the_unit",
+                        null
+                      ],
+                      "description": "Optional. A shared bathroom cannot be `ensuite`."
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "type": "private",
+                    "location": "ensuite"
+                  },
+                  {
+                    "type": "shared",
+                    "location": "down_the_hall"
+                  }
+                ]
               }
             }
           },
@@ -14384,6 +14447,144 @@
                   "type": "boolean",
                   "nullable": true
                 }
+              }
+            }
+          },
+          "vrbo": {
+            "type": "object",
+            "nullable": true,
+            "description": "The fields only Vrbo shows, stored with the listing and sent by `POST /v1/listings/{id}/publish/vrbo` (a creation, or a push onto a listing already on Vrbo). Partial: a key you send replaces that field, `null` removes it, a key you leave out keeps its value; `amenities` and `roomDescriptions` are replaced whole. The whole object is checked before anything is written; a refusal names the field (`vrbo.amenities`, …). Field-by-field map: https://repull.dev/docs/channels/vrbo/listing-content#vrbo-field-map.",
+            "properties": {
+              "propertyName": {
+                "type": "string",
+                "nullable": true,
+                "example": "202 Creekside",
+                "description": "Vrbo's internal \"Property name\" — hosts see it, guests never do. Without it Vrbo gets the listing `title`."
+              },
+              "description": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 10000,
+                "description": "The Vrbo description, when it differs from the listing's own `description` (at least 200 characters; a paragraph naming another platform is left out, as Vrbo refuses it). Without it Vrbo gets `description`, then the summary sections. `policies.houseRules` follows it under HOUSE RULES unless it already contains them."
+              },
+              "story": {
+                "type": "object",
+                "nullable": true,
+                "description": "Vrbo's \"Your story\".",
+                "properties": {
+                  "aboutYou": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "\"About you\"."
+                  },
+                  "whyThisProperty": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "\"Why this neighbourhood / property\"."
+                  },
+                  "uniqueBenefits": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "\"What makes it unique\"."
+                  }
+                }
+              },
+              "additionalInfo": {
+                "type": "object",
+                "nullable": true,
+                "description": "Vrbo's \"Additional info\" texts.",
+                "properties": {
+                  "property": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 1000,
+                    "description": "Amenities › Additional info."
+                  },
+                  "bedrooms": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 200,
+                    "description": "Rooms and spaces › Bedrooms additional info."
+                  },
+                  "bathrooms": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 200,
+                    "description": "Rooms and spaces › Bathrooms additional info."
+                  }
+                }
+              },
+              "minimumAge": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 1,
+                "maximum": 99,
+                "example": 18,
+                "description": "Minimum age of the main guest. `null` removes it."
+              },
+              "customRules": {
+                "type": "array",
+                "nullable": true,
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "description": "Vrbo's own house rules (at most 3, shown in Vrbo's house rules). The listing's full `policies.houseRules` text follows the Vrbo description under HOUSE RULES (Vrbo has no other free-text place for it), unless the description already contains it."
+              },
+              "amenities": {
+                "type": "object",
+                "nullable": true,
+                "description": "Vrbo amenity fields by group and Vrbo field id — the ids Vrbo's own property editor uses, as `GET /v1/channels/vrbo/listings/{id}/amenities` lists them (`id`, `type`, `options`, `shownWhen`). A checkbox takes `true`/`false`; a choice one of its `options` (`\"yes\"`, `\"no\"`, `\"free\"`, `\"8\"`, …); a description box text. They win over what the listing's `amenities` map to: ticking one option of a Vrbo option group (e.g. `outdoorSpace:yes:outdoorAreasGroup:balcony`) un-ticks the options the mapping guessed in that group. Covers amenity descriptions (`garage:description`), location and view (`locationAndView`), local attractions, check-out instructions (`checkoutInstructions`), Wi-Fi speed, dining seats, emergency exit instructions (`homeSafety.instructions`) and the rest. Vrbo checks each id and value when it is written and answers per field in the publish job.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                "example": {
+                  "outdoor": {
+                    "outdoorSpace": "yes",
+                    "outdoorSpace:yes:outdoorAreasGroup:balcony": true,
+                    "outdoorSpace:yes:outdoorAreasGroup:balcony:description": "Two private balconies with mountain views."
+                  },
+                  "climateControl": {
+                    "fireplace": true,
+                    "fireplace:description": "Fireplace in the bright, open living area."
+                  },
+                  "checkoutInstructions": {
+                    "lockTheDoors": true,
+                    "instructionOne": "Please check your belongings before you leave."
+                  }
+                }
+              },
+              "roomDescriptions": {
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Room description by room name (`rooms[].roomName`), shown on the Vrbo room of the same name. Vrbo can replace a room description but not clear it."
+              },
+              "showExactLocation": {
+                "type": "boolean",
+                "nullable": true,
+                "description": "Show guests the exact location (else an area)."
+              },
+              "parkingDirections": {
+                "type": "string",
+                "nullable": true,
+                "description": "Parking directions in Vrbo's welcome guide."
               }
             }
           },
@@ -14538,6 +14739,27 @@
                     "nullable": true,
                     "description": "`false` keeps pets — and the pet fee — off Booking.com while `allowsPets` stays true for Airbnb and the other channels. The next Booking.com publish sets the property to \"pets not allowed\" and removes any pet fee (`PETFEE`) from it. `true` allows pets on Booking.com only. `null` clears the override, so Booking.com follows `allowsPets` again.",
                     "example": false
+                  },
+                  "advanceBooking": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "How far ahead guests can book on Booking.com. `minHours`: at least this many hours before arrival (0 to 8640). `maxDays`: at most this many days ahead (1 to 360, Booking.com's limit). A field you leave out keeps its value; `null` in a field clears it; `advanceBooking: null` clears both, so Booking.com follows the listing's Airbnb settings again. Sent by the next `POST /v1/listings/{id}/publish/booking` and kept by every calendar push after it.",
+                    "properties": {
+                      "minHours": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 8640,
+                        "example": 24
+                      },
+                      "maxDays": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 360,
+                        "example": 360
+                      }
+                    }
                   }
                 }
               }
@@ -17006,7 +17228,92 @@
                 "sellable": {
                   "type": "boolean",
                   "description": "The channel sells this plan on this room now."
+                },
+                "pricingType": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    "standard",
+                    "rlo",
+                    "obp",
+                    "los",
+                    null
+                  ],
+                  "description": "Booking.com: how this room-rate is priced — `standard` (one price), `rlo` (one price with occupancy offsets), `obp` (a price per occupancy), `los` (a price per length of stay). Null when the plan is not sold on the room."
                 }
+              }
+            }
+          },
+          "pricingType": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "standard",
+              "rlo",
+              "obp",
+              "los",
+              "mixed",
+              null
+            ],
+            "description": "Booking.com: the pricing type of the plan's room-rates; `mixed` when its rooms differ, null when it is sold on none. Change it with PATCH `pricingType`."
+          },
+          "pricingTypeChange": {
+            "type": "object",
+            "description": "Only on the answer to a PATCH that sent `pricingType`: what changed on each room. Booking.com removes a room-rate's prices when its pricing type changes, so `pricesRemoved: true` means the prices must be sent again.",
+            "properties": {
+              "from": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "standard",
+                  "rlo",
+                  "obp",
+                  "los",
+                  "mixed",
+                  null
+                ]
+              },
+              "to": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "rlo",
+                  "obp",
+                  "los"
+                ]
+              },
+              "rooms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "listingId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "pricesRemoved": {
+                "type": "boolean"
+              },
+              "nextStep": {
+                "type": "string",
+                "nullable": true,
+                "example": "Booking.com removed this rate plan's prices on the rooms that changed. Send the prices again: PUT /v1/availability/{propertyId} with the nights and prices, or change the calendar so Repull pushes it."
               }
             }
           },
@@ -17233,6 +17540,27 @@
           },
           "propertyId": {
             "type": "string"
+          },
+          "pricingType": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "rlo",
+              "obp",
+              "los"
+            ],
+            "description": "Booking.com: switch every room-rate of the plan to this pricing type. **Booking.com removes the existing prices of each room-rate that changes type** — send `confirm: true`, then send the prices again. `obp` and `los` work only where Booking.com has enabled them for the property.",
+            "example": "standard"
+          },
+          "maxOccupancy": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "With `pricingType: \"rlo\"` only: the occupancy the single price is for (at most the room's max adults). Default: the room's max adults.",
+            "example": 2
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Required as `true` with a `pricingType` that changes a room-rate: you accept that Booking.com removes its prices. Without it the request is refused with `422 confirmation_required` and nothing is sent."
           }
         },
         "additionalProperties": true
@@ -19311,8 +19639,81 @@
       },
       "BookingRoomRenameRequest": {
         "type": "object",
-        "description": "Body of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. Send `unitNameId` or `name` (or both, naming the same name). Any other field is refused: prices, availability and restrictions are never sent from here.",
+        "description": "Body of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. Send any of: a new name (`unitNameId` or `name`, optionally with `unitTypeId`); the room's occupancy (`maxGuests`, `maxAdults`, `maxChildren`); its bathrooms (`bathrooms` as a count, or `bathroomDetails` as the layout). Any other field is refused: prices, availability and restrictions are never sent from here.",
         "properties": {
+          "maxGuests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Max guests in the room.",
+            "example": 6
+          },
+          "maxAdults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Max adults, at most max guests. Booking.com prices an RLO rate for up to this many adults.",
+            "example": 4
+          },
+          "maxChildren": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Max children (ages 3-17), at most max guests. Infants are left as they are.",
+            "example": 2
+          },
+          "bathrooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "How many bathrooms the room has. Booking.com's existing bathrooms (and where they are) are kept; private ones are added or the last ones removed to reach the count. Send this or `bathroomDetails`.",
+            "example": 2
+          },
+          "bathroomDetails": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "The room's bathrooms, exactly: replaces what Booking.com has. `[]` removes them all. Send this or `bathrooms`.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "shared"
+                  ]
+                },
+                "location": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    "ensuite",
+                    "next_door",
+                    "down_the_hall",
+                    "opposite_the_room",
+                    "in_the_hallway",
+                    "other",
+                    "inside_the_unit",
+                    null
+                  ],
+                  "description": "Optional. A shared bathroom cannot be `ensuite`. Booking.com allows some locations only for some room types and says so when it refuses one."
+                }
+              }
+            },
+            "example": [
+              {
+                "type": "private",
+                "location": "ensuite"
+              },
+              {
+                "type": "private",
+                "location": "inside_the_unit"
+              }
+            ]
+          },
           "unitNameId": {
             "type": "integer",
             "description": "Booking.com unit name id, from `GET …/rooms/{roomId}/names`.",
@@ -19400,6 +19801,153 @@
                 "type": "string",
                 "nullable": true,
                 "example": "1"
+              }
+            }
+          }
+        }
+      },
+      "BookingRoomSettingsResponse": {
+        "type": "object",
+        "description": "A Booking.com room's occupancy and bathrooms, read live from Booking.com (after the change, on a PATCH).",
+        "properties": {
+          "hotelId": {
+            "type": "string",
+            "example": "17319836"
+          },
+          "listingId": {
+            "type": "string",
+            "example": "30084"
+          },
+          "roomId": {
+            "type": "string",
+            "example": "1731983601"
+          },
+          "occupancy": {
+            "type": "object",
+            "properties": {
+              "maxGuests": {
+                "type": "integer",
+                "nullable": true,
+                "example": 3
+              },
+              "maxAdults": {
+                "type": "integer",
+                "nullable": true,
+                "example": 2
+              },
+              "maxChildren": {
+                "type": "integer",
+                "nullable": true,
+                "example": 1
+              },
+              "maxInfants": {
+                "type": "integer",
+                "nullable": true,
+                "example": 1
+              }
+            }
+          },
+          "bathrooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "type": {
+                  "type": "string",
+                  "example": "private"
+                },
+                "location": {
+                  "type": "string",
+                  "nullable": true,
+                  "example": "ensuite"
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "occupancy",
+                "bathrooms"
+              ]
+            },
+            "description": "PATCH only: what reached Booking.com. Empty when the room already had these values."
+          },
+          "errors": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "PATCH only: a part Booking.com refused while another part landed, with Booking.com's reason."
+          },
+          "storedOnListingId": {
+            "type": "string",
+            "nullable": true,
+            "description": "PATCH only: the listing that owns this room now stores the same values, so `POST /v1/listings/{id}/publish/booking` keeps them. Null when no listing in this workspace owns the room."
+          },
+          "previous": {
+            "type": "object",
+            "description": "PATCH only: the occupancy and bathrooms before the change."
+          }
+        }
+      },
+      "BookingPropertyRenameRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 255,
+            "description": "The property name guests see on Booking.com. 3–255 characters, no emoji, none of `| < >`, not all capitals.",
+            "example": "Maple Road Apartments"
+          }
+        }
+      },
+      "BookingPropertyRenameResponse": {
+        "type": "object",
+        "properties": {
+          "hotelId": {
+            "type": "string",
+            "example": "17319836"
+          },
+          "listingId": {
+            "type": "string",
+            "example": "30084"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name Booking.com holds now, read back.",
+            "example": "Maple Road Apartments"
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "`false`: the property already had this name; nothing was sent."
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "The name was read back from Booking.com after the change."
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "Repull's stored copy of the property name was updated."
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "nullable": true
               }
             }
           }
@@ -38919,6 +39467,77 @@
             "$ref": "#/components/responses/ChannelActionUnavailable"
           }
         }
+      },
+      "patch": {
+        "operationId": "rename_booking_property",
+        "summary": "Rename a Booking.com property",
+        "description": "Change the property name guests see on Booking.com. Only the name is sent (Booking.com's Property API) — never rooms, prices or availability.\n\n`id` is a **Repull listing id**: the property is the one this listing is on (send `?hotel_id=` when it is on several; without it such a listing is refused with `409 ambiguous_booking_mapping`).\n\nThe name is checked against Booking.com's rules before anything is sent: 3–255 characters, no emoji, none of `| < >`, and not all capitals (`422 invalid_params` naming `name`). Booking.com's own refusal comes back as `422 booking_rejected` with its reason. The property is read back and the name it now holds is returned; Repull's stored copy is updated. Sending the name it already has changes nothing (`changed: false`).\n\nTo name a property when you create it, send `name` to `POST /v1/channels/booking/setup` `create-property`.\n\nRefusals: `422 invalid_params`, `422 booking_rejected`, `422 not_available_on_extranet` (property connected through the Extranet login), `409 ambiguous_booking_mapping`, `403 listing_inactive`, `404 not_found`.",
+        "tags": [
+          "Booking.com"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Repull listing id — NOT a Booking.com hotel id."
+          },
+          {
+            "name": "hotel_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Booking.com hotel id, when the listing is on more than one property."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingPropertyRenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The name Booking.com holds now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPropertyRenameResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "description": "Booking.com did not answer, or accepted the name but did not read back with it (`upstream_error`)."
+          }
+        }
       }
     },
     "/v1/channels/booking/reservations": {
@@ -39060,7 +39679,7 @@
       "post": {
         "operationId": "booking_setup",
         "summary": "Booking.com property setup actions",
-        "description": "**Official Booking.com connection only (raw Booking.com data).** Every action uses Booking.com's own property management API, so it works only for properties on the official Booking.com connection. An action on a `property_id` connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.\n\nAction-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.\n\n## Opening a property\n\n- `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. The listing's cleaning fee and pet fee are copied to the property as Booking.com charges (a pet fee only when the listing allows pets); send `copy_fees: false` to create it without them and set its charges yourself with `PUT /v1/channels/booking/charges` — later publishes then leave its charges alone. Returns 201.\n- `add-room` — add another room type (and its sellable product) to a property (`listing_id`, `property_id`). Returns 201.\n- `add-unit` — raise the number of identical units on an existing room (`listing_id`, `property_id`, `room_id`).\n- `advance` — run Booking.com's readiness check for a property (`property_id`) and, when it passes, open it. Returns `checked`, `opened`, `sellable` and `blockers` — Booking.com's own reasons it cannot open yet.\n\n## Account and policy steps\n\n- `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below.\n- `check-legal-status` — always `404`. A legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, and nothing records which workspace registered which entity, so no entity can be shown to be yours. `create-property` resolves it for you.\n- `check-readiness` — whether a property is ready to open (`property_id`): `ready` and `blockers`, without trying to open it.\n- `open-property` — open the property for sale (`property_id`). Refused with `422 booking_rejected` naming the blockers when it is not ready.\n- `set-contacts` — set property contacts (`property_id`, `contacts` in Booking.com's Contacts API shape; at most one carries the `general` profile).\n- `set-policies` — add a cancellation policy (`property_id`, `policyCode`, optional `prepaymentRequired`). House rules, pets, children and the damage deposit are `POST /v1/channels/booking/content` with `type: \"settings\"`.\n\n## Three things about Booking.com that cost real money\n\n**A newly created property is NOT sellable.** Booking.com opens it only when its readiness check passes, and the check names what is missing — a main photo still processing, no availability, a licence the region requires. The response always reports `status: \"being_built\"` and `sellable: false`, never a guess, with the reasons in `warnings`. Resolve them, then `advance`.\n\n**A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: create a rate plan with `POST /v1/listings/{id}/rate-plans` (or reactivate one with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `{\"active\": true}`), then add the room again. More rate plans (non-refundable, breakfast, a derived discount) are created the same way.\n\n**Room names are Booking.com's.** Travellers see one of Booking.com's standard names (\"Two-Bedroom Apartment\"), chosen from the listing's bedrooms. The listing's own name is kept as the operator-side reference, never shown to guests.\n\n## The legal entity is resolved, not asked for\n\nA property is created against the legal entity Booking.com contracts with, invoices and pays. You do not normally send one:\n\n1. If this workspace already creates properties under a legal entity, that one is reused. A second is never registered.\n2. If it has none and the request carries `legal_entity` (`company_name`, `legal_contact_name`, `legal_contact_email`), one is registered and used. Booking.com emails the legal contact a contract; creation only succeeds once it is signed.\n3. If it has none and no `legal_entity`, the request is refused with `422 legal_entity_required` naming the fields — a contracted company is never invented.\n\n`legal_entity_id` overrides all of that. An id that already carries another workspace's properties is refused with `403 legal_entity_not_yours` before anything is created.\n\n## What you do not control\n\nProperties are created against Booking's **production** target only. A test-target property cannot be sold through and there is no route back from one, so `target` is not a parameter — sending it changes nothing.\n\nThe property category comes from the listing's property type (Apartment when it has none; Holiday home, Villa or Chalet when it says so). The initial room count is 1. Latitude and longitude come from the listing and are adjusted slightly to clear Booking.com's duplicate detection — send the property's true position on the listing and do not pre-adjust it yourself.\n\nThe listing's name, check-in/check-out times, currency, capacity and price come from the listing. Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.\n\n## Guards\n\nEvery action that takes a `property_id` requires a property connected to this workspace; any other id returns `404 not_found`. Every action that takes a `listing_id` requires a listing in this workspace; any other id returns `404 not_found`.\n\n`create-property` refuses a listing with no coordinates (`422 missing_coordinates`) before anything is created — creating a Booking.com property cannot be undone.\n\n`create-property` is subject to the same published-listing gate as the dashboard: no plan, or the plan's listing limit reached, returns `403 billing_error` with `used` and `limit`, and nothing is created.\n\nReturns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.\n\nIf a property is created and a later step fails, the response is `422 booking_create_partial` carrying `property_id`. The property EXISTS. Do not retry `create-property`, which would open a second one — continue with `add-room` and `advance`.",
+        "description": "**Official Booking.com connection only (raw Booking.com data).** Every action uses Booking.com's own property management API, so it works only for properties on the official Booking.com connection. An action on a `property_id` connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.\n\nAction-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.\n\n## Opening a property\n\n- `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. The listing's cleaning fee and pet fee are copied to the property as Booking.com charges (a pet fee only when the listing allows pets); send `copy_fees: false` to create it without them and set its charges yourself with `PUT /v1/channels/booking/charges` — later publishes then leave its charges alone. Returns 201.\n\n  **Full setup in one call.** `create-property` also takes `name`, `property_category`, `occupancy` (max guests / adults / children, bedrooms, beds, bathrooms and the bathroom layout), `rooms` (rooms and beds), `advance_booking` (`min_hours`, `max_days`), `pricing_type` (+ `max_occupancy` for `rlo`) and `accepted_payment_types`. Everything is checked before anything is created. Occupancy, rooms and the advance booking window are saved on the listing first, so the room is built from them and every later publish keeps them. Booking.com takes these in separate calls, so the answer lists each one in `steps` (`listing_content`, `property`, `contacts`, `invoice_details`, `accepted_payment_types`, `room`, `bathrooms`, `rate_plan`, `room_rate`, `pricing_type`, `calendar`, `advance_booking`, `open`) with `ok` and Booking.com's reason when it refused. A step that fails after the property exists does not undo it: it is listed with `ok: false` and in `warnings`, and can be retried on its own (`PATCH …/rooms/{roomId}`, `PATCH …/rate-plans/{ratePlanId}`, `POST /v1/channels/booking/content`, `PUT /v1/listings/{id}/content` + publish). Payments by Booking.com cannot be switched off through any Booking.com API — only in the Extranet or by your Booking.com account manager.\n- `add-room` — add another room type (and its sellable product) to a property (`listing_id`, `property_id`). Returns 201.\n- `add-unit` — raise the number of identical units on an existing room (`listing_id`, `property_id`, `room_id`).\n- `advance` — run Booking.com's readiness check for a property (`property_id`) and, when it passes, open it. Returns `checked`, `opened`, `sellable` and `blockers` — Booking.com's own reasons it cannot open yet.\n\n## Account and policy steps\n\n- `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below.\n- `check-legal-status` — always `404`. A legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, and nothing records which workspace registered which entity, so no entity can be shown to be yours. `create-property` resolves it for you.\n- `check-readiness` — whether a property is ready to open (`property_id`): `ready` and `blockers`, without trying to open it.\n- `open-property` — open the property for sale (`property_id`). Refused with `422 booking_rejected` naming the blockers when it is not ready.\n- `set-contacts` — set property contacts (`property_id`, `contacts` in Booking.com's Contacts API shape; at most one carries the `general` profile).\n- `set-policies` — add a cancellation policy (`property_id`, `policyCode`, optional `prepaymentRequired`). House rules, pets, children and the damage deposit are `POST /v1/channels/booking/content` with `type: \"settings\"`.\n\n## Three things about Booking.com that cost real money\n\n**A newly created property is NOT sellable.** Booking.com opens it only when its readiness check passes, and the check names what is missing — a main photo still processing, no availability, a licence the region requires. The response always reports `status: \"being_built\"` and `sellable: false`, never a guess, with the reasons in `warnings`. Resolve them, then `advance`.\n\n**A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: create a rate plan with `POST /v1/listings/{id}/rate-plans` (or reactivate one with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `{\"active\": true}`), then add the room again. More rate plans (non-refundable, breakfast, a derived discount) are created the same way.\n\n**Room names are Booking.com's.** Travellers see one of Booking.com's standard names (\"Two-Bedroom Apartment\"), chosen from the listing's bedrooms. The listing's own name is kept as the operator-side reference, never shown to guests.\n\n## The legal entity is resolved, not asked for\n\nA property is created against the legal entity Booking.com contracts with, invoices and pays. You do not normally send one:\n\n1. If this workspace already creates properties under a legal entity, that one is reused. A second is never registered.\n2. If it has none and the request carries `legal_entity` (`company_name`, `legal_contact_name`, `legal_contact_email`), one is registered and used. Booking.com emails the legal contact a contract; creation only succeeds once it is signed.\n3. If it has none and no `legal_entity`, the request is refused with `422 legal_entity_required` naming the fields — a contracted company is never invented.\n\n`legal_entity_id` overrides all of that. An id that already carries another workspace's properties is refused with `403 legal_entity_not_yours` before anything is created.\n\n## What you do not control\n\nProperties are created against Booking's **production** target only. A test-target property cannot be sold through and there is no route back from one, so `target` is not a parameter — sending it changes nothing.\n\nThe property category comes from `property_category`, else the listing's existing Booking.com property, else the listing's property type (Apartment when it has none; Holiday home, Villa or Chalet when it says so). The initial room count is 1. Latitude and longitude come from the listing and are adjusted slightly to clear Booking.com's duplicate detection — send the property's true position on the listing and do not pre-adjust it yourself.\n\nThe property name comes from `name`, else the listing's guest title. Check-in/check-out times, currency, capacity and price come from the listing. Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.\n\n## Guards\n\nEvery action that takes a `property_id` requires a property connected to this workspace; any other id returns `404 not_found`. Every action that takes a `listing_id` requires a listing in this workspace; any other id returns `404 not_found`.\n\n`create-property` refuses a listing with no coordinates (`422 missing_coordinates`) before anything is created — creating a Booking.com property cannot be undone.\n\n`create-property` is subject to the same published-listing gate as the dashboard: no plan, or the plan's listing limit reached, returns `403 billing_error` with `used` and `limit`, and nothing is created.\n\nReturns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.\n\nIf a property is created and a later step fails, the response is `422 booking_create_partial` carrying `property_id`. The property EXISTS. Do not retry `create-property`, which would open a second one — continue with `add-room` and `advance`.",
         "tags": [
           "Booking.com"
         ],
@@ -39132,6 +39751,148 @@
                       "legal_contact_email"
                     ],
                     "additionalProperties": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255,
+                    "description": "`create-property`: the property name guests see on Booking.com. Default: the listing's guest title. 3–255 characters, no emoji, none of `| < >`, not all capitals. Rename later with `PATCH /v1/channels/booking/properties/{id}`. `propertyName` is accepted as an alias.",
+                    "example": "Maple Road Apartments"
+                  },
+                  "property_category": {
+                    "type": "integer",
+                    "description": "`create-property`: Booking.com property category, e.g. 201 Apartment, 220 Holiday home, 213 Villa, 228 Chalet, 206 Resort. It decides the room's type (an Apartment property gets an Apartment room). Default: the category of the Booking.com property this listing is already on, else the listing's property type. `propertyCategory` is accepted as an alias.",
+                    "example": 220
+                  },
+                  "occupancy": {
+                    "type": "object",
+                    "description": "`create-property`: saved on the listing first (as `PUT /v1/listings/{id}/content` `occupancy` would), then the room is created from it. Same fields and rules as there.",
+                    "properties": {
+                      "maxGuests": {
+                        "type": "integer",
+                        "example": 6
+                      },
+                      "maxAdults": {
+                        "type": "integer",
+                        "description": "At most `maxGuests`. Default: `maxGuests`.",
+                        "example": 4
+                      },
+                      "maxChildren": {
+                        "type": "integer",
+                        "example": 2
+                      },
+                      "bedrooms": {
+                        "type": "integer",
+                        "example": 2
+                      },
+                      "beds": {
+                        "type": "integer",
+                        "example": 3
+                      },
+                      "bathrooms": {
+                        "type": "number",
+                        "example": 2
+                      },
+                      "bathroomDetails": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "private",
+                                "shared"
+                              ]
+                            },
+                            "location": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "example": [
+                          {
+                            "type": "private",
+                            "location": "ensuite"
+                          },
+                          {
+                            "type": "private",
+                            "location": "inside_the_unit"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "rooms": {
+                    "type": "array",
+                    "description": "`create-property`: the listing's rooms and the beds in each — what the Booking.com room's bedrooms and beds are built from. Saved on the listing first; same shape as `PUT /v1/listings/{id}/content` `rooms` (a full replacement).",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "example": [
+                      {
+                        "roomType": "bedroom",
+                        "beds": [
+                          {
+                            "bedType": "queen_bed",
+                            "quantity": 1
+                          }
+                        ]
+                      },
+                      {
+                        "roomType": "bedroom",
+                        "beds": [
+                          {
+                            "bedType": "single_bed",
+                            "quantity": 2
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "advance_booking": {
+                    "type": "object",
+                    "description": "`create-property`: how far ahead guests can book on Booking.com, saved on the listing (`policies.booking.advanceBooking`) and sent once the rate plan exists. `min_hours` 0–8640, `max_days` 1–360. `advanceBooking` (with `minHours` / `maxDays`) is accepted as an alias.",
+                    "properties": {
+                      "min_hours": {
+                        "type": "integer",
+                        "example": 24
+                      },
+                      "max_days": {
+                        "type": "integer",
+                        "example": 360
+                      }
+                    }
+                  },
+                  "pricing_type": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "rlo",
+                      "obp",
+                      "los"
+                    ],
+                    "description": "`create-property`: pricing type of the first room-rate, set as it is created (no price exists yet, so nothing is lost). `rlo` = one price with occupancy offsets, for up to `max_occupancy` (default: the room's max adults). `obp` and `los` only where Booking.com has enabled them for the property. Default: Booking.com's (`standard`). Change it later with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `pricingType` (which removes that rate's prices). `pricingType` is accepted as an alias.",
+                    "example": "standard"
+                  },
+                  "max_occupancy": {
+                    "type": "integer",
+                    "description": "`create-property` with `pricing_type: \"rlo\"` only. `maxOccupancy` is accepted as an alias.",
+                    "example": 4
+                  },
+                  "accepted_payment_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "description": "`create-property`: the payment methods the property accepts, as Booking.com payment type codes (developers.booking.com, \"Booking.com payment type codes\"); written to the property's settings (`accepted_payment_types`). The same block can be changed later with `POST /v1/channels/booking/content` `type: \"settings\"`. **Payments by Booking.com itself cannot be switched off through any Booking.com API** — only in the Extranet or by your Booking.com account manager. `acceptedPaymentTypes` is accepted as an alias.",
+                    "example": [
+                      1,
+                      2,
+                      3
+                    ]
                   },
                   "copy_fees": {
                     "type": "boolean",
@@ -53469,7 +54230,7 @@
       "post": {
         "operationId": "publishListingToVrbo",
         "summary": "Create or update a listing on Vrbo",
-        "description": "**A listing not yet on Vrbo** is created there; **a listing already linked to a Vrbo listing** gets its content pushed onto that listing (`mode: update`, below).\n\nCreates the listing on Vrbo in the host's connected Vrbo account, from the listing's content: title and description, property type, rooms and beds, amenities, photos, house rules (guests, minimum age, children, pets, smoking, events), check-in and check-out times, minimum stay, advance notice and booking window, the nightly price, cleaning, pet and extra-guest fees, the cancellation policy and the licence number. Vrbo's automatic new-listing discount is turned off so the listing sells at your prices.\n\n**It is a job.** Vrbo's onboarding takes 5–15 minutes (photos go up one at a time), so this answers `202` with `job.jobId`. Poll `GET /v1/listings/{id}/publish/vrbo?jobId=` for each finished step. When Vrbo has published the listing, that read links the new Vrbo unit to the listing with calendar sync on and queues the whole calendar (prices, availability, minimum stay) to Vrbo: **keep polling until `linked` is true.**\n\n**Which account.** A workspace with one Vrbo account needs nothing. With several, name it with `accountId` (`\"vrbo:13\"`, as the connection id). An account connected with messaging access is refused with `403 vrbo_messaging_access`.\n\n**Missing content** (street address, city, photos, nightly price, description) is refused with `422 listing_incomplete` naming what is missing. A run that failed part-way leaves an unpublished Vrbo property: publishing again completes it instead of creating a second one.\n\n**Update (listing already on Vrbo).** Write the content with `PUT /v1/listings/{id}/content`, then publish: the listing's content is pushed onto its existing Vrbo listing, section by section — headline and description, property type, amenities, house rules (check-in/out, guests, children, pets, smoking, events), booking settings (instant book, minimum stay, notice, booking window), cancellation policy, cleaning/pet/extra-guest fees, the base rate (with the unit's markup) and the weekly and monthly stay discounts over the booking window (`rates`; the nights keep the prices Vrbo has). Rates and the base rate share Vrbo's calendar quota with the listing's calendar push: when it is writing, those steps wait for it (up to 3 minutes) and try once more, else they end `failed` with `vrbo_calendar_busy` — publish again later. Each write is partial (a field the content has no value for is left alone) and is read back from Vrbo. Rooms, photos and permits are not replaced on an existing listing (`skipped` says so): edit them with `/v1/channels/vrbo/listings/{id}/rooms`, `…/photos` and `…/permits`. It is a job too (a few minutes: Vrbo calls are spaced ~3 s apart per account): poll `GET ?jobId=` — each entry of `job.sections` has its `status`, Vrbo's refusals and what Vrbo stored. Limit it with `sections` (e.g. `[\"descriptions\", \"fees\"]`); name the Vrbo listing with `vrboListingNumber` when the listing is linked to several. One push per listing at a time (`409 vrbo_push_running`). Needs full access (`403 vrbo_messaging_access` otherwise).\n\nPrices, availability and minimum stay per night always go through the calendar: `PUT /v1/availability/{propertyId}`.",
+        "description": "**A listing not yet on Vrbo** is created there; **a listing already linked to a Vrbo listing** gets its content pushed onto that listing (`mode: update`, below).\n\nCreates the listing on Vrbo in the host's connected Vrbo account, from the listing's content: title (the headline) and description, property type, rooms and beds (bathroom types, living-room sofa beds), amenities, photos with their captions, house rules (guests, minimum age, children, pets, smoking, events), check-in and check-out times, minimum stay, advance notice and booking window, the nightly price, cleaning, pet and extra-guest fees, the cancellation policy and the licence number. Vrbo's automatic new-listing discount is turned off so the listing sells at your prices.\n\n**It is a job.** Vrbo's onboarding takes 5–15 minutes (photos go up one at a time), so this answers `202` with `job.jobId`. Poll `GET /v1/listings/{id}/publish/vrbo?jobId=` for each finished step. When Vrbo has published the listing, that read links the new Vrbo unit to the listing with calendar sync on and queues the whole calendar (prices, availability, minimum stay) to Vrbo: **keep polling until `linked` is true.** The same read then starts `followUp`: the push of the fields only Vrbo shows (`vrbo` in the listing content). The field-by-field map is at https://repull.dev/docs/channels/vrbo/listing-content#vrbo-field-map.\n\n**Which text goes where.** Headline: `title` (10–80 characters; Vrbo refuses `|`). Internal property name: `vrbo.propertyName` (else the title). Description: `vrbo.description` when sent, else the listing's `description`, else the listing's summary sections.\n\n**Which account.** A workspace with one Vrbo account needs nothing. With several, name it with `accountId` (`\"vrbo:13\"`, as the connection id). An account connected with messaging access is refused with `403 vrbo_messaging_access`.\n\n**Missing content** (street address, city, photos, nightly price, description) is refused with `422 listing_incomplete` naming what is missing. A run that failed part-way leaves an unpublished Vrbo property: publishing again completes it instead of creating a second one.\n\n**Update (listing already on Vrbo).** Write the content with `PUT /v1/listings/{id}/content`, then publish: the listing's content is pushed onto its existing Vrbo listing, section by section — headline and description, property type, amenities, house rules (check-in/out, guests, children, pets, smoking, events), booking settings (instant book, minimum stay, notice, booking window), cancellation policy, cleaning/pet/extra-guest fees, the base rate (with the unit's markup) and the weekly and monthly stay discounts over the booking window (`rates`; the nights keep the prices Vrbo has). Rates and the base rate share Vrbo's calendar quota with the listing's calendar push: when it is writing, those steps wait for it (up to 3 minutes) and try once more, else they end `failed` with `vrbo_calendar_busy` — publish again later. Each write is partial (a field the content has no value for is left alone) and is read back from Vrbo. The fields only Vrbo shows — sent as `vrbo` in `PUT /v1/listings/{id}/content` — are pushed too: the internal property name (`details`), the minimum age and custom rules (`house-rules`), the host's own Vrbo amenity values (`amenities`), `story`, `additional-info`, `location` and the welcome guide (`checkin-guide`); the security deposit goes as `protection`. **Rooms** are pushed only when named (`sections: [\"rooms\"]`): the bedrooms and their beds, the bathroom types (full / half), and living rooms or offices with beds (a sofa bed) are made to match the listing's rooms. Photos and permits are not replaced on an existing listing (`skipped` says so): edit them with `/v1/channels/vrbo/listings/{id}/photos` and `…/permits`. It is a job too (a few minutes: Vrbo calls are spaced ~3 s apart per account): poll `GET ?jobId=` — each entry of `job.sections` has its `status`, Vrbo's refusals and what Vrbo stored. Limit it with `sections` (e.g. `[\"descriptions\", \"fees\"]`); name the Vrbo listing with `vrboListingNumber` when the listing is linked to several. One push per listing at a time (`409 vrbo_push_running`). Needs full access (`403 vrbo_messaging_access` otherwise).\n\nPrices, availability and minimum stay per night always go through the calendar: `PUT /v1/availability/{propertyId}`.",
         "tags": [
           "Listings"
         ],
@@ -53512,10 +54273,16 @@
                         "cancellation",
                         "fees",
                         "pricing",
-                        "rates"
+                        "rates",
+                        "story",
+                        "additional-info",
+                        "location",
+                        "checkin-guide",
+                        "protection",
+                        "rooms"
                       ]
                     },
-                    "description": "Update only: push just these sections (default: all of them)."
+                    "description": "Update only: push just these sections (default: all of them except `rooms`, which is pushed only when named)."
                   },
                   "vrboListingNumber": {
                     "type": "string",
@@ -53635,6 +54402,33 @@
                           "type": "string",
                           "nullable": true,
                           "description": "POST only: set when an unfinished Vrbo property of this listing is completed instead of starting a new one."
+                        },
+                        "followUp": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Creation, once `linked`: the push that writes what the creation itself does not — the listing's `vrbo` fields (Vrbo amenity values, Additional info, story, custom rules, welcome guide), living rooms with beds and room descriptions. Poll it with its `jobId`; `null` `jobId` with no `error` means there was nothing more to write. When it could not start (`error`, e.g. Vrbo paused the account), the next read of the creation starts it.",
+                          "properties": {
+                            "jobId": {
+                              "type": "string",
+                              "nullable": true,
+                              "example": "vrbo_push_33_1797553937593"
+                            },
+                            "sections": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "example": [
+                                "amenities",
+                                "additional-info",
+                                "rooms",
+                                "story"
+                              ]
+                            },
+                            "error": {
+                              "type": "string"
+                            }
+                          }
                         },
                         "sections": {
                           "type": "array",
@@ -53929,6 +54723,33 @@
                           "type": "string",
                           "nullable": true,
                           "description": "POST only: set when an unfinished Vrbo property of this listing is completed instead of starting a new one."
+                        },
+                        "followUp": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Creation, once `linked`: the push that writes what the creation itself does not — the listing's `vrbo` fields (Vrbo amenity values, Additional info, story, custom rules, welcome guide), living rooms with beds and room descriptions. Poll it with its `jobId`; `null` `jobId` with no `error` means there was nothing more to write. When it could not start (`error`, e.g. Vrbo paused the account), the next read of the creation starts it.",
+                          "properties": {
+                            "jobId": {
+                              "type": "string",
+                              "nullable": true,
+                              "example": "vrbo_push_33_1797553937593"
+                            },
+                            "sections": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "example": [
+                                "amenities",
+                                "additional-info",
+                                "rooms",
+                                "story"
+                              ]
+                            },
+                            "error": {
+                              "type": "string"
+                            }
+                          }
                         },
                         "sections": {
                           "type": "array",
@@ -102482,7 +103303,7 @@
       "patch": {
         "operationId": "update_listing_rate_plan",
         "summary": "Update a rate plan",
-        "description": "Changes what you send. **Booking.com:** `name`; `derived` (merged into the current settings; a standalone plan other than the calendar plan becomes derived with `parentRatePlanId` and `adjustPercent`); `mealPlan` and `cancellationPolicy` (applied on every room the plan is sold on); `listingIds` (the full set of linked listings: new ones are linked, missing ones unlinked); `active` (`false` deactivates like DELETE, `true` reactivates and links the plan to its rooms again).\n\nThe calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.\n\n**Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`.",
+        "description": "Changes what you send. **Booking.com:** `name`; `derived` (merged into the current settings; a standalone plan other than the calendar plan becomes derived with `parentRatePlanId` and `adjustPercent`); `mealPlan` and `cancellationPolicy` (applied on every room the plan is sold on); `listingIds` (the full set of linked listings: new ones are linked, missing ones unlinked); `active` (`false` deactivates like DELETE, `true` reactivates and links the plan to its rooms again); `pricingType` (`standard`, `rlo`, `obp`, `los`, with `maxOccupancy` for `rlo`) on every room the plan is sold on.\n\n**Changing the pricing type removes the plan's prices on Booking.com.** Booking.com deletes the existing prices of each room-rate whose pricing type changes. Send `\"confirm\": true` to go ahead; without it the request is refused with `422 confirmation_required` and nothing is sent. The answer's `pricingTypeChange` says which rooms changed and `pricesRemoved`; send the prices again afterwards (`PUT /v1/availability/{propertyId}`). `rlo` is one price with occupancy offsets (Booking.com sets it with the room-rate's max occupancy — the room's max adults unless you send `maxOccupancy`); `obp` and `los` work only where Booking.com has enabled them for the property (otherwise `422 booking_rejected` with Booking.com's reason). Sending the type a room already has changes nothing.\n\nThe calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.\n\n**Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`.",
         "tags": [
           "Rate plans"
         ],
@@ -102631,10 +103452,77 @@
       }
     },
     "/v1/channels/booking/properties/{id}/rooms/{roomId}": {
+      "get": {
+        "operationId": "get_booking_room",
+        "summary": "Get a Booking.com room's occupancy and bathrooms",
+        "description": "The room's max guests, adults, children and infants and its bathrooms, read live from Booking.com.\n\n`id` is a **Repull listing id**; `roomId` is the Booking.com `roomId` from `GET /v1/channels/booking/properties/{id}/rooms`.",
+        "tags": [
+          "Booking.com"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Repull listing id — NOT a Booking.com hotel id."
+          },
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Booking.com room id."
+          },
+          {
+            "name": "hotel_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Booking.com hotel id, when the listing is on more than one property."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room's occupancy and bathrooms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRoomSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
       "patch": {
         "operationId": "rename_booking_room",
-        "summary": "Rename a Booking.com room",
-        "description": "Give a Booking.com room a new name, and optionally a new unit type, without touching anything else. Only the name (and, for a type change, the type) is sent to Booking.com: never prices, availability or restrictions.\n\n`id` is a **Repull listing id** (as on `GET /v1/channels/booking/properties/{id}/rooms`); `roomId` is the Booking.com `roomId` from that endpoint. Any room of the listing's property can be renamed.\n\nBooking.com names rooms from a fixed list per unit type, not free text. Send `unitNameId`, or `name` with the exact text of a name. `GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names` lists the names the room can take. A name that states a bedroom count (\"Two-Bedroom Apartment\", \"Studio Apartment\" = none) must match the room's bedrooms on Booking.com.\n\nTo change the unit type too, send `unitTypeId` with a name of that type. Booking.com changes the type on the same room; the room's beds and sub-rooms stay as they are.\n\nAfter the change the room is read back from Booking.com and the name it now holds is returned. Repull's stored copy of the room is updated, so `GET …/rooms` shows the new name. Sending the name the room already has changes nothing (`changed: false`).\n\nRefusals: `409 room_name_taken` (another room of the property has this name), `422 invalid_unit_name` (not a name for this unit type or bedroom count; `valid_values` lists the right ones), `422 invalid_unit_type`, `422 not_available_on_extranet` (property connected through the Extranet login), `403 insufficient_access` (Booking.com refused Repull access to the property's rooms), `403 listing_inactive`, `409 ambiguous_booking_mapping` (listing on several properties: pass `?hotel_id=`), `422 booking_rejected`.",
+        "summary": "Change a Booking.com room: name, occupancy, bathrooms",
+        "description": "Change a Booking.com room's name (and unit type), its occupancy (max guests, adults, children) and its bathrooms, without touching anything else. Send any combination.\n\n## Occupancy and bathrooms\n\n`maxGuests`, `maxAdults` and `maxChildren` go to the room's occupancy on Booking.com; adults and children can't be more than guests, and infants stay as they are. `bathrooms` sets how many bathrooms the room has, keeping the ones Booking.com already has and where they are; `bathroomDetails` sets the exact list (`[{\"type\": \"private\", \"location\": \"ensuite\"}]`, `[]` for none). The room is read back and the answer is what Booking.com holds (`BookingRoomSettingsResponse`). The same values are stored on the listing that owns the room (`storedOnListingId`), so a later `POST /v1/listings/{id}/publish/booking` sends them again instead of reverting them. To set them on the listing first and publish later, use `PUT /v1/listings/{id}/content` with `occupancy.maxAdults`, `occupancy.maxChildren`, `occupancy.bathroomDetails`.\n\nWhen one part lands and Booking.com refuses another, the answer is 200 with `errors` naming the refused part and Booking.com's reason; when nothing lands it is `422 booking_rejected`.\n\n## Name\n\nGive a Booking.com room a new name, and optionally a new unit type, without touching anything else. Only the name (and, for a type change, the type) is sent to Booking.com: never prices, availability or restrictions.\n\n`id` is a **Repull listing id** (as on `GET /v1/channels/booking/properties/{id}/rooms`); `roomId` is the Booking.com `roomId` from that endpoint. Any room of the listing's property can be renamed.\n\nBooking.com names rooms from a fixed list per unit type, not free text. Send `unitNameId`, or `name` with the exact text of a name. `GET /v1/channels/booking/properties/{id}/rooms/{roomId}/names` lists the names the room can take. A name that states a bedroom count (\"Two-Bedroom Apartment\", \"Studio Apartment\" = none) must match the room's bedrooms on Booking.com.\n\nTo change the unit type too, send `unitTypeId` with a name of that type. Booking.com changes the type on the same room; the room's beds and sub-rooms stay as they are.\n\nAfter the change the room is read back from Booking.com and the name it now holds is returned. Repull's stored copy of the room is updated, so `GET …/rooms` shows the new name. Sending the name the room already has changes nothing (`changed: false`).\n\nRefusals: `409 room_name_taken` (another room of the property has this name), `422 invalid_unit_name` (not a name for this unit type or bedroom count; `valid_values` lists the right ones), `422 invalid_unit_type`, `422 not_available_on_extranet` (property connected through the Extranet login), `403 insufficient_access` (Booking.com refused Repull access to the property's rooms), `403 listing_inactive`, `409 ambiguous_booking_mapping` (listing on several properties: pass `?hotel_id=`), `422 booking_rejected`.",
         "tags": [
           "Booking.com"
         ],
@@ -102679,11 +103567,18 @@
         },
         "responses": {
           "200": {
-            "description": "The room as Booking.com now holds it",
+            "description": "The room as Booking.com now holds it: `BookingRoomRenameResponse` for a name change, `BookingRoomSettingsResponse` (plus the rename fields when both were sent) for occupancy / bathrooms",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookingRoomRenameResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BookingRoomRenameResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BookingRoomSettingsResponse"
+                    }
+                  ]
                 }
               }
             }
