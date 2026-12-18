@@ -10455,7 +10455,7 @@ export interface components {
             /** @enum {string} */
             direction?: "inbound" | "outbound";
             /**
-             * @description Delivery state. Inbound messages are `received`. An outbound message is `sending` while it is handed to the channel, `queued` when the channel was busy and Repull is still delivering it in the background (Vrbo), `sent` once the channel accepted it, or `failed`. Only `sent` (or `received`) means the guest can see it. A change from `queued` is sent as `conversation.message.status_changed`.
+             * @description Delivery state. Inbound messages are `received`. An outbound message is `sending` while it is handed to the channel, `queued` when the channel was busy and Repull is still delivering it in the background (Vrbo), `sent` once the channel accepted it, or `failed`. Only `sent` (or `received`) means the guest can see it. A change from `queued` or `sending` is sent as `conversation.message.status_changed`.
              * @enum {string}
              */
             status?: "received" | "sending" | "queued" | "sent" | "failed";
@@ -13715,7 +13715,7 @@ export interface components {
              */
             address: string | null;
         };
-        /** @description Payload for `conversation.message.status_changed`: a message you sent changed delivery status after the send call returned — a Vrbo reply accepted as `queued` (`202`) was delivered (`sent`) or gave up (`failed`). */
+        /** @description Payload for `conversation.message.status_changed`: a message you sent changed delivery status after the send call returned — a Vrbo reply accepted as `queued` (`202`), or a Booking.com reply sent through an Extranet connection (`sending`), was delivered (`sent`) or not (`failed`, with `statusReason`). */
         ConversationMessageStatusChangedPayload: {
             /**
              * @description The conversation (`GET /v1/conversations/{id}`).
@@ -13734,6 +13734,11 @@ export interface components {
             status: "sent" | "failed";
             /** @description Why it `failed`, in plain words. `null` when `sent`. */
             statusReason: string | null;
+            /**
+             * @description The channel the message was sent on, e.g. `vrbo`, `booking`, `tokeet`.
+             * @example booking
+             */
+            channel?: string;
         };
         /** @description A message you sent was delivered or gave up after the send call returned. Update the message you show from `status` and `statusReason`. */
         ConversationMessageStatusChangedEvent: {

@@ -2201,7 +2201,7 @@
               "sent",
               "failed"
             ],
-            "description": "Delivery state. Inbound messages are `received`. An outbound message is `sending` while it is handed to the channel, `queued` when the channel was busy and Repull is still delivering it in the background (Vrbo), `sent` once the channel accepted it, or `failed`. Only `sent` (or `received`) means the guest can see it. A change from `queued` is sent as `conversation.message.status_changed`."
+            "description": "Delivery state. Inbound messages are `received`. An outbound message is `sending` while it is handed to the channel, `queued` when the channel was busy and Repull is still delivering it in the background (Vrbo), `sent` once the channel accepted it, or `failed`. Only `sent` (or `received`) means the guest can see it. A change from `queued` or `sending` is sent as `conversation.message.status_changed`."
           },
           "statusReason": {
             "type": "string",
@@ -8520,7 +8520,7 @@
           "status",
           "statusReason"
         ],
-        "description": "Payload for `conversation.message.status_changed`: a message you sent changed delivery status after the send call returned — a Vrbo reply accepted as `queued` (`202`) was delivered (`sent`) or gave up (`failed`).",
+        "description": "Payload for `conversation.message.status_changed`: a message you sent changed delivery status after the send call returned — a Vrbo reply accepted as `queued` (`202`), or a Booking.com reply sent through an Extranet connection (`sending`), was delivered (`sent`) or not (`failed`, with `statusReason`).",
         "properties": {
           "conversationId": {
             "type": "string",
@@ -8544,6 +8544,11 @@
             "type": "string",
             "nullable": true,
             "description": "Why it `failed`, in plain words. `null` when `sent`."
+          },
+          "channel": {
+            "type": "string",
+            "example": "booking",
+            "description": "The channel the message was sent on, e.g. `vrbo`, `booking`, `tokeet`."
           }
         }
       },
