@@ -2163,7 +2163,7 @@ export interface paths {
          *
          *     `description` is not an accepted field: Airbnb composes the public description from the sections (`summary`, `space`, `access`, …) and ignores a directly-supplied one.
          *
-         *     **A 200 does not by itself mean the change was applied.** On an established listing Airbnb LOCKS host-managed description fields — the write returns 200, reports them as locked, and applies nothing for them. The response reports `blockedFields`: the fields YOU sent that Airbnb dropped. `blockedFields: []` is what a landed write looks like; a non-empty list is still a 200 (the other fields really were written) with a `message` naming what was not. Reporting that as a clean success is the bug behind "the description does not push to Airbnb".
+         *     **A 200 does not by itself mean the change was applied.** Airbnb LOCKS a description field from API updates once the host edits it on Airbnb — the write returns 200, reports it as locked, and applies nothing for it. The response reports `blockedFields`: the fields YOU sent that Airbnb dropped. `blockedFields: []` is what a landed write looks like; a non-empty list is still a 200 (the other fields really were written) with a `message` naming what was not and a `fix`. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. Reporting that as a clean success is the bug behind "the description does not push to Airbnb".
          *
          *     This writes to AIRBNB. To write Repull's own canonical copy — the content a later publish distributes — use `PUT /v1/listings/{id}/content` with `locale`.
          *
@@ -2467,7 +2467,7 @@ export interface paths {
          *
          *     `result.warnings[]` lists steps that failed WITHOUT failing the publish — optional work the push carried on past. They were previously swallowed, so the only sign of one was a listing that was somehow not quite right afterwards. A publish can be `published: true` and still carry warnings; read them before concluding nothing needs doing.
          *
-         *     `result.lockedFields` names the fields Airbnb will not let this listing change at all. They are not retryable by anyone: Airbnb answers 200 and applies nothing. `GET /v1/channels/airbnb/listings/{id}` reports the same list up front.
+         *     `result.lockedFields` names the fields Airbnb has locked on this listing because the host edited them on Airbnb. Retrying unchanged does not help: Airbnb answers 200 and applies nothing. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. `GET /v1/channels/airbnb/listings/{id}` reports the same list up front.
          *
          *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. Checkout tasks reach Airbnb as its before-checkout requests: a `lock_up` task becomes `lockUp`, and the other tasks (towels, trash, turning things off, keys, additional requests) become lines of `requestsBeforeCheckout` — `GET /v1/channels/airbnb/listings/{id}/checkout-guide` shows the result, `PUT …/checkout-guide` sets them directly. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
          *
@@ -3820,11 +3820,11 @@ export interface paths {
         };
         /**
          * Get Airbnb listing details
-         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity — plus the check-in method (`checkInOption`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb refuses to change on this listing**.
+         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity — plus the check-in method (`checkInOption`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb has locked from API updates on this listing**.
          *
          *     **Pure DB read** from the local mirror, one entry per Airbnb connection.
          *
-         *     Read `lockedFields` before a content write. Airbnb does not refuse a write to a locked attribute: it returns 200, reports the attribute as locked, and applies nothing — which is why a write can look successful and change nothing. 1,180 of 5,917 synced listings carry at least one locked attribute.
+         *     Read `lockedFields` before a content write. Airbnb does not refuse a write to a locked attribute: it returns 200, reports the attribute as locked, and applies nothing — which is why a write can look successful and change nothing. Airbnb locks an attribute when the host edits it on Airbnb. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          */
@@ -9236,6 +9236,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/channels/booking/host-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the Booking.com host profile on many properties
+         * @description Apply one host profile to several Booking.com properties, or to all of them, in one call. The body takes the same fields as `PUT /v1/channels/booking/properties/{id}/host-profile` (left-out fields stay as they are), plus exactly one of:
+         *
+         *     - `propertyIds`: Booking.com hotel ids (`hotelId` in `GET /v1/channels/booking/properties`);
+         *     - `listingIds`: Repull listing ids, each resolved to its property;
+         *     - `all: true`: every Booking.com property connected to this workspace.
+         *
+         *     Booking.com takes host profiles one property at a time, so Repull works on the properties in parallel and answers once all are done, with one result per property: `applied` (with `changed`, the parts written; `[]` when the property already matched), `failed` (with `errors`, Booking.com's reasons and request ids, and `changed`, what did land) or `skipped` (under `all: true`, a property Repull cannot change through the API: one connected through the Extranet login, or one with an inactive listing; `reason` says which). A property you named that cannot be changed is `failed`, not `skipped`.
+         *
+         *     The call is idempotent: running it again sends only what still differs, so it is safe to retry after a timeout or to rerun after fixing a failed property. `photoUrl` is downloaded once and uploaded to every property; a bad URL is refused (`422 photo_fetch_failed`) before any property is touched. Invalid fields are refused the same way.
+         */
+        put: operations["bulk_update_booking_host_profile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/properties/{id}/host-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a Booking.com property's host profile
+         * @description Read the host profile Booking.com shows on the property page, live from Booking.com: the host or company name, whether it is a company, whether the host lives on site, the built / renovated / renting-since dates, the host photo or logo, the languages spoken, and the host messages per language.
+         *
+         *     `messages` is keyed by message type, then by Booking.com language code: `aboutHost` (Booking.com's `owner_info`, "about the host" or "about the company"), `neighbourhood` (`neighborhood_info`), `welcome` (`welcome_message`) and `familyTips` (Booking.com family tips). The shape is the same as the `PUT` body, so a read can be edited and sent back.
+         *
+         *     A property with no host profile yet answers with `profileExists: false` and empty fields, not an error.
+         *
+         *     The trader (professional host) declaration is not part of any Booking.com connectivity API; it is set in the Booking.com Extranet.
+         *
+         *     Refusals: `403 listing_inactive`, `422 not_available_on_extranet` (property connected through the Extranet login), `403 insufficient_access` (Booking.com refused Repull access to the property).
+         */
+        get: operations["get_booking_host_profile"];
+        /**
+         * Set a Booking.com property's host profile
+         * @description Change the host profile of one Booking.com property. Every field is optional: **fields you leave out stay as they are** on Booking.com, and so do message languages you leave out.
+         *
+         *     - `nameOrCompany`, `isCompanyProfile`, `hostLocation` (`onsite` / `offsite`), `builtDate`, `renovatedDate`, `rentingSince` (dates as `YYYY-MM-DD`; Booking.com cannot clear a date once set).
+         *     - `languagesSpoken`: Booking.com language codes, e.g. `["en-gb", "sv"]`. Replaces the list; `[]` clears it.
+         *     - `photoUrl`: an image URL Repull downloads and uploads as the host photo or company logo; `null` removes the photo.
+         *     - `messages`: `{ "aboutHost": { "en-gb": "…", "sv": "…" }, "neighbourhood": { … } }`. Types: `aboutHost` (Booking.com `owner_info`), `neighbourhood` (`neighborhood_info`), `welcome` (`welcome_message`), `familyTips` (Booking.com family tips). One message per type and language, at most 2,000 characters. A language set to `null` or `""` removes that message; a type set to `null` removes it in every language. Languages are Booking.com codes: `en-gb` or `en-us`, not `en`.
+         *
+         *     Only what differs from Booking.com's current profile is sent, so repeating a request changes nothing (`changed: []`). The answer is the profile as Booking.com holds it afterwards, plus `changed`, the parts that were written.
+         *
+         *     To apply the same profile to many properties, or all of them, use `PUT /v1/channels/booking/host-profile`.
+         *
+         *     Refusals: `422 invalid_params` (checked before anything is sent; `valid_values` lists the accepted language codes), `422 photo_fetch_failed` (the photo URL could not be downloaded), `422 booking_rejected` (Booking.com refused; `message` is its reason, `booking_ruid` its request id, `changed` what did land and `errors` each refused part), `403 listing_inactive`, `403 insufficient_access`, `409 ambiguous_booking_mapping` (pass `?hotel_id=`), `422 not_available_on_extranet`.
+         */
+        put: operations["update_booking_host_profile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/properties/{id}/host-profile/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a Booking.com host photo or company logo
+         * @description Set the host photo (or company logo) on one Booking.com property's host profile. Send the image's URL: Repull downloads it and uploads it to Booking.com, replacing the current photo. JPEG or PNG at a public URL, up to 15 MB; Booking.com refuses images that are too small (`422 booking_rejected`, "image pixel size too small"). For a file on your machine, get a URL first with `POST /v1/listings/{id}/photos/upload-url`.
+         *
+         *     `photoUrl` in the answer is Booking.com's own copy, resized by Booking.com.
+         *
+         *     The same can be done with `photoUrl` on `PUT …/host-profile`, or for many properties with `PUT /v1/channels/booking/host-profile`.
+         */
+        put: operations["upload_booking_host_photo"];
+        post?: never;
+        /**
+         * Remove a Booking.com host photo or company logo
+         * @description Remove the host photo or company logo from one Booking.com property's host profile. Nothing else in the profile changes. Removing a photo that is not there changes nothing (`changed: []`).
+         */
+        delete: operations["delete_booking_host_photo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -14278,7 +14377,7 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             /**
-             * @description Fields Airbnb will NOT let you change on this listing — `property_type_category`, `name`, `check_in_option`, `summary`, `space`, individual amenities, … Airbnb does not refuse a write to a locked field: it returns 200, reports the field as locked, and applies nothing. Check this before a content write; `[]` means nothing is known to be locked. Recorded at sync time, so a lock added on Airbnb since the last sync will show up on the write instead (as `blockedFields` in the response).
+             * @description Fields Airbnb has locked from API updates on this listing — `property_type_category`, `name`, `check_in_option`, `summary`, `space`, individual amenities, … Airbnb locks a field when the host edits it on Airbnb (pricing and availability are never locked). It does not refuse a write to a locked field: it returns 200, reports the field as locked, and applies nothing. Check this before a content write; `[]` means nothing is known to be locked. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. Recorded at sync time, so a lock added or removed on Airbnb since the last sync shows up on the write instead (as `blockedFields` in the response).
              * @example [
              *       "name",
              *       "summary",
@@ -16983,11 +17082,13 @@ export interface components {
              */
             channelStatusDetail?: string | null;
             /**
-             * @description Fields the channel will not let this listing change. **Airbnb only** — present on the `airbnb` entry and absent on every other channel, because no other channel has the concept.
+             * @description Fields the channel has locked from API updates on this listing. **Airbnb only** — present on the `airbnb` entry and absent on every other channel, because no other channel has the concept. Airbnb locks a field when the host edits it on Airbnb; pricing and availability are never locked.
              *
              *     Airbnb does not refuse a write to a locked field: the request returns 200, reports the field as locked, and applies nothing. So a write to one of these looks exactly like a write that worked. Read this before you let a user edit — it is here, rather than only on `GET /v1/channels/airbnb/listings/{id}`, because this is the endpoint a listing editor already calls.
              *
              *     Empty for a listing with nothing locked, and for one that has not synced since we began recording them — the two are not distinguished, because a caller acts the same way on both. This is what Airbnb last told us, not a promise: a lock can appear between syncs, which is why a publish result also reports `lockedFields`.
+             *
+             *     The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973.
              * @example [
              *       "name",
              *       "property_type_category"
@@ -18393,6 +18494,212 @@ export interface components {
                     /** @description The occupancy rules this rate plan holds on Booking.com — what `PUT /v1/channels/booking/availability` with `type: "derived-pricing"` writes, in the same terms (`percentage: -10` is 10% less). Empty when the rate plan has none; `null` when `source` is `mirror`. The price for a party of `persons` is the nightly price plus `additional` (or changed by `percentage`), on every night. */
                     occupancyPricing?: components["schemas"]["BookingOccupancyRule"][] | null;
                 }[];
+            }[];
+        };
+        /** @description Host messages by type, then by Booking.com language code. `aboutHost` = Booking.com `owner_info` ("about the host" / "about the company"), `neighbourhood` = `neighborhood_info`, `welcome` = `welcome_message`, `familyTips` = Booking.com family tips. One message per type and language, at most 2,000 characters. Languages: ar, bg, ca, cs, da, de, el, en-gb, en-us, es, es-ar, es-mx, et, fi, fr, he, hi, hr, hu, id, is, it, ja, ka, ko, lt, lv, ms, nl, no, pl, pt-br, pt-pt, ro, ru, sk, sl, sr, sv, th, tl, tr, uk, vi, zh-cn, zh-tw. */
+        BookingHostMessages: {
+            /**
+             * @example {
+             *       "en-gb": "We are a family-run company renting apartments across Stockholm since 2015.",
+             *       "sv": "Vi är ett familjeföretag som hyr ut lägenheter i Stockholm sedan 2015."
+             *     }
+             */
+            aboutHost?: {
+                [key: string]: string;
+            };
+            /**
+             * @example {
+             *       "en-gb": "Quiet street, five minutes from the metro."
+             *     }
+             */
+            neighbourhood?: {
+                [key: string]: string;
+            };
+            welcome?: {
+                [key: string]: string;
+            };
+            familyTips?: {
+                [key: string]: string;
+            };
+        };
+        /** @description A Booking.com property's host profile, read live from Booking.com (`GET /v1/channels/booking/properties/{id}/host-profile`). */
+        BookingHostProfile: {
+            /**
+             * @description Repull listing id echoed back.
+             * @example 30084
+             */
+            listingId?: string;
+            /**
+             * @description Booking.com hotel id of the property.
+             * @example 17319836
+             */
+            hotelId?: string;
+            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+            otherHotelIds?: string[];
+            /** @description `false` when the property has no host profile on Booking.com yet; the fields below are then empty. */
+            profileExists?: boolean;
+            /**
+             * @description The host's name, or the company name.
+             * @example Acme Stays
+             */
+            nameOrCompany?: string | null;
+            /** @description `true`: a company (name + logo); `false`: a person. */
+            isCompanyProfile?: boolean | null;
+            /**
+             * @description Whether the host lives at or next to the property.
+             * @enum {string|null}
+             */
+            hostLocation?: "onsite" | "offsite" | null;
+            /**
+             * Format: date
+             * @example 2015-06-01
+             */
+            builtDate?: string | null;
+            /**
+             * Format: date
+             * @description Booking.com `renovating_date`.
+             */
+            renovatedDate?: string | null;
+            /**
+             * Format: date
+             * @description Since when the property has been rented out (Booking.com `renting_date`).
+             */
+            rentingSince?: string | null;
+            /** @description Booking.com's copy of the host photo or logo. */
+            photoUrl?: string | null;
+            /**
+             * @description Booking.com language codes.
+             * @example [
+             *       "en-gb",
+             *       "sv"
+             *     ]
+             */
+            languagesSpoken?: string[];
+            messages?: components["schemas"]["BookingHostMessages"];
+        };
+        /** @description Body of `PUT /v1/channels/booking/properties/{id}/host-profile`. Every field is optional; fields (and message languages) you leave out stay as they are. */
+        BookingHostProfileUpdate: {
+            /**
+             * @description The host's name, or the company name. `""` clears it.
+             * @example Acme Stays
+             */
+            nameOrCompany?: string;
+            /** @description `true`: a company profile (name + logo); `false`: a person. */
+            isCompanyProfile?: boolean;
+            /** @enum {string} */
+            hostLocation?: "onsite" | "offsite";
+            /**
+             * Format: date
+             * @description YYYY-MM-DD. Booking.com cannot clear a date once set.
+             */
+            builtDate?: string;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD.
+             */
+            renovatedDate?: string;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD.
+             */
+            rentingSince?: string;
+            /**
+             * @description Booking.com language codes; replaces the list, `[]` clears it.
+             * @example [
+             *       "en-gb",
+             *       "sv"
+             *     ]
+             */
+            languagesSpoken?: string[];
+            /** @description http(s) URL of the host photo or logo (JPEG or PNG, up to 15 MB), downloaded by Repull and uploaded to Booking.com. `null` removes the photo. */
+            photoUrl?: string | null;
+            /** @description Host messages by type, then language: `{ "aboutHost": { "en-gb": "…", "sv": "…" } }`. A language set to `null` or `""` removes that message; a type set to `null` removes it in every language. */
+            messages?: {
+                aboutHost?: {
+                    [key: string]: string | null;
+                } | null;
+                neighbourhood?: {
+                    [key: string]: string | null;
+                } | null;
+                welcome?: {
+                    [key: string]: string | null;
+                } | null;
+                familyTips?: {
+                    [key: string]: string | null;
+                } | null;
+            };
+        };
+        BookingHostProfileWriteResponse: components["schemas"]["BookingHostProfile"] & {
+            /**
+             * @description What was written to Booking.com: `profile`, `languagesSpoken`, `photo`, `messages.<type>.<language>`. Empty when everything already matched.
+             * @example [
+             *       "messages.aboutHost.sv",
+             *       "profile"
+             *     ]
+             */
+            changed?: string[];
+        };
+        BookingHostPhotoResponse: {
+            listingId?: string;
+            hotelId?: string;
+            /**
+             * @example [
+             *       "photo"
+             *     ]
+             */
+            changed?: string[];
+            /** @description Booking.com's copy of the photo; null after a removal. */
+            photoUrl?: string | null;
+        };
+        BookingHostProfileBulkUpdate: components["schemas"]["BookingHostProfileUpdate"] & {
+            /**
+             * @description Booking.com hotel ids.
+             * @example [
+             *       "17319836"
+             *     ]
+             */
+            propertyIds?: string[];
+            /** @description Repull listing ids; each is resolved to its Booking.com property. */
+            listingIds?: string[];
+            /** @description `true`: every Booking.com property connected to this workspace. */
+            all?: boolean;
+        };
+        BookingHostProfileBulkResponse: {
+            /** @example 233 */
+            total?: number;
+            /** @example 231 */
+            applied?: number;
+            /** @example 1 */
+            failed?: number;
+            /** @example 1 */
+            skipped?: number;
+            results?: {
+                /** @description Booking.com hotel id; null only for a named listing that maps to no property. */
+                hotelId?: string | null;
+                /** @description Only for a named listing that could not be resolved. */
+                listingId?: string;
+                /** @enum {string} */
+                status?: "applied" | "failed" | "skipped";
+                /** @description What was written to this property (empty when it already matched). */
+                changed?: string[];
+                /** @description When `failed`: each part Booking.com (or Repull) refused. */
+                errors?: {
+                    /** @example messages.aboutHost.sv */
+                    step?: string;
+                    /** @example booking_rejected */
+                    code?: string;
+                    /** @description Booking.com's reason, in its words. */
+                    message?: string;
+                    /** @description Booking.com's request id, for Booking.com support. */
+                    bookingRuid?: string;
+                    upstreamStatus?: number;
+                }[];
+                /** @description When `skipped` (or a named property that could not be used): why. */
+                reason?: {
+                    /** @enum {string} */
+                    code?: "not_found" | "not_available_on_extranet" | "listing_inactive";
+                    message?: string;
+                };
             }[];
         };
         /** @description Body of `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`. Send `unitNameId` or `name` (or both, naming the same name). Any other field is refused: prices, availability and restrictions are never sent from here. */
@@ -20250,7 +20557,7 @@ export interface components {
             /** @description Airbnb's own reason, verbatim, or ours when we refused to send an empty section. */
             message: string;
             /**
-             * @description `locked` — Airbnb refuses to change these fields on this listing; retrying cannot succeed and `lockedFields` names them. `no_content` — there was nothing canonical to send; write the content, then publish again. `rejected` — Airbnb refused the section as sent; fix the content and publish again.
+             * @description `locked` — Airbnb has locked these fields on this listing because the host edited them on Airbnb; `lockedFields` names them. Retrying unchanged cannot succeed — the host unlocks them on Airbnb first (see `lockedFields`). `no_content` — there was nothing canonical to send; write the content, then publish again. `rejected` — Airbnb refused the section as sent; fix the content and publish again.
              * @enum {string}
              */
             code: "locked" | "no_content" | "rejected";
@@ -20293,7 +20600,7 @@ export interface components {
             warnings: string[];
             /** @description Set when the publish never started at all (no connection, address missing, subscription gate). */
             reason?: string;
-            /** @description Fields Airbnb will not let this listing change — collected from the failures above and from the `locked_attributes` Airbnb recorded for the listing. Sending them again returns success and changes nothing. */
+            /** @description Fields Airbnb has locked on this listing — collected from the failures above and from the locks Airbnb recorded for the listing. Sending them again unchanged returns success and changes nothing. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. */
             lockedFields: string[];
         };
         ListingPublishAirbnbResponse: {
@@ -20485,7 +20792,7 @@ export interface components {
                 house_rules?: string | null;
             };
         };
-        /** @description Result of a content write. **A 200 does not by itself mean the change was applied**: Airbnb locks host-managed fields on established listings and answers 200 while applying nothing for them. `blockedFields` is the list of fields YOU sent that Airbnb dropped; `blockedFields: []` is what a landed write looks like. */
+        /** @description Result of a content write. **A 200 does not by itself mean the change was applied**: Airbnb locks a field from API updates once the host edits it on Airbnb, and answers 200 while applying nothing for it. `blockedFields` is the list of fields YOU sent that Airbnb dropped; `blockedFields: []` is what a landed write looks like. */
         AirbnbContentWriteResponse: {
             listingId: string;
             /** @description The Airbnb-side listing id the write went to. */
@@ -20494,7 +20801,7 @@ export interface components {
             locale?: string;
             /** @description Fields that were applied — on the listing or, for a grouped listing, on its property (see `appliedTo`). */
             written: string[];
-            /** @description Fields you sent that Airbnb refused to change. Not retryable — the content is managed on Airbnb. */
+            /** @description Fields you sent that Airbnb ignored because they are locked on this listing. Retrying unchanged does not help; the host can unlock them on Airbnb, after which the write applies — `fix` gives the steps. */
             blockedFields: string[];
             /** @description Which written fields went to the Airbnb **property** — they now apply to **every room** of it — and which to this listing only. For a listing Airbnb grouped into a property, `neighborhood_overview` and `transit` (descriptions) and `house_manual` and `directions` (details) belong to the property, which keeps one copy of them for all rooms and languages; Airbnb would accept them on the listing with a 200 and ignore them. `property` is `[]` for a listing that is not grouped. */
             appliedTo?: {
@@ -20518,7 +20825,7 @@ export interface components {
             airbnbPropertyId?: string | null;
             /** @description Present only when `blockedFields` is non-empty: what was not applied. */
             message?: string;
-            /** @description Present only when `blockedFields` is non-empty: what to do about it. */
+            /** @description Present only when `blockedFields` is non-empty: how the host unlocks the fields on Airbnb (with Airbnb's guide, https://www.airbnb.com/help/article/2973) and, for a listing grouped into an Airbnb property, where its texts live. */
             fix?: string;
             /** @description Airbnb's raw response. */
             result?: {
@@ -20657,7 +20964,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             listingNickname?: string | null;
-            /** @description Attributes Airbnb refuses to change on this listing. */
+            /** @description Attributes Airbnb has locked from API updates on this listing, because the host edited them on Airbnb. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. */
             lockedFields?: string[];
             /** Format: date-time */
             updatedAt?: string | null;
@@ -56715,6 +57022,210 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    bulk_update_booking_host_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingHostProfileBulkUpdate"];
+            };
+        };
+        responses: {
+            /** @description One result per property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingHostProfileBulkResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_booking_host_profile: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. A read without it uses the oldest mapping (the rest are in `otherHotelIds`); a write without it is refused with `409 ambiguous_booking_mapping`. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The host profile of the Booking.com property this listing is published under. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The host profile, read live from Booking.com */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingHostProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Booking.com did not answer (`booking_error`). Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_booking_host_profile: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. A read without it uses the oldest mapping (the rest are in `otherHotelIds`); a write without it is refused with `409 ambiguous_booking_mapping`. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The host profile of the Booking.com property this listing is published under. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingHostProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description The host profile as Booking.com holds it after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingHostProfileWriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Booking.com is rate-limiting the property (`booking_rate_limited`). Retry the same request: parts that already landed are not sent again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Booking.com did not answer (`booking_error`). Retry the same request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_booking_host_photo: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description http(s) URL of the image.
+                     * @example https://example.com/host.jpg
+                     */
+                    url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The photo Booking.com now shows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingHostPhotoResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Booking.com did not answer (`booking_error`). Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_booking_host_photo: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo Booking.com now shows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingHostPhotoResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description Booking.com did not answer (`booking_error`). Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
