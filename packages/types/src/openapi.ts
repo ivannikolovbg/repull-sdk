@@ -2654,7 +2654,7 @@ export interface paths {
          *
          *     **A rate amount needs an occupancy.** Booking.com stores the amount against the party size the rate plan prices: sent above that number it declines the price in silence, sent below it it answers 400. Send `occupancy`, or omit it and Repull resolves it from Booking.com's own data and echoes the value and its `source` back in `occupancy[]`. If it cannot be resolved the write is refused with `422` naming `updates[N].occupancy`.
          *
-         *     **Restrictions are sent in the same call, on their own wire.** A price and a minimum stay are two writes on Booking.com's side. Send them together and the response reports each separately: `price` and `restrictions` carry their own state, their own read-back, and — when refused — Booking.com's own reason. The top-level `applied` is `partial` when they disagree, so a price that landed is never reported as a failure. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival` and `closedToDeparture` are written; `exactStayArrival`, `minAdvanceRes` and `maxAdvanceRes` are refused with `422 restriction_not_supported` because Booking.com's notification has no element for them — set those on the rate plan in the Extranet. Nothing you send is ever silently ignored.
+         *     **Restrictions are sent in the same call, on their own wire.** A price and a minimum stay are two writes on Booking.com's side. Send them together and the response reports each separately: `price` and `restrictions` carry their own state, their own read-back, and — when refused — Booking.com's own reason. The top-level `applied` is `partial` when they disagree, so a price that landed is never reported as a failure. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival`, `closedToDeparture` and the advance booking window `minAdvanceRes` / `maxAdvanceRes` are written and read back. The advance window is a string in Booking.com's format — days and/or hours as `nD`, `nH` or `nDnH` (`"2D"`, `"12H"`, `"1D6H"`), at most `"360D"`; `"0D"` removes it; any other value is `422 restriction_out_of_range`. Booking.com keeps the window per night beside the night's own open/closed status, so Repull reads each night first and writes it back with its own status — a closed night stays closed. `exactStayArrival` is refused with `422 restriction_not_supported`; set it on the rate plan in the Extranet. Nothing you send is ever silently ignored.
          *
          *     **Length-of-stay limits.** Booking.com keeps a maximum stay of 1–90 nights and a minimum of 1–91; `0` removes the limit. A value outside that is refused with `422 restriction_out_of_range` naming the field — Booking.com would acknowledge it and then store something else (a `maxStayArrival` of 365 is stored as no maximum), so send `0` for "no limit". `minStay`/`maxStay` are stay-through limits (any stay covering the night); `minStayArrival`/`maxStayArrival` apply only to stays that start on the night.
          *
@@ -2853,7 +2853,7 @@ export interface paths {
          *
          *     **Inventory is a separate write.** `roomsToSell` on a rate update returns `422 inventory_not_in_rate_update`; use `PUT /v1/channels/booking/availability` with `type: "availability"`.
          *
-         *     **Restrictions ride along, on their own wire.** Send `restrictions` with the price and Booking.com receives two writes; the response reports each separately in `price` and `restrictions`, each with its own state, read-back and — when refused — Booking.com's own reason. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival` and `closedToDeparture` are written; `exactStayArrival`, `minAdvanceRes` and `maxAdvanceRes` are refused with `422 restriction_not_supported` (Booking.com's notification has no element for them — set those on the rate plan in the Extranet). Nothing you send is silently ignored.
+         *     **Restrictions ride along, on their own wire.** Send `restrictions` with the price and Booking.com receives two writes; the response reports each separately in `price` and `restrictions`, each with its own state, read-back and — when refused — Booking.com's own reason. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival`, `closedToDeparture` and the advance booking window `minAdvanceRes` / `maxAdvanceRes` are written and read back. The advance window is a string in Booking.com's format — days and/or hours as `nD`, `nH` or `nDnH` (`"2D"`, `"12H"`, `"1D6H"`), at most `"360D"`; `"0D"` removes it; any other value is `422 restriction_out_of_range`. Booking.com keeps the window per night beside the night's own open/closed status, so Repull reads each night first and writes it back with its own status — a closed night stays closed. `exactStayArrival` is refused with `422 restriction_not_supported`; set it on the rate plan in the Extranet. Nothing you send is silently ignored.
          *
          *     **The response says what is known.** Booking.com acknowledges a write without per-date status, so the affected nights are read back — prices and restrictions out of the same read — and `applied` reports `verified`, `mismatch`, `partial`, `rejected` or `unverified`. `partial` means one half landed and the other did not, which is never reported as a total failure. Send `verify: false` to skip the read-back; `applied` is then `unverified`. Booking.com stores a 1-night minimum as no minimum, so `minStay: 1` reads back as `0` and still counts as applied.
          *
@@ -18191,7 +18191,9 @@ export interface components {
          *
          *     These are written on Booking.com's availability notification, which is the wire that carries a restriction when no inventory changes hands. Sending them alongside a price is supported: the prices and the restrictions are two writes, and the response reports each one separately (`price` and `restrictions`), so a half that lands is never reported as a failure and a half that is refused is never reported as applied.
          *
-         *     Three restrictions are refused with `422 restriction_not_supported` naming the field: Booking.com's notification has no element for them, and dropping a restriction you stated would be worse than refusing it. Set those on the rate plan in the Booking.com Extranet.
+         *     The advance booking window (`minAdvanceRes` / `maxAdvanceRes`) goes on the same notification, beside each night's own open/closed status, which Repull reads first so a closed night stays closed.
+         *
+         *     `exactStayArrival` is refused with `422 restriction_not_supported` naming the field: Repull does not write it, and dropping a restriction you stated would be worse than refusing it. Set it on the rate plan in the Booking.com Extranet.
          */
         BookingPricingRateUpdateRestrictions: {
             /** @description Stay-through minimum length of stay — every stay that covers these nights must be at least this long. `1`–`91`; `0` removes the minimum. Booking.com stores a 1-night minimum as no minimum at all, so `minStay: 1` reads back as `0` and is reported as applied. Above `91` returns `422 restriction_out_of_range` (Booking.com would store 91). */
@@ -18208,17 +18210,17 @@ export interface components {
             maxStayArrival?: number | null;
             /**
              * @deprecated
-             * @description Refused. Booking.com's restriction notification has no element for an exact arrival-based stay length, so it cannot be written through the API; sending it returns `422 restriction_not_supported` naming `updates[N].restrictions.exactStayArrival`. Set it on the rate plan in the Booking.com Extranet.
+             * @description Refused. Repull does not write an exact arrival-based stay length to Booking.com; sending it returns `422 restriction_not_supported` naming `updates[N].restrictions.exactStayArrival`. Set it on the rate plan in the Booking.com Extranet.
              */
             exactStayArrival?: number | null;
             /**
-             * @deprecated
-             * @description Refused, for the same reason as `exactStayArrival` — returns `422 restriction_not_supported`. Set the minimum advance-reservation window on the rate plan in the Booking.com Extranet.
+             * @description Minimum advance booking window — how long before a night (counted to 24:00 on that night, property time) a guest must book it. Booking.com's format: days and/or hours as `nD`, `nH` or `nDnH` (`"2D"`, `"12H"`, `"1D6H"`), at most `"360D"`. `"0D"` removes it. Anything else returns `422 restriction_out_of_range`. Booking.com keeps the window per night beside the night's own open/closed status, so Repull reads each night first and writes it back with that status — a closed night stays closed. Read back after the write like the other restrictions (`verification.rows`, where no window reads as `"0D"`).
+             * @example 2D
              */
             minAdvanceRes?: string | null;
             /**
-             * @deprecated
-             * @description Refused, for the same reason as `exactStayArrival` — returns `422 restriction_not_supported`. Set the maximum advance-reservation window on the rate plan in the Booking.com Extranet.
+             * @description Maximum advance booking window — how far ahead a guest may book a night. Same format and limits as `minAdvanceRes` (`nD`, `nH` or `nDnH`, at most `"360D"`; `"0D"` removes it). Send only the one you want to change: the other is left as it is.
+             * @example 300D
              */
             maxAdvanceRes?: string | null;
         };
@@ -21670,8 +21672,8 @@ export interface components {
          * @description The request was refused as sent; resending the same body will be refused again. Four cases:
          *
          *     - `invalid_params` / `inventory_not_in_rate_update` — the body failed validation before anything was sent to Booking.com. `field` names the offending field.
-         *     - `restriction_not_supported` — the body asked for a restriction Booking.com's notification has no element for. It is refused rather than dropped, so a restriction you state is never silently lost; set it on the rate plan in the Extranet.
-         *     - `restriction_out_of_range` — a length of stay Booking.com would not keep as sent (maximum above 90, minimum above 91, negative or fractional). Send `0` for no limit.
+         *     - `restriction_not_supported` — the body asked for `exactStayArrival`, which Repull does not write to Booking.com. It is refused rather than dropped, so a restriction you state is never silently lost; set it on the rate plan in the Extranet.
+         *     - `restriction_out_of_range` — a length of stay Booking.com would not keep as sent (maximum above 90, minimum above 91, negative or fractional; send `0` for no limit), or an advance booking window not in `nD` / `nH` / `nDnH` form or above `360D` (send `"0D"` for no window).
          *     - `booking_rejected` — Booking.com refused the change; `message` carries their own reason and `booking_ruid` identifies the call in their support tooling.
          */
         BookingWriteRejected: {
