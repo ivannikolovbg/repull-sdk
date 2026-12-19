@@ -100,6 +100,8 @@ export interface paths {
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          *
          *     **`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes, in one Booking.com call. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call) use `GET /v1/availability?listing_ids=…`.
+         *
+         *     On a **Vrbo** listing `source=channel` reads Vrbo's calendar live — the read `GET /v1/channels/vrbo/listings/{id}/availability` makes, one Vrbo read for the window: each day has the fields above (`maxNights` is always `null`, Vrbo has none) plus `availabilityType`, `blockedBy` (`reservation`, `block`, `ical`) and `reservationRef`. When Vrbo does not return the bookings and blocks, `available` is `null` and `warning` says so. `include=channel_data` adds Vrbo's answer. A listing on Booking.com and Vrbo needs `channel=booking` or `channel=vrbo` (`422 ambiguous_channel`).
          */
         get: operations["get_availability"];
         /**
@@ -115,6 +117,8 @@ export interface paths {
          *     **Airbnb only (`channels: ["airbnb"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`.
          *
          *     **One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`"2D"`, `"12H"`, `"1D6H"`, at most `"360D"`; `"0D"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).
+         *
+         *     **Vrbo only (`channels: ["vrbo"]`).** Queues the change on Vrbo alone — the write `PUT /v1/channels/vrbo/listings/{id}/availability` makes, with the same Vrbo calendar job: `operations[]` (or one change at the top level), each with `dates` or `startDate` + `endDate` and any of `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. Answers `202` with the `jobId` and a `Location` header: `GET /v1/availability/{propertyId}/jobs/{jobId}`. Repull's calendar is not changed, and its next push for those nights sends its own values again. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.
          */
         put: operations["updateAvailability"];
         post?: never;
@@ -6492,7 +6496,10 @@ export interface paths {
         };
         /**
          * Get the Vrbo rates and stay discounts
-         * @description Per night over a date range: the nightly rate, its weekday, the weekly (7–27 nights) and monthly (28+ nights) discounts and the minimum stay. Vrbo offers only these two stay discounts, saved per night with the weekday prices.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/listings/{id}/base-rates`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-rates). It is removed only once no one calls it.
+         *
+         *     Per night over a date range: the nightly rate, its weekday, the weekly (7–27 nights) and monthly (28+ nights) discounts and the minimum stay. Vrbo offers only these two stay discounts, saved per night with the weekday prices.
          *
          *     Read live from Vrbo on every request (a date range). **Cost:** 1 Vrbo calendar call (`?start=&end=`, default today + 13 days) on Vrbo, spaced ~3 s apart per account.
          *
@@ -6501,7 +6508,10 @@ export interface paths {
         get: operations["getVrboListingRates"];
         /**
          * Update the Vrbo rates and stay discounts
-         * @description Change the rates and stay discounts of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means "none" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. `startDate`, `endDate` (at most 3 years) and any of `nightlyRate` (one price), `nightlyRates` (`{sunday…saturday}`), `weeklyDiscountPercent`, `monthlyDiscountPercent` (0–99). A discount-only write keeps the current prices when each weekday has one price in the range; otherwise send `nightlyRates`. Nightly prices belong to the listing calendar (`PUT /v1/availability/{propertyId}`), whose push to Vrbo may put back a price set here; use this for the discounts and for prices on nights the calendar does not manage. While the listing's calendar push is writing, the answer is `409 vrbo_calendar_busy` with `retry_after` and nothing is changed.
+         * @deprecated
+         * @description **Deprecated** — use `PUT /v1/listings/{id}/base-rates`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-rates). It is removed only once no one calls it.
+         *
+         *     Change the rates and stay discounts of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means "none" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. `startDate`, `endDate` (at most 3 years) and any of `nightlyRate` (one price), `nightlyRates` (`{sunday…saturday}`), `weeklyDiscountPercent`, `monthlyDiscountPercent` (0–99). A discount-only write keeps the current prices when each weekday has one price in the range; otherwise send `nightlyRates`. Nightly prices belong to the listing calendar (`PUT /v1/availability/{propertyId}`), whose push to Vrbo may put back a price set here; use this for the discounts and for prices on nights the calendar does not manage. While the listing's calendar push is writing, the answer is `409 vrbo_calendar_busy` with `retry_after` and nothing is changed.
          *
          *     **Cost:** 1–2 calendar calls + 1 to read back (Vrbo's calendar quota, the one price pushes use) on Vrbo, spaced ~3 s apart per account. The answer comes once Vrbo has saved and the section has been read back.
          *
@@ -6851,14 +6861,20 @@ export interface paths {
         };
         /**
          * Get the Vrbo calendar
-         * @description The listing's calendar as Vrbo shows it, night by night — the counterpart of `GET /v1/channels/airbnb/listings/{id}/availability`: whether each night is `available`, what holds it (`blockedBy`: a `reservation`, a `block` or an imported `ical` calendar, with the booking's `reservationRef`), the nightly price, minimum stay and whether guests can arrive or leave that day.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/availability/{id}?source=channel (a write job: GET /v1/availability/{id}/jobs/{jobId})`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-availability). It is removed only once no one calls it.
+         *
+         *     The listing's calendar as Vrbo shows it, night by night — the counterpart of `GET /v1/channels/airbnb/listings/{id}/availability`: whether each night is `available`, what holds it (`blockedBy`: a `reservation`, a `block` or an imported `ical` calendar, with the booking's `reservationRef`), the nightly price, minimum stay and whether guests can arrive or leave that day.
          *
          *     Read from Vrbo for each request (one Vrbo read for the range): `start_date`..`end_date`, at most 366 nights, default the next 30. `?jobId=` reads the status of a write instead.
          */
         get: operations["getVrboListingAvailability"];
         /**
          * Update the Vrbo calendar
-         * @description Write nights to Vrbo only — the counterpart of `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`, with its operation fields: `daily_price`, `availability`, `min_nights`, `closed_to_arrival`, `closed_to_departure`.
+         * @deprecated
+         * @description **Deprecated** — use `PUT /v1/availability/{id} with `channels: ["vrbo"]``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-availability). It is removed only once no one calls it.
+         *
+         *     Write nights to Vrbo only — the counterpart of `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`, with its operation fields: `daily_price`, `availability`, `min_nights`, `closed_to_arrival`, `closed_to_departure`.
          *
          *     The writes are queued with the account's other Vrbo calendar writes, which Vrbo takes at a pace of its own, so this answers `202` with a `jobId`: read its status with `GET …/availability?jobId=`. The listing's own calendar is not changed, and its next push for the same nights puts its own values back (as on Airbnb). For a change on every channel use `PUT /v1/availability/{propertyId}`.
          *
@@ -9413,6 +9429,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/availability/{propertyId}/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a channel calendar write job
+         * @description The status of a write `PUT /v1/availability/{propertyId}` with `channels: ["vrbo"]` queued — the URL is its `Location` header. Vrbo takes calendar writes at a pace of its own: `queued`, then `done`, `partial` (some nights not written; `stats` says which and why) or `failed`. Same answer as `GET /v1/channels/vrbo/listings/{id}/availability?jobId=`.
+         */
+        get: operations["getAvailabilityJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/base-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the listing's base rates (Vrbo)
+         * @description Per night over a date range: the nightly rate, its weekday, the weekly (7–27 nights) and monthly (28+ nights) stay discounts and the minimum stay, read live from Vrbo. Same Vrbo calls and the same answer as `/v1/channels/vrbo/listings/{id}/rates`.
+         */
+        get: operations["getListingBaseRates"];
+        /**
+         * Set the listing's base rates (Vrbo)
+         * @description `startDate`, `endDate` (at most 3 years) and any of `nightlyRate` (one price), `weekdayPrices` (`{ sunday … saturday }`; `nightlyRates` is accepted), `weeklyDiscountPercent`, `monthlyDiscountPercent` (0–99). Written to Vrbo and read back. Nightly prices for every channel belong to `PUT /v1/availability/{propertyId}`, whose push to Vrbo may put back a price set here; use base rates for the weekday prices, the stay discounts and nights the calendar does not manage. Same Vrbo calls and the same answer as `/v1/channels/vrbo/listings/{id}/rates`. While the listing's calendar push is writing, the answer is `409 vrbo_calendar_busy` with `retry_after` and nothing is changed.
+         */
+        put: operations["updateListingBaseRates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9730,6 +9790,106 @@ export interface components {
             closedToDeparture: boolean;
             /** @description Rooms booked on this rate plan this night. */
             booked: number;
+        };
+        /** @description `GET /v1/availability/{propertyId}?source=channel` on a Vrbo listing: Vrbo's calendar, read live (one Vrbo read for the window). */
+        VrboChannelAvailability: {
+            /** @example 50652 */
+            propertyId: string;
+            /** @example USD */
+            currency?: string | null;
+            /** @enum {string} */
+            source: "channel";
+            /** @enum {string} */
+            channel: "vrbo";
+            /** @example 5608138 */
+            vrboListingNumber: string;
+            days: {
+                /** Format: date */
+                date?: string;
+                /** @description Null when Vrbo did not return the bookings and blocks (`warning`). */
+                available?: boolean | null;
+                price?: number | null;
+                minNights?: number;
+                availableUnits?: number;
+                /** @description Always null: Vrbo has no per-night maximum stay. */
+                maxNights?: number | null;
+                closedToArrival?: boolean;
+                closedToDeparture?: boolean;
+                /** @enum {string|null} */
+                availabilityType?: "available" | "booked" | "blocked" | null;
+                /** @description `reservation`, `block` or `ical`, as Vrbo reports it. */
+                blockedBy?: string | null;
+                reservationRef?: string | null;
+            }[];
+            coverage: components["schemas"]["PropertyAvailabilityCoverage"];
+            warning?: string;
+            /** @description Only with `include=channel_data`: Vrbo's answer (`vrbo`). */
+            channelData?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * VrboOnlyAvailabilityWrite
+         * @description Vrbo only. Either `operations[]`, or one change at the top level.
+         * @example {
+         *       "channels": [
+         *         "vrbo"
+         *       ],
+         *       "operations": [
+         *         {
+         *           "startDate": "2027-01-10",
+         *           "endDate": "2027-01-12",
+         *           "price": 240,
+         *           "minNights": 2
+         *         },
+         *         {
+         *           "dates": [
+         *             "2027-02-14"
+         *           ],
+         *           "available": false
+         *         }
+         *       ]
+         *     }
+         */
+        VrboOnlyAvailabilityWrite: {
+            /**
+             * @example [
+             *       "vrbo"
+             *     ]
+             */
+            channels: "vrbo"[];
+            operations?: {
+                /** @description ISO dates, or inclusive ranges `YYYY-MM-DD:YYYY-MM-DD`. */
+                dates?: string[];
+                /** Format: date */
+                startDate?: string;
+                /** Format: date */
+                endDate?: string;
+                available?: boolean;
+                price?: number;
+                minNights?: number;
+                closedToArrival?: boolean;
+                closedToDeparture?: boolean;
+            }[];
+            dates?: string[];
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            available?: boolean;
+            price?: number;
+            minNights?: number;
+            closedToArrival?: boolean;
+            closedToDeparture?: boolean;
+        };
+        VrboCalendarJobQueued: {
+            data?: {
+                jobId?: string;
+                /** @example queued */
+                status?: string;
+                nights?: number;
+            };
+            vrboListingNumber?: string;
         };
         OccupancyPrice: {
             /** @example 1 */
@@ -22764,6 +22924,10 @@ export interface operations {
                 room_level?: boolean;
                 /** @description With `source=channel`, `include=channel_data` adds Booking.com's answer as it came, under `channelData`. */
                 include?: "channel_data";
+                /** @description With `source=channel`: which channel to read, when the listing is on both Booking.com and Vrbo. */
+                channel?: "booking" | "vrbo";
+                /** @description With `source=channel` on Vrbo, and with `channels: ["vrbo"]` writes: the Vrbo listing number, when the listing is linked to more than one Vrbo unit. */
+                vrboListingNumber?: string;
                 /** @description With `source=channel`: the Booking.com property, when the listing is published under several. */
                 hotel_id?: string;
             };
@@ -22782,7 +22946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PropertyAvailability"] | components["schemas"]["ChannelAvailability"];
+                    "application/json": components["schemas"]["PropertyAvailability"] | components["schemas"]["ChannelAvailability"] | components["schemas"]["VrboChannelAvailability"];
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -22801,7 +22965,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AvailabilityWriteRequest"] | components["schemas"]["RatePlanAvailabilityWriteRequest"] | {
+                "application/json": components["schemas"]["AvailabilityWriteRequest"] | components["schemas"]["RatePlanAvailabilityWriteRequest"] | components["schemas"]["VrboOnlyAvailabilityWrite"] | {
                     /**
                      * @example [
                      *       "airbnb"
@@ -22868,6 +23032,15 @@ export interface operations {
                         keptClosed?: components["schemas"]["KeptClosedNight"][];
                         warning?: string;
                     };
+                };
+            };
+            /** @description `channels: ["vrbo"]`: queued on Vrbo. `Location` is the job. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VrboCalendarJobQueued"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -58249,6 +58422,8 @@ export interface operations {
                 include?: "channel_data";
                 /** @description With `source=channel`: the Booking.com property, when a listing is published under several. */
                 hotel_id?: string;
+                /** @description With `source=channel`: which channel to read for a listing on both Booking.com and Vrbo. Without it, such a listing is reported in `errors[]` (`ambiguous_channel`). */
+                channel?: "booking" | "vrbo";
             };
             header?: never;
             path?: never;
@@ -58267,6 +58442,349 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getAvailabilityJob: {
+        parameters: {
+            query?: {
+                /** @description The Vrbo listing number, when the listing is linked to more than one Vrbo unit. */
+                vrboListingNumber?: string;
+            };
+            header?: never;
+            path: {
+                propertyId: number;
+                /** @description The `jobId` the write returned. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            jobId?: string;
+                            /** @example done */
+                            status?: string;
+                            nights?: number;
+                            queuedAt?: string | null;
+                            finishedAt?: string | null;
+                            error?: string | null;
+                            stats?: {
+                                [key: string]: unknown;
+                            } | null;
+                        };
+                        vrboListingNumber?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getListingBaseRates: {
+        parameters: {
+            query?: {
+                /** @description The Vrbo listing number to work on, when the listing is linked to more than one Vrbo unit. */
+                vrboListingNumber?: string;
+                /** @description First night (default today). `start` is accepted. */
+                from?: string;
+                /** @description Last night (default today + 13 days; at most 3 years). `end` is accepted. */
+                to?: string;
+                /** @description The channel whose base rates to read or write. Weekday base rates and stay discounts are Vrbo's; any other value is `422 channel_not_supported`. */
+                channel?: "vrbo";
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string) of a listing linked to Vrbo. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rates and stay discounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The section as Vrbo has it. */
+                        data: {
+                            start?: string;
+                            end?: string;
+                            currency?: string | null;
+                            days?: {
+                                /** Format: date */
+                                date?: string;
+                                /** @example friday */
+                                weekday?: string;
+                                nightlyRate?: number | null;
+                                weeklyDiscountPercent?: number | null;
+                                monthlyDiscountPercent?: number | null;
+                                minStay?: number | null;
+                            }[];
+                        };
+                        dataFreshness: {
+                            /**
+                             * Format: date-time
+                             * @description When this data was read from Vrbo.
+                             */
+                            lastSyncedAt: string;
+                            stale: boolean;
+                            /**
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @enum {string}
+                             */
+                            reason: "ok" | "refreshing" | "reconnect_required";
+                            fixUrl?: string;
+                            /**
+                             * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
+                             * @enum {string}
+                             */
+                            source: "stored" | "live";
+                            accounts: {
+                                accountId?: string | null;
+                                accountName?: string | null;
+                                lastSyncedAt?: string;
+                                stale?: boolean;
+                                reason?: string;
+                                fixUrl?: string;
+                            }[];
+                        };
+                        /** @description The Vrbo listing number this is about. */
+                        vrboListingNumber: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            /** @description The listing is linked to several Vrbo units (name one), the property is not on the account any more, or the account was signed out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+            /** @description Vrbo did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Vrbo asked us to slow down for this account (`retry_after` seconds). Calendar and messages keep working. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Vrbo did not answer in time. A write may still have landed: read the section first. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateListingBaseRates: {
+        parameters: {
+            query?: {
+                /** @description The Vrbo listing number to work on, when the listing is linked to more than one Vrbo unit. */
+                vrboListingNumber?: string;
+                /** @description The channel whose base rates to read or write. Weekday base rates and stay discounts are Vrbo's; any other value is `422 channel_not_supported`. */
+                channel?: "vrbo";
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id (numeric string) of a listing linked to Vrbo. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "startDate": "2026-12-01",
+                 *       "endDate": "2027-08-31",
+                 *       "weeklyDiscountPercent": 10,
+                 *       "monthlyDiscountPercent": 20
+                 *     }
+                 */
+                "application/json": {
+                    /** Format: date */
+                    startDate: string;
+                    /**
+                     * Format: date
+                     * @description On or after `startDate`, at most 3 years later.
+                     */
+                    endDate: string;
+                    /** @description One price for every night in the range. */
+                    nightlyRate?: number;
+                    /** @description A price per weekday; every weekday in the range needs one. */
+                    nightlyRates?: {
+                        sunday?: number;
+                        monday?: number;
+                        tuesday?: number;
+                        wednesday?: number;
+                        thursday?: number;
+                        friday?: number;
+                        saturday?: number;
+                    };
+                    /** @description Stays of 7–27 nights. */
+                    weeklyDiscountPercent?: number;
+                    /** @description Stays of 28 nights or more. */
+                    monthlyDiscountPercent?: number;
+                    /** @description A price per weekday (`sunday` … `saturday`); every weekday in the range needs one. `nightlyRates` is the same field under its channel-route name; send one of them. */
+                    weekdayPrices?: {
+                        sunday?: number;
+                        monday?: number;
+                        tuesday?: number;
+                        wednesday?: number;
+                        thursday?: number;
+                        friday?: number;
+                        saturday?: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Saved on Vrbo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What Vrbo has after the write, read back from Vrbo. */
+                        data: {
+                            start?: string;
+                            end?: string;
+                            currency?: string | null;
+                            days?: {
+                                /** Format: date */
+                                date?: string;
+                                /** @example friday */
+                                weekday?: string;
+                                nightlyRate?: number | null;
+                                weeklyDiscountPercent?: number | null;
+                                monthlyDiscountPercent?: number | null;
+                                minStay?: number | null;
+                            }[];
+                        };
+                        /** @description The fields this request sent. */
+                        written: string[];
+                        dataFreshness: {
+                            /**
+                             * Format: date-time
+                             * @description When this data was read from Vrbo.
+                             */
+                            lastSyncedAt: string;
+                            stale: boolean;
+                            /**
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @enum {string}
+                             */
+                            reason: "ok" | "refreshing" | "reconnect_required";
+                            fixUrl?: string;
+                            /**
+                             * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
+                             * @enum {string}
+                             */
+                            source: "stored" | "live";
+                            accounts: {
+                                accountId?: string | null;
+                                accountName?: string | null;
+                                lastSyncedAt?: string;
+                                stale?: boolean;
+                                reason?: string;
+                                fixUrl?: string;
+                            }[];
+                        };
+                        vrboListingNumber: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The listing is inactive, or the Vrbo account is connected with messaging access (it never writes to Vrbo). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `vrbo_calendar_busy` (retry after `retry_after` seconds), or the listing is linked to several Vrbo units, the property is not on the account any more, or the account was signed out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is malformed (`invalid_params`, nothing sent to Vrbo), or Vrbo refused it (`vrbo_rejected`, with Vrbo's own message). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            /** @description Vrbo did not complete the request. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Vrbo asked us to slow down for this account (`retry_after` seconds). Calendar and messages keep working. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Vrbo did not answer in time. A write may still have landed: read the section first. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
