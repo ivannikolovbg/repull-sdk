@@ -95,9 +95,11 @@ export interface paths {
          *
          *     **`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.
          *
-         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`) and the night's `notes` — the stored calendar the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned, from the same rows. It does not expose Booking.com's per-rate-plan restrictions or the dedicated stop-sell flag; for those per rate plan use the channel routes: `GET`/`PUT /v1/channels/booking/availability` (with the room + rate ids from `GET /v1/channels/booking/properties/{id}/rooms`). To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
+         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *
+         *     **`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes, in one Booking.com call. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call) use `GET /v1/availability?listing_ids=…`.
          */
         get: operations["get_availability"];
         /**
@@ -111,6 +113,8 @@ export interface paths {
          *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          *
          *     **Airbnb only (`channels: ["airbnb"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`.
+         *
+         *     **One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`"2D"`, `"12H"`, `"1D6H"`, at most `"360D"`; `"0D"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).
          */
         put: operations["updateAvailability"];
         post?: never;
@@ -996,7 +1000,7 @@ export interface paths {
          *
          *     Ownership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.
          *
-         *     Per-property *different* values are separate calls — presenting them as one request would be a false claim about atomicity.
+         *     **Booking.com rate plans, different values per listing: `items[]`.** Instead of `propertyIds`, send `items: [{ propertyId, ratePlanId, dates, … }]` — each item is the body of `PUT /v1/availability/{propertyId}` with `ratePlanId` — plus an optional top-level `verify`. Items are grouped by Booking.com property and each property gets ONE price write and ONE rooms-to-sell/restrictions write, the same Booking.com requests `PUT /v1/channels/booking/availability` sends for the same updates. Every item is checked and resolved before anything is sent; one bad item refuses the batch, named as `items[i]…`. The answer lists each item (`hotelId`, `roomId`, `applied`, and its positions in that property's `rates` / `availability` reports) and each property's reports under `hotels`.
          *
          *     Returns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.
          *
@@ -1045,6 +1049,8 @@ export interface paths {
          *     Replies work on Airbnb, Booking.com, VRBO and Expedia. Each channel accepts one reply per review (VRBO: a second is `409 already_replied`; a review VRBO no longer takes a response to is `409 reply_not_allowed`). On VRBO the response is signed with a name — the connected account's host name, or `name` if you send it. On Expedia the reply is posted through the connected Partner Central login as a job: the answer is `201` with `status: "queued"` and the job's `jobId`, and the reply appears on the review (`response` on `GET /v1/reviews/{id}`) after the next sync. Expedia refusing it is `422 invalid_params`; Partner Central not completing it is `502 expedia_error`. A review from a channel without a reply API returns `422 unsupported_channel` naming the channels that do work.
          *
          *     **Reviews read from a PMS** (`pms` set on the review — Guesty, Hostaway, Hospitable, …) are answered through that PMS. Guesty and Hospitable reply on Airbnb and Booking.com reviews; Hospitable takes one response per review while the channel's window is open, and refuses otherwise with `422 pms_rejected` carrying its reason. A PMS whose API has no reply returns `422 pms_write_unsupported` naming it (Hostaway today); `GET /v1/connect/{provider}` → `capabilities.pms.reviews.reply` says so beforehand. A revoked PMS connection is `403 connection_reauth_required`.
+         *
+         *     **Booking.com moderates replies.** Every reply is checked by Booking.com before guests see it. The answer (and `GET /v1/reviews/{id}` from then on) carries `response` as Booking.com holds it and `replyStatus`: `pending` (awaiting Booking.com's approval), `published` (approved) or `rejected`. Repull reads the review back from Booking.com right after the reply is sent, and the review sync keeps `replyStatus` current — no webhook needed. Before sending, Repull reads what Booking.com holds: a review that already has a reply (sent through Repull or straight on the Extranet) is `409 already_replied` carrying that reply, `replyStatus` and `replyStatusAt`; a review with a score but no written comment is `422 reply_not_allowed` (Booking.com takes no reply to it). When Booking.com **rejected** the reply, send the edited text with this same call: Repull sends it as an edit through the property's Booking.com Extranet login (Booking.com's Reviews API cannot change a reply), and the review goes back to `pending`. Without an Extranet login for the property the edit is `409 reply_edit_unavailable` — edit it in the Booking.com Extranet. Booking.com shows no reason per rejected reply, only its reply guidelines. Booking.com refusing the reply as sent is `422 booking_rejected` with Booking.com's own reason in `message` (resending the same text is refused again); Booking.com not completing the request (an outage or timeout on their side) is `502 booking_error` — retry with backoff.
          *
          *     To review a guest (Airbnb, Vrbo and Expedia), use `POST /v1/reviews/{id}/guest-review`.
          *
@@ -1526,7 +1532,10 @@ export interface paths {
         };
         /**
          * Get Airbnb availability
-         * @description Read the per-day availability calendar for an Airbnb listing. Returns one row per day including price overrides, min-stay, and blocked status.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/availability/{id} (with dates), or GET /v1/listings/{id}/calendar-settings (without dates)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-availability). It is removed only once no one calls it.
+         *
+         *     Read the per-day availability calendar for an Airbnb listing. Returns one row per day including price overrides, min-stay, and blocked status.
          *
          *     The calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: "calendar"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`).
          *
@@ -1683,7 +1692,10 @@ export interface paths {
         };
         /**
          * List Airbnb reservations
-         * @description Cursor-paginated list of reservations sourced directly from Airbnb. Use this when you need Airbnb-specific fields (guest payout split, cancellation policy snapshot) that the unified `/v1/reservations` endpoint flattens away.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/reservations?platform=airbnb&include=channel_data (airbnb_listing_id, account, start_date / end_date, status)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-reservations). It is removed only once no one calls it.
+         *
+         *     Cursor-paginated list of reservations sourced directly from Airbnb. Use this when you need Airbnb-specific fields (guest payout split, cancellation policy snapshot) that the unified `/v1/reservations` endpoint flattens away.
          *
          *     Each row has the Airbnb `confirmationCode`, the `reservationId` of the same stay on `GET /v1/reservations/{id}`, the Repull `listingId` and Airbnb `airbnbListingId`, a normalised `status`, `checkIn`/`checkOut` dates, `totalPrice` + `currency` (what the guest paid) and `payout` + `payoutCurrency` (what the host receives). Airbnb's own record follows (`airbnbStatus`, `totalPaidAmount`, `expectedPayoutAmount`, …) for integrations already reading it.
          *
@@ -2631,7 +2643,10 @@ export interface paths {
         };
         /**
          * Read current Booking.com rates/availability/restrictions
-         * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own rates and availability API, so it answers only for properties on the official Booking.com connection. To read a listing's calendar on any channel and connection type, use `GET /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/availability?listing_ids=…&source=channel`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#booking-availability). It is removed only once no one calls it.
+         *
+         *     **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own rates and availability API, so it answers only for properties on the official Booking.com connection. To read a listing's calendar on any channel and connection type, use `GET /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
          *
          *     Read the current rate, availability, and restriction state for a Booking.com property so you can reconcile before writing with the PUT on this path. Keyed by `property_id` (the Booking hotel id), symmetric with the PUT.
          *
@@ -2644,7 +2659,10 @@ export interface paths {
         get: operations["get_booking_availability"];
         /**
          * Update Booking.com rates/availability
-         * @description **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own rates and availability API, so it works only for properties on the official Booking.com connection. To change a listing's calendar on any channel, use `PUT /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
+         * @deprecated
+         * @description **Deprecated** — use `PATCH /v1/availability/batch with `items[]` (or PUT /v1/availability/{id} with `ratePlanId`)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#booking-availability). It is removed only once no one calls it.
+         *
+         *     **Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own rates and availability API, so it works only for properties on the official Booking.com connection. To change a listing's calendar on any channel, use `PUT /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
          *
          *     Write rates, availability and restrictions to a Booking.com property. `type` selects the write:
          *
@@ -9137,6 +9155,8 @@ export interface paths {
          *
          *     The calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.
          *
+         *     **Occupancy rules (Booking.com):** `occupancyRules: { leadingOccupancy, occupancies: [{ persons, additional | percentage, round? }] }`, sent on its own, sets the prices for fewer guests (derived pricing) — the write `PUT /v1/channels/booking/availability` with `type: "derived-pricing"` makes. The list replaces the rate plan's rules; `leadingOccupancy` must be the rate plan's `maxPersons`. The answer has `applied` (`verified` when read back) and the rules Booking.com holds.
+         *
          *     **Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`.
          */
         patch: operations["update_listing_rate_plan"];
@@ -9371,6 +9391,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get availability for several properties
+         * @description The calendars of up to 50 listings in one call. Each entry of `data` is what `GET /v1/availability/{propertyId}` returns for that listing; a listing that cannot be read is listed in `errors` with the status and error it would get alone, and the others still answer.
+         *
+         *     With `source=channel`, listings in the same Booking.com property are read in ONE Booking.com call — a whole property costs what `GET /v1/channels/booking/availability` costs, not one call per room.
+         */
+        get: operations["listAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9531,6 +9573,11 @@ export interface components {
             /** @description The host's note on the night (Airbnb calendar notes). Null when none. */
             notes?: string | null;
             /**
+             * @description The calendar's full-stay-required flag on this night, as stored (the Airbnb channel read returned it inside `restrictions`). `false` when not set.
+             * @example false
+             */
+            fullStayRequired?: boolean;
+            /**
              * @description Only on a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing): each active unit and whether it is free that night. A unit is taken when a stay is on it, a room block covers it, or (for a unit that is a listing of its own) its own calendar is closed. Ids are the listing's `units[].id` and a reservation's `unit.id`.
              * @example [
              *       {
@@ -9591,6 +9638,119 @@ export interface components {
             /** @description Per-date calendar for the requested window (capped at 366 days), ordered ascending by date. Contains only dates we hold data for — it may be shorter than the window, or empty. */
             days: components["schemas"]["PropertyAvailabilityDay"][];
             coverage: components["schemas"]["PropertyAvailabilityCoverage"];
+            /** @description The first and last date Repull holds a calendar for this property, whatever window you asked for. Outside it nothing is stored, so an empty read there means "not covered", never "nothing set". (The Airbnb channel read returned this as `data.coverage`.) */
+            storedWindow?: {
+                /**
+                 * Format: date
+                 * @example 2025-01-01
+                 */
+                from?: string | null;
+                /**
+                 * Format: date
+                 * @example 2027-12-16
+                 */
+                to?: string | null;
+            };
+            /** @description How recently the Airbnb calendar was synced into Repull's copy, as on every Airbnb read. `null` when the property is not on Airbnb. */
+            dataFreshness?: components["schemas"]["AirbnbDataFreshness"] | null;
+        };
+        /** @description `GET /v1/availability/{propertyId}?source=channel`: the calendar Booking.com holds right now for the listing's room, read live in one Booking.com call. Each day has the same fields as the stored calendar, plus `roomsToSell`, `booked` and one entry per rate plan in `rates`. */
+        ChannelAvailability: {
+            /** @example 4118 */
+            propertyId: string;
+            /**
+             * @description The listing's currency. Booking.com prices are in the Booking.com property's currency.
+             * @example EUR
+             */
+            currency: string | null;
+            /** @enum {string} */
+            source: "channel";
+            /** @enum {string} */
+            channel: "booking";
+            /**
+             * @description The Booking.com property id.
+             * @example 17436439
+             */
+            hotelId: string;
+            /**
+             * @description The Booking.com room id this listing is mapped to.
+             * @example 1743643901
+             */
+            roomId: string;
+            days: components["schemas"]["ChannelAvailabilityDay"][];
+            coverage: components["schemas"]["PropertyAvailabilityCoverage"];
+            /** @description Only with `include=channel_data`: Booking.com's answer as it came (`booking`), field names unchanged. */
+            channelData?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description One night of one Booking.com room. `price`, `minNights`, `maxNights`, `closedToArrival` and `closedToDeparture` are those of the lead rate plan: the cheapest open one, or the first when none is open. `rates` has every rate plan. */
+        ChannelAvailabilityDay: {
+            /** Format: date */
+            date: string;
+            /** @description The room is open, has rooms to sell, and at least one rate plan is open. */
+            available: boolean;
+            /** @description The lead rate plan's price. Null when Booking.com reports none. */
+            price: number | null;
+            minNights: number;
+            /** @description Rooms left to sell when `available`, else 0. */
+            availableUnits: number;
+            maxNights: number | null;
+            closedToArrival: boolean;
+            closedToDeparture: boolean;
+            /** @description Rooms Booking.com has left to sell. On a per-rate read (`room_level=false`) Booking.com's own figure is less reliable. */
+            roomsToSell: number;
+            /** @description Rooms booked this night, across rate plans. */
+            booked: number;
+            rates: components["schemas"]["ChannelRatePlanNight"][];
+        };
+        /** @description One rate plan on one night, as Booking.com holds it. */
+        ChannelRatePlanNight: {
+            /**
+             * @description The id `PUT /v1/availability/{propertyId}` and `/v1/listings/{id}/rate-plans` take.
+             * @example booking:69881241
+             */
+            ratePlanId: string;
+            /**
+             * @description Price for the rate plan's full occupancy.
+             * @example 203.53
+             */
+            price: number | null;
+            /** @description Prices Booking.com holds for other guest counts: the single-guest price, when one is set. Prices that come from the rate plan's occupancy rules are not listed here. */
+            occupancyPrices: components["schemas"]["OccupancyPrice"][];
+            /** @description The rate plan is not sold this night. */
+            closed: boolean;
+            /** @description Minimum stay through this night. Null when none. */
+            minNights: number | null;
+            maxNights: number | null;
+            /** @description Minimum stay for a stay arriving this night. Null when none. */
+            minNightsArrival: number | null;
+            maxNightsArrival: number | null;
+            closedToArrival: boolean;
+            closedToDeparture: boolean;
+            /** @description Rooms booked on this rate plan this night. */
+            booked: number;
+        };
+        OccupancyPrice: {
+            /** @example 1 */
+            guests: number;
+            /** @example 150 */
+            amount: number;
+        };
+        AvailabilityList: {
+            /** @description One entry per listing that could be read, in the order asked: what `GET /v1/availability/{propertyId}` returns for it. */
+            data: (components["schemas"]["PropertyAvailability"] | components["schemas"]["ChannelAvailability"])[];
+            /** @description One entry per listing that could not be read. The other listings still answer. */
+            errors: {
+                propertyId?: string;
+                /** @description The status `GET /v1/availability/{propertyId}` would answer. */
+                status?: number;
+                /** @example channel_source_not_available */
+                code?: string;
+                message?: string;
+                fix?: string;
+                docs_url?: string;
+            }[];
         };
         /** @description One door code for a stay, as the PMS reported it. */
         ReservationAccessCode: {
@@ -10611,6 +10771,16 @@ export interface components {
             /** @description Did the reviewer recommend the reviewee? Used for guest-side reviews. */
             isRevieweeRecommended?: boolean | null;
             response?: components["schemas"]["ReviewResponse"] | null;
+            /**
+             * @description Booking.com: where the reply in `response` stands in Booking.com's moderation — `pending` (sent, awaiting Booking.com's approval; guests do not see it yet), `published` (approved, shown on Booking.com) or `rejected` (Booking.com rejected it; send the edited text with `POST /v1/reviews/{id}/reply`). Booking.com gives no reason per rejected reply. Kept current by the review sync. `null` when there is no reply, or on channels that publish replies without moderation.
+             * @enum {string|null}
+             */
+            replyStatus?: "published" | "pending" | "rejected" | null;
+            /**
+             * Format: date-time
+             * @description When Booking.com recorded `replyStatus`: the approval time for `published`, the time the reply was sent for `pending` and `rejected`. `null` when `replyStatus` is.
+             */
+            replyStatusAt?: string | null;
             /** Format: date-time */
             submittedAt?: string | null;
             /** Format: date-time */
@@ -18176,6 +18346,24 @@ export interface components {
             maxOccupancy?: number;
             /** @description Required as `true` with a `pricingType` that changes a room-rate: you accept that Booking.com removes its prices. Without it the request is refused with `422 confirmation_required` and nothing is sent. */
             confirm?: boolean;
+            /** @description Booking.com only, sent on its own (with `verify` and `propertyId` at most): the rate plan's occupancy rules — prices for fewer guests derived from the full-occupancy price. The list REPLACES the rules the rate plan has; `[]` removes them. Read back unless `verify: false`. */
+            occupancyRules?: {
+                /** @description The guest count the nightly price is for: the rate plan's `maxPersons`. Any other value is refused, because Booking.com would drop every nightly price on the rate plan. */
+                leadingOccupancy: number;
+                occupancies: {
+                    persons: number;
+                    /** @description Signed amount added to the full-occupancy price, in the rate plan's currency (`-10` = 10 less). */
+                    additional?: number;
+                    /** @description Signed percent change (`-10` = 10% less). Send `additional` or `percentage`, not both. */
+                    percentage?: number;
+                    round?: boolean;
+                }[];
+            };
+            /**
+             * @description With `occupancyRules`: read the rules back off Booking.com.
+             * @default true
+             */
+            verify: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -20696,6 +20884,120 @@ export interface components {
             /** @description ISO dates. Capped at 731 — Airbnb refuses calendar writes spanning more. */
             dates: string[];
         };
+        /** @description Write one Booking.com rate plan of this listing's room, on Booking.com only — the write `PUT /v1/channels/booking/availability` makes. Repull's stored calendar is not changed, so a later calendar push can set these nights again. Consecutive dates are sent as one range. */
+        RatePlanAvailabilityWriteRequest: {
+            dates: string[];
+            /**
+             * @description `booking:<id>` (or the bare Booking.com id): a `ratePlanId` from `rates[]` on `GET /v1/availability/{propertyId}?source=channel`, or from `GET /v1/listings/{id}/rate-plans`.
+             * @example booking:69881241
+             */
+            ratePlanId: string;
+            /** @description Optional. A rate-plan write reaches Booking.com only. */
+            channels?: "booking"[];
+            /** @description Nightly price. The guest count is the rate plan's own (read from Booking.com). */
+            price?: number;
+            /** @description Instead of `price`: the price for the rate plan's full occupancy (the entry with the most guests) and, optionally, a single-guest price (`guests: 1`). Prices for other guest counts come from occupancy rules (`PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` with `occupancyRules`). */
+            occupancyPrices?: components["schemas"]["OccupancyPrice"][];
+            /**
+             * @description ISO currency of the prices. Defaults to the listing's currency.
+             * @example EUR
+             */
+            currency?: string;
+            /** @description Minimum stay through these nights. `0` clears it. */
+            minNights?: number;
+            maxNights?: number;
+            /** @description Minimum stay for a stay arriving on these nights. */
+            minNightsArrival?: number;
+            maxNightsArrival?: number;
+            /**
+             * @description Advance booking window, minimum: how far ahead of arrival a booking must be made, as Booking.com takes it — days and/or hours as `nD`, `nH` or `nDnH` (`2D`, `12H`, `1D6H`), at most `360D`; `0D` removes it. Each night keeps its own open/closed status.
+             * @example 2D
+             */
+            minAdvanceRes?: string;
+            /**
+             * @description Advance booking window, maximum: how far ahead of arrival a booking may be made. Same format as `minAdvanceRes`.
+             * @example 300D
+             */
+            maxAdvanceRes?: string;
+            closedToArrival?: boolean;
+            closedToDeparture?: boolean;
+            /** @description `false` stops sale of the room on Booking.com on these dates (same as `closed: true`). */
+            available?: boolean;
+            /** @description Booking.com stop-sell for the room on these dates. */
+            closed?: boolean;
+            /** @description Rooms to sell. */
+            availableUnits?: number;
+            /**
+             * @description Read prices and restrictions back off Booking.com after the write, so `applied` says what Booking.com holds.
+             * @default true
+             */
+            verify: boolean;
+        };
+        RatePlanAvailabilityWriteResult: {
+            propertyId?: string;
+            /** @enum {string} */
+            channel?: "booking";
+            hotelId?: string;
+            roomId?: string;
+            ratePlanId?: string;
+            dates?: number;
+            /**
+             * @description `verified`: read back, Booking.com holds what was sent. `acknowledged`: Booking.com took it and nothing was read back (`verify: false`, or rooms to sell). `unverified`: not read back. `mismatch`: read back and some nights differ. `partial`: one part landed and another did not. `rejected`: Booking.com refused it.
+             * @enum {string}
+             */
+            applied?: "verified" | "acknowledged" | "unverified" | "mismatch" | "partial" | "rejected";
+            /** @description The price write's report (when a price was sent): the same body `PUT /v1/channels/booking/availability` with `type: "rates"` returns. */
+            rates?: {
+                [key: string]: unknown;
+            };
+            /** @description The rooms-to-sell and restriction write's report: the same body `PUT /v1/channels/booking/availability` with `type: "availability"` returns. */
+            availability?: {
+                [key: string]: unknown;
+            };
+        };
+        RatePlanAvailabilityBatchWriteRequest: {
+            items: (components["schemas"]["RatePlanAvailabilityWriteRequest"] & {
+                /** @description The listing (Booking.com room) to write. */
+                propertyId: number;
+                /** @description The Booking.com property, when the listing is published under several. */
+                hotelId?: string;
+            })[];
+            /**
+             * @description Read every write back off Booking.com.
+             * @default true
+             */
+            verify: boolean;
+        };
+        RatePlanAvailabilityBatchWriteResult: {
+            /** @enum {string} */
+            applied?: "verified" | "acknowledged" | "unverified" | "mismatch" | "partial" | "rejected";
+            items?: {
+                index?: number;
+                propertyId?: string;
+                hotelId?: string;
+                roomId?: string;
+                ratePlanId?: string;
+                /** @description The outcome of the writes to this item's Booking.com property. */
+                applied?: string;
+                /** @description Positions of this item's nights in that property's `rates` report (`occupancy[]`, verification rows). */
+                rateUpdates?: number[];
+                /** @description Positions of this item's nights in that property's `availability` report. */
+                availabilityUpdates?: number[];
+            }[];
+            hotels?: {
+                hotelId?: string;
+                items?: number[];
+                applied?: string;
+                /** @description The body `PUT /v1/channels/booking/availability` with `type: "rates"` returns for the same updates. */
+                rates?: {
+                    [key: string]: unknown;
+                };
+                /** @description The body `PUT /v1/channels/booking/availability` with `type: "availability"` returns for the same updates. */
+                availability?: {
+                    [key: string]: unknown;
+                };
+            }[];
+        };
         AvailabilityBatchWriteRequest: components["schemas"]["AvailabilityWriteRequest"] & {
             propertyIds: number[];
         };
@@ -22201,7 +22503,7 @@ export interface components {
             };
         };
         /**
-         * @description This account needs a paid plan to keep using the API (`billing_required`). The account is on the Free plan and has been marked as needing a paid plan for how it uses Repull. Every API request is refused with this 402, and webhook deliveries are paused, until the plan is paid; then requests resume within a minute and the held webhook events are delivered, with nothing to clear by hand.
+         * @description This account needs a paid plan to keep using the API (`billing_required`). The account has been marked as needing a paid plan for how it uses Repull, and its plan is not paid: it is on the Free plan, or its paid plan has an invoice still open (`tier` then names the unpaid plan). Every API request is refused with this 402, and webhook deliveries are paused, until the plan is paid; then requests resume within a minute and the held webhook events are delivered, with nothing to clear by hand.
          *
          *     `billing_url` is where to pay (the payment link set for your account, or `https://repull.dev/dashboard/billing`). `GET`/`POST /v1/billing`, `/v1/usage/*`, `/v1/health` and read-only `GET /v1/connect/*` keep working. Your connections keep syncing meanwhile, so no data is lost. No `Retry-After`: waiting does not change the answer.
          */
@@ -22456,6 +22758,14 @@ export interface operations {
                 to: string;
                 /** @description Window length in days counted from `from`, instead of `to` — the parameter `GET /v1/channels/booking/availability` takes. */
                 number_of_days?: number;
+                /** @description `stored` (default): Repull's calendar. `channel`: Booking.com live, per rate plan. */
+                source?: "stored" | "channel";
+                /** @description With `source=channel`: `false` asks Booking.com for its per-rate-plan read instead of the room-level one. */
+                room_level?: boolean;
+                /** @description With `source=channel`, `include=channel_data` adds Booking.com's answer as it came, under `channelData`. */
+                include?: "channel_data";
+                /** @description With `source=channel`: the Booking.com property, when the listing is published under several. */
+                hotel_id?: string;
             };
             header?: never;
             path: {
@@ -22472,7 +22782,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PropertyAvailability"];
+                    "application/json": components["schemas"]["PropertyAvailability"] | components["schemas"]["ChannelAvailability"];
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -22491,7 +22801,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AvailabilityWriteRequest"] | {
+                "application/json": components["schemas"]["AvailabilityWriteRequest"] | components["schemas"]["RatePlanAvailabilityWriteRequest"] | {
                     /**
                      * @example [
                      *       "airbnb"
@@ -22553,7 +22863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AvailabilityWriteResult"] | {
+                    "application/json": components["schemas"]["AvailabilityWriteResult"] | components["schemas"]["RatePlanAvailabilityWriteResult"] | {
                         success?: boolean;
                         keptClosed?: components["schemas"]["KeptClosedNight"][];
                         warning?: string;
@@ -24236,7 +24546,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AvailabilityBatchWriteRequest"];
+                "application/json": components["schemas"]["AvailabilityBatchWriteRequest"] | components["schemas"]["RatePlanAvailabilityBatchWriteRequest"];
             };
         };
         responses: {
@@ -24246,7 +24556,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AvailabilityWriteResult"];
+                    "application/json": components["schemas"]["AvailabilityWriteResult"] | components["schemas"]["RatePlanAvailabilityBatchWriteResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -24330,7 +24640,20 @@ export interface operations {
                         platform?: string;
                         /** @description The PMS the reply went through, when the review came from one. */
                         pms?: string | null;
+                        /** @description The reply. Booking.com: as Booking.com holds it after the read-back. */
                         response?: string;
+                        /**
+                         * @description Booking.com: where the reply stands in Booking.com's moderation — `pending` right after sending (Booking.com approves replies before guests see them), `published` once approved. Same field as on `GET /v1/reviews/{id}`, which keeps it current.
+                         * @enum {string|null}
+                         */
+                        replyStatus?: "published" | "pending" | "rejected" | null;
+                        /**
+                         * Format: date-time
+                         * @description Booking.com: when Booking.com recorded `replyStatus` (approval time for `published`, send time for `pending`).
+                         */
+                        replyStatusAt?: string | null;
+                        /** @description Booking.com: `true` when the reply replaced one Booking.com had rejected (sent as an edit through the Extranet login). */
+                        edited?: boolean;
                         /** @description Expedia: the Partner Central job posting the reply. */
                         jobId?: string | null;
                         /** @description Expedia: `queued` — the reply is being posted through Partner Central. */
@@ -24349,6 +24672,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description `already_replied` — the review already has a reply (Booking.com: published or still being moderated; the error carries `response`, `replyStatus` and `replyStatusAt`). `reply_edit_unavailable` — Booking.com rejected the reply and the workspace has no Booking.com Extranet login for the property to send the edit through. `reply_not_allowed` — VRBO no longer takes a response to this review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["AirbnbWriteRejected"];
             429: components["responses"]["AirbnbRateLimited"];
             502: components["responses"]["AirbnbUpstreamError"];
@@ -57893,6 +58225,48 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listAvailability: {
+        parameters: {
+            query: {
+                /**
+                 * @description Comma-separated listing ids, at most 50.
+                 * @example 4118,4119,4120
+                 */
+                listing_ids: string;
+                /** @description Start of the window (inclusive). `start_date` is accepted as an alias. */
+                from: string;
+                /** @description End of the window (inclusive). `end_date` is accepted, or give `number_of_days`. */
+                to: string;
+                /** @description Window length counted from `from`, instead of `to`. */
+                number_of_days?: number;
+                /** @description `stored` (default): Repull's calendar. `channel`: Booking.com live, per rate plan. */
+                source?: "stored" | "channel";
+                /** @description With `source=channel`: `false` asks Booking.com for its per-rate-plan read. */
+                room_level?: boolean;
+                /** @description With `source=channel`: add Booking.com's answer as it came. */
+                include?: "channel_data";
+                /** @description With `source=channel`: the Booking.com property, when a listing is published under several. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }
