@@ -3858,7 +3858,7 @@ export interface paths {
         };
         /**
          * Get Airbnb listing details
-         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity — plus the check-in method (`checkInOption`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb has locked from API updates on this listing**.
+         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity — plus the check-in method (`checkInOption`), the host-only internal name (`listingNickname`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb has locked from API updates on this listing**.
          *
          *     **Pure DB read** from the local mirror, one entry per Airbnb connection.
          *
@@ -3868,8 +3868,8 @@ export interface paths {
          */
         get: operations["getAirbnbListingDetails"];
         /**
-         * Update property type, quiet hours, check-in method, house manual, directions or Wi-Fi
-         * @description Change what kind of property the Airbnb listing is, when its quiet hours are, how the guest gets in (`check_in_option.instruction` is the arrival instructions), the house manual, directions to the property, or the Wi-Fi network and password. Partial: only the fields you send are written. At least one required; an unknown field is refused by name rather than dropped.
+         * Update property type, quiet hours, check-in method, house manual, directions, Wi-Fi or nickname
+         * @description Change what kind of property the Airbnb listing is, when its quiet hours are, how the guest gets in (`check_in_option.instruction` is the arrival instructions), the house manual, directions to the property, the Wi-Fi network and password, or the listing nickname (`listing_nickname`: the internal name only the host sees in Airbnb, never shown to guests; 1-40 characters). Partial: only the fields you send are written. At least one required; an unknown field is refused by name rather than dropped.
          *
          *     This is the UPDATE path for fields that previously had none. `POST /v1/listings` accepts a `propertyType` when a listing is CREATED and nothing could change it afterwards, so a listing mis-typed at import stayed mis-typed; the check-in method was mirrored and never exposed at all.
          *
@@ -3878,6 +3878,8 @@ export interface paths {
          *     Canonical property type (the value Repull keeps and republishes) is set with `PUT /v1/listings/{id}/content` under `details`; this endpoint writes straight to Airbnb.
          *
          *     Send `Idempotency-Key` to make a retry safe.
+         *
+         *     A nickname Airbnb accepted is also saved to Repull’s copy, so `GET …/details` returns it as `listingNickname` straight away.
          *
          *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId`), `house_manual` and `directions` belong to the property: Repull writes them there, so they apply to **every room** of it, and the other fields to this listing. `appliedTo` says which went where.
          */
@@ -12793,19 +12795,28 @@ export interface components {
             /** Format: date-time */
             revision?: string | null;
         };
-        /** @description Payload for `payout.completed`: one Airbnb payout and every line it paid. `payout` and each of `lines` are `AirbnbTransaction` objects, identical — ids included — to what `GET /v1/channels/airbnb/transactions?payout_id=` returns, so you can deduplicate on `transactionId` across webhooks and reads. The lines' signed `amount`s sum to `payout.payout.paidOutAmount`. */
+        /** @description Payload for `payout.completed`: one payout a channel made to the host and every line it paid. Sent for Airbnb, Vrbo and Booking.com (Payments by Booking.com) payouts; `platform` says which. `lines` are exactly that channel's ledger rows for the payout — `AirbnbTransaction` (`GET /v1/channels/airbnb/transactions?payout_id=`), `VrboTransaction` (`GET /v1/channels/vrbo/transactions?payout_id=`) or `Transaction` (`GET /v1/channels/booking/transactions`, rows with that `payout.payoutId`) — ids included, so you can deduplicate on `transactionId` across webhooks and reads. `payout` is the payout's own row (Airbnb, Vrbo) or, for Booking.com, the bank transfer summed over the bookings sent (`transactionId` = `payout.payoutId`). The lines' signed `amount`s sum to `payout.payout.paidOutAmount`. Payouts stored before Vrbo and Booking.com events existed (2026-12-21) are never sent. */
         PayoutCompletedPayload: {
-            /** @enum {string} */
-            channel: "airbnb";
             /**
-             * @description The Airbnb account (host id) that was paid.
+             * @description Same as `platform`.
+             * @enum {string}
+             */
+            channel: "airbnb" | "vrbo" | "booking";
+            /**
+             * @description The channel that paid, as `GET /v1/transactions` names it (`booking` = Booking.com, however it is connected). Additive (2026-12-21): Airbnb events carry it too.
+             * @enum {string}
+             */
+            platform: "airbnb" | "vrbo" | "booking";
+            /**
+             * @description The account that was paid: the Airbnb host id; the Vrbo account (`vrbo:…`, as `GET /v1/channels/vrbo/connection` names it); the Booking.com property (hotel) id, `null` when unknown.
              * @example 10000001
              */
-            accountId: string;
+            accountId: string | null;
             accountName?: string | null;
-            payout: components["schemas"]["AirbnbTransaction"];
-            /** @description In payout order (`payout.lineIndex`). */
-            lines: components["schemas"]["AirbnbTransaction"][];
+            /** @description `AirbnbTransaction` when `platform` is `airbnb`, `VrboTransaction` for `vrbo`, `Transaction` for `booking`. */
+            payout: components["schemas"]["AirbnbTransaction"] | components["schemas"]["VrboTransaction"] | components["schemas"]["Transaction"];
+            /** @description In payout order (`payout.lineIndex`) for Airbnb and Vrbo. Same type as `payout`. */
+            lines: (components["schemas"]["AirbnbTransaction"] | components["schemas"]["VrboTransaction"] | components["schemas"]["Transaction"])[];
         };
         /** @description Payload for `repull.ping`. A diagnostic delivery used by the dashboard to verify endpoint reachability. */
         RepullPingPayload: {
@@ -15964,6 +15975,55 @@ export interface components {
             data: components["schemas"]["AirbnbListing"][];
             pagination: components["schemas"]["Pagination"];
             dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+        };
+        /** @description One line of the Vrbo payout ledger (`GET /v1/channels/vrbo/transactions`): a bank deposit (`isPayout: true`) or a booking it paid. A deposit's lines' signed `amount`s sum to its `payout.paidOutAmount`. */
+        VrboTransaction: {
+            /** @description Stable: the deposit's reference number on a Payout row; `<reference>:<confirmationCode>:<n>` on a line; `upcoming:<confirmationCode>:<n>` on a scheduled payout. */
+            transactionId?: string;
+            accountId?: string | null;
+            accountName?: string | null;
+            /** @enum {string} */
+            status?: "COMPLETED" | "UPCOMING";
+            /**
+             * @description `Payout` (the bank deposit), `Reservation` (a booking it paid), `Adjustment` (money taken back from it), or `inactive_listings` (its bookings on inactive listings, summed — see `onInactiveListing`).
+             * @example Reservation
+             */
+            type?: string;
+            isPayout?: boolean;
+            /** Format: date */
+            date?: string | null;
+            currency?: string | null;
+            /** @description Signed: what this line adds to its deposit. On a Payout row, the amount deposited. */
+            amount?: number | null;
+            payout?: {
+                payoutId?: string | null;
+                /** Format: date */
+                payoutDate?: string | null;
+                lineIndex?: number | null;
+                paidOutAmount?: number | null;
+                /** @description The bank account, as Vrbo shows it (masked). */
+                bankDestination?: string | null;
+            };
+            confirmationCode?: string | null;
+            /** @description The Repull reservation, when the booking is in the workspace. */
+            reservationId?: number | null;
+            listingId?: number | null;
+            vrboListingNumber?: string | null;
+            /**
+             * @deprecated
+             * @description Deprecated: always `false`. Lines on listings inactive in Repull are never served, so no line is on one.
+             */
+            onInactiveListing?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: always `null`. Lines on inactive listings are no longer summed into one line.
+             */
+            collapsedLineCount?: number | null;
+            guestName?: string | null;
+            /** @description On an UPCOMING line: Vrbo's status for the payout (`Scheduled`, `Blocked`, …). */
+            upcomingStatus?: string | null;
+            unavailableFields?: string[];
+            syncedAt?: string | null;
         };
         /** @description One line of the Airbnb settlement ledger: a Payout row (`isPayout: true`) or a line it paid. Money is in the payout currency; `amount` is signed (negative = taken back, e.g. an adjustment offset against this payout). A payout's lines sum to its `payout.paidOutAmount`. Nothing about a listing inactive in Repull is served: its lines are left out, a payout that paid only such lines is left out, and a payout that also paid active listings carries the sum of its active lines as its `amount` / `paidOutAmount`. */
         AirbnbTransaction: {
@@ -21833,7 +21893,7 @@ export interface components {
         AirbnbSafetyDisclosuresWriteRequest: {
             disclosures: components["schemas"]["AirbnbSafetyDisclosure"][];
         };
-        /** @description Update what kind of property this is, when the quiet hours are, how the guest gets in, the house manual, directions or Wi-Fi details. At least one field required. These are among the attributes Airbnb locks on established listings — see `blockedFields` on the response. */
+        /** @description Update what kind of property this is, when the quiet hours are, how the guest gets in, the house manual, directions, Wi-Fi details or the host-only listing nickname. At least one field required. These are among the attributes Airbnb locks on established listings — see `blockedFields` on the response. */
         AirbnbListingDetailsWriteRequest: {
             /**
              * @description The coarse building family.
@@ -21868,6 +21928,11 @@ export interface components {
             wifi_network?: string | null;
             /** @description Wi-Fi password. */
             wifi_password?: string | null;
+            /**
+             * @description The listing's internal name in Airbnb — shown only to the host (in the listings list, calendar and reservations), never to guests. 1-40 characters; Airbnb refuses longer. Not the guest-facing title, which is `name` on `PUT …/descriptions`. Read it back as `listingNickname` on `GET …/details`.
+             * @example Storgatan 12
+             */
+            listing_nickname?: string;
         };
         /** @description The Airbnb-side detail row(s) for the listing, from the local mirror. One entry per Airbnb connection. */
         AirbnbListingDetailsResponse: {
@@ -21886,6 +21951,7 @@ export interface components {
             checkInOption?: {
                 [key: string]: unknown;
             } | null;
+            /** @description The listing's internal name in Airbnb — host-only, never shown to guests. Set it with `PUT …/details` and `listing_nickname`. */
             listingNickname?: string | null;
             /** @description Attributes Airbnb has locked from API updates on this listing, because the host edited them on Airbnb. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. */
             lockedFields?: string[];
