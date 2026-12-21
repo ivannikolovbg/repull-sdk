@@ -107207,6 +107207,41 @@
           }
         }
       }
+    },
+    "/v1/health/channel-logins": {
+      "get": {
+        "operationId": "getChannelLoginsHealth",
+        "summary": "Channel sign-in health",
+        "description": "Component-level probe for hosts signing in to Vrbo and Booking.com through Repull, from real sign-in attempts in the last 60 minutes. Returns 503 when a sign-in stopped on a screen the connector does not recognise, or when sign-ins failing on Repull's or the channel's side reach 3 accounts or 30% of attempts (with at least 3 attempts). Wrong passwords and wrong or expired codes never count. Counts only — no account data. No auth required.",
+        "tags": [
+          "Health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sign-ins are working (or the attempts could not be read: `status: unknown`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-ins are failing on Repull's or the channel's side",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
