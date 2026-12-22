@@ -99,7 +99,7 @@ export interface paths {
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          *
-         *     **`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes, in one Booking.com call. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call) use `GET /v1/availability?listing_ids=…`.
+         *     **`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes: one Booking.com call for up to 31 days, and for a longer window (up to 366 days) consecutive 31-day calls merged into one calendar, since Booking.com answers at most 31 days per read. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call per 31 days) use `GET /v1/availability?listing_ids=…`.
          *
          *     On a **Vrbo** listing `source=channel` reads Vrbo's calendar live — the read `GET /v1/channels/vrbo/listings/{id}/availability` makes, one Vrbo read for the window: each day has the fields above (`maxNights` is always `null`, Vrbo has none) plus `availabilityType`, `blockedBy` (`reservation`, `block`, `ical`) and `reservationRef`. When Vrbo does not return the bookings and blocks, `available` is `null` and `warning` says so. `include=channel_data` adds Vrbo's answer. A listing on Booking.com and Vrbo needs `channel=booking` or `channel=vrbo` (`422 ambiguous_channel`).
          */
@@ -2660,7 +2660,7 @@ export interface paths {
          *
          *     Read the current rate, availability, and restriction state for a Booking.com property so you can reconcile before writing with the PUT on this path. Keyed by `property_id` (the Booking hotel id), symmetric with the PUT.
          *
-         *     Proxies Booking's `getRoomRateAvailability` — the returned fields (price, rooms-to-sell, min/max stay, closed-to-arrival/departure, stop-sell) are whatever Booking.com emits for the window. A listing-id-keyed equivalent is available at `GET /v1/channels/booking/listings/{id}/pricing`.
+         *     Proxies Booking's `getRoomRateAvailability` — the returned fields (price, rooms-to-sell, min/max stay, closed-to-arrival/departure, stop-sell) are whatever Booking.com emits for the window. `number_of_days` can be up to 366: Booking.com answers at most 31 days per read, so a longer window is read in 31-day pieces and merged into one answer. A listing-id-keyed equivalent is available at `GET /v1/channels/booking/listings/{id}/pricing`.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -9793,7 +9793,7 @@ export interface components {
             /** @description How recently the Airbnb calendar was synced into Repull's copy, as on every Airbnb read. `null` when the property is not on Airbnb. */
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"] | null;
         };
-        /** @description `GET /v1/availability/{propertyId}?source=channel`: the calendar Booking.com holds right now for the listing's room, read live in one Booking.com call. Each day has the same fields as the stored calendar, plus `roomsToSell`, `booked` and one entry per rate plan in `rates`. */
+        /** @description `GET /v1/availability/{propertyId}?source=channel`: the calendar Booking.com holds right now for the listing's room, read live (one Booking.com call per 31 days of the window — Booking.com answers at most 31 days per read). Each day has the same fields as the stored calendar, plus `roomsToSell`, `booked` and one entry per rate plan in `rates`. */
         ChannelAvailability: {
             /** @example 4118 */
             propertyId: string;
@@ -28620,9 +28620,9 @@ export interface operations {
             query: {
                 /** @description Booking.com hotel/property id. */
                 property_id: string;
-                /** @description Window start (ISO YYYY-MM-DD). */
+                /** @description Window start (ISO YYYY-MM-DD). Without it the window starts today. */
                 start_date?: string;
-                /** @description Window length in days. */
+                /** @description Window length in days, 1 to 366. Booking.com itself answers at most 31 days per read: a longer window is read in consecutive 31-day Booking.com calls and merged, so `result` has every night of it in the same shape as a short read (each room once, its nights in date order). More than 366 returns `400 invalid_params`. */
                 number_of_days?: number;
                 /** @description Restrict to a single Booking.com room id. */
                 room_id?: string;
@@ -28937,6 +28937,7 @@ export interface operations {
         parameters: {
             query?: {
                 startDate?: string;
+                /** @description Window length in days, 1 to 366. Booking.com answers at most 31 days per read: a longer window is read in consecutive 31-day Booking.com calls and merged into one answer. More than 366 returns `400 invalid_params`. */
                 number_of_days?: number;
                 room_id?: string;
                 /** @description Defaults to `true`: availability per room, which is how Booking.com keeps inventory. Send `false` for the per-rate read — its `roomsToSell` is often 0 for rooms that are on sale. */
@@ -57824,6 +57825,7 @@ export interface operations {
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BookingUpstreamError"];
         };
     };
     create_listing_rate_plan: {
@@ -57857,7 +57859,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
-            /** @description The channel didn't answer, or `rate_plan_partial`: the plan exists but a room link failed. */
+            /** @description `booking_error`: Booking.com didn't answer (an outage, timeout or server error on its side) — retry with backoff. Or `rate_plan_partial`: the plan exists but a room link failed. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -57895,6 +57897,7 @@ export interface operations {
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BookingUpstreamError"];
         };
     };
     get_listing_rate_plan: {
@@ -57928,6 +57931,7 @@ export interface operations {
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BookingUpstreamError"];
         };
     };
     deactivate_listing_rate_plan: {
@@ -57962,7 +57966,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
-            /** @description The channel didn't answer. */
+            /** @description `booking_error`: Booking.com didn't answer (an outage, timeout or server error on its side) — retry with backoff. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -58007,7 +58011,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
-            /** @description The channel didn't answer, or `rate_plan_partial`: some room links didn't change. */
+            /** @description `booking_error`: Booking.com didn't answer (an outage, timeout or server error on its side) — retry with backoff. Or `rate_plan_partial`: some room links didn't change. */
             502: {
                 headers: {
                     [name: string]: unknown;
