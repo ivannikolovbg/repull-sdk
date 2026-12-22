@@ -1971,7 +1971,10 @@ export interface paths {
         };
         /**
          * List Airbnb transactions (settlement ledger)
-         * @description The Airbnb settlement ledger for this workspace: every payout Airbnb sent to the host, each followed by the lines it paid — reservations and their installments, adjustments, resolution payouts and adjustments, cancellation fees. A payout's lines' signed `amount`s sum to its `payout.paidOutAmount` exactly, negative lines included (an adjustment offset against a later payout appears under that payout). Lines not paid out yet belong to no payout: `status: RELEASED` lines were released by Airbnb (their date has passed) and are waiting for a payout — a held payout, or one accumulating toward the host's payout threshold or schedule; `status: UPCOMING` lines are not released yet. When a line is paid it appears as `COMPLETED` under its payout and its unpaid line goes away.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/transactions?platform=airbnb (account_id, start_date, end_date, status, type, payout_id, confirmation_code; Airbnb fields in `details.airbnb`)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-transactions). It is removed only once no one calls it.
+         *
+         *     The Airbnb settlement ledger for this workspace: every payout Airbnb sent to the host, each followed by the lines it paid — reservations and their installments, adjustments, resolution payouts and adjustments, cancellation fees. A payout's lines' signed `amount`s sum to its `payout.paidOutAmount` exactly, negative lines included (an adjustment offset against a later payout appears under that payout). Lines not paid out yet belong to no payout: `status: RELEASED` lines were released by Airbnb (their date has passed) and are waiting for a payout — a held payout, or one accumulating toward the host's payout threshold or schedule; `status: UPCOMING` lines are not released yet. When a line is paid it appears as `COMPLETED` under its payout and its unpaid line goes away.
          *
          *     **Ids are stable.** Airbnb sends no line id and no payout id on lines, so Repull derives them deterministically: a Payout row's id is Airbnb's payout id; a line's is `<payoutId>:<type>:<confirmationCode>:<n>`. The same line has the same id on every refresh and every page, so you can upsert on `transactionId`. A payout that nets to $0.00 has no Airbnb id; it gets a derived `Z-<date>-<hash>` id with `payout.payoutIdSynthetic: true`.
          *
@@ -1989,7 +1992,10 @@ export interface paths {
         put?: never;
         /**
          * Refresh Airbnb transactions
-         * @description Pull the transaction history from Airbnb into the ledger `GET` serves. Every connected Airbnb account is refreshed, or only `?account_id=`. Without dates: settled lines from the last 12 months, and every line not paid out yet from 12 months back to 12 months ahead — released lines that are held or accumulating keep their past release date, so the window reaches back for them. Safe to repeat: settled lines are upserted on their stable ids, never duplicated or removed; the unpaid lines inside the fetched window are replaced, so a line that has since been paid out moves to its payout. Each account reports its own outcome in `accounts[]`: one account Airbnb refuses (a revoked host, a listing Airbnb no longer serves) is reported there with Airbnb's reason and does not stop the others. When every account fails, the response is Airbnb's answer with its usual code.
+         * @deprecated
+         * @description **Deprecated** — use `POST /v1/transactions/refresh with `platform: "airbnb"``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-transactions). It is removed only once no one calls it.
+         *
+         *     Pull the transaction history from Airbnb into the ledger `GET` serves. Every connected Airbnb account is refreshed, or only `?account_id=`. Without dates: settled lines from the last 12 months, and every line not paid out yet from 12 months back to 12 months ahead — released lines that are held or accumulating keep their past release date, so the window reaches back for them. Safe to repeat: settled lines are upserted on their stable ids, never duplicated or removed; the unpaid lines inside the fetched window are replaced, so a line that has since been paid out moves to its payout. Each account reports its own outcome in `accounts[]`: one account Airbnb refuses (a revoked host, a listing Airbnb no longer serves) is reported there with Airbnb's reason and does not stop the others. When every account fails, the response is Airbnb's answer with its usual code.
          */
         post: operations["sync_airbnb_transactions"];
         delete?: never;
@@ -5131,7 +5137,10 @@ export interface paths {
         };
         /**
          * List Booking.com transactions (settlement ledger)
-         * @description The Booking.com settlement ledger for this workspace: every payout (Payments by Booking.com → bank transfer) and reservation charge, with the gross the guest paid, Booking's commission and payments service fee, and the net paid out, each tied to its reservation. Official Connectivity-API and extranet-connected accounts are returned together as one Booking.com — there is no `booking_extranet` distinction and nothing extra to request. Cursor-paginated, newest first. (For all channels at once, use `/v1/transactions`.) Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; an Airbnb payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see their rows.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/transactions?platform=booking`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#booking-transactions). It is removed only once no one calls it.
+         *
+         *     The Booking.com settlement ledger for this workspace: every payout (Payments by Booking.com → bank transfer) and reservation charge, with the gross the guest paid, Booking's commission and payments service fee, and the net paid out, each tied to its reservation. Official Connectivity-API and extranet-connected accounts are returned together as one Booking.com — there is no `booking_extranet` distinction and nothing extra to request. Cursor-paginated, newest first. (For all channels at once, use `/v1/transactions`.) Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; an Airbnb payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see their rows.
          */
         get: operations["list_booking_transactions"];
         put?: never;
@@ -5151,7 +5160,17 @@ export interface paths {
         };
         /**
          * List transactions & payments (unified ledger)
-         * @description Every channel's money in one ledger: payouts that reached the host, reservation charges, refunds and adjustments, across Airbnb, Booking.com and Vrbo. Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them. A payout row's `amount` is the net the host received; `grossAmount` is what the guest paid and `fees` the deductions (commission, payments service fee, processing fee). Cursor-paginated, newest first. Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; an Airbnb payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`). Activate the listings to see their rows.
+         * @description Every channel's money in one ledger: payouts that reached the host, the lines each payout paid (reservations, adjustments, resolutions, cancellation fees), reservation charges, refunds, unpaid lines and Expedia invoices — across Airbnb, Booking.com, Vrbo and Expedia. This is the one transactions read: the per-channel `/v1/channels/{airbnb,booking,vrbo,expedia}/transactions` endpoints are deprecated and return the same rows in their old shapes.
+         *
+         *     **Platform.** Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them.
+         *
+         *     **Channel fields.** Every row carries `details` with one block per channel — `airbnb`, `booking`, `vrbo`, `expedia` — and only the row's own channel is set (the others are `null`): Airbnb's host service fee, cleaning fee, guest, nights and line position; Booking.com's commission, payments service fee, statement and Payments API breakdown; Vrbo's property number, guest and bank account; Expedia's payment method and invoice balance. `account` is the connected account the row belongs to, the same block as on reservations and webhooks.
+         *
+         *     **Payouts.** A payout row's `amount` is the net the host received; the lines it paid share its `payout.payoutId` (group on it to reconcile a deposit). Airbnb and Vrbo lines sum to their payout exactly. `status`: `COMPLETED` (paid out), `RELEASED` (Airbnb released it, not paid out yet — the payout is held or accumulating) or `UPCOMING` (not released yet).
+         *
+         *     **Order and paging.** Newest first by the row's filed date (its payout's date when settled), then by channel, each payout followed by its lines. Cursor-paginated; `pagination.total` counts every row the filters match (`include_total=false` to skip it). `dataFreshness` says when each connected account's ledger was last refreshed; refresh with `POST /v1/transactions/refresh`.
+         *
+         *     Nothing about a listing that is inactive in Repull (not billed) is served — no rows, no counts, no totals: rows on inactive listings are left out; a payout whose lines are all on inactive listings is left out; a payout that also paid active listings shows only those lines, and its `amount` / `payout.paidOutAmount` are their sum, not the bank transfer. A row tied to no listing (an account-level adjustment) is served only when its account has an active listing. A payout statement that lists a booking not served is not linked (`payout.statementUnavailableReason: "covers_inactive_listings"`), and an Expedia property that sells an inactive listing is not served (its statements cannot be redacted). Activate the listings to see their rows.
          */
         get: operations["list_transactions"];
         put?: never;
@@ -6959,7 +6978,10 @@ export interface paths {
         };
         /**
          * List Vrbo transactions (payout ledger)
-         * @description The Vrbo payout ledger for this workspace — the counterpart of `GET /v1/channels/airbnb/transactions`: every bank deposit Vrbo made to the host, each followed by the bookings it paid. A deposit's lines' signed `amount`s sum to its `payout.paidOutAmount` exactly; a negative line (`type: Adjustment`) is money taken back from that deposit. `status: UPCOMING` lines are payouts Vrbo has scheduled and not made yet, with Vrbo's `upcomingStatus` (`Scheduled`, `Blocked`).
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/transactions?platform=vrbo (Vrbo fields in `details.vrbo`)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-transactions). It is removed only once no one calls it.
+         *
+         *     The Vrbo payout ledger for this workspace — the counterpart of `GET /v1/channels/airbnb/transactions`: every bank deposit Vrbo made to the host, each followed by the bookings it paid. A deposit's lines' signed `amount`s sum to its `payout.paidOutAmount` exactly; a negative line (`type: Adjustment`) is money taken back from that deposit. `status: UPCOMING` lines are payouts Vrbo has scheduled and not made yet, with Vrbo's `upcomingStatus` (`Scheduled`, `Blocked`).
          *
          *     **Ids are stable**, so you can upsert on `transactionId`: a Payout row's id is Vrbo's deposit reference number; a line's is `<reference>:<confirmationCode>:<n>`.
          *
@@ -6973,7 +6995,10 @@ export interface paths {
         put?: never;
         /**
          * Refresh the Vrbo payout ledger
-         * @description Read the ledger from Vrbo now — every connected Vrbo account, or the one in `?account_id=` — and keep it; then read it with GET. Body (optional): `start_date` / `end_date` (YYYY-MM-DD) for the deposits to read; without them, the last 12 months. The payouts Vrbo has scheduled are always read again. One account failing never stops the others: it carries `error` in `accounts[]`. About 15 seconds per account.
+         * @deprecated
+         * @description **Deprecated** — use `POST /v1/transactions/refresh with `platform: "vrbo"``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-transactions). It is removed only once no one calls it.
+         *
+         *     Read the ledger from Vrbo now — every connected Vrbo account, or the one in `?account_id=` — and keep it; then read it with GET. Body (optional): `start_date` / `end_date` (YYYY-MM-DD) for the deposits to read; without them, the last 12 months. The payouts Vrbo has scheduled are always read again. One account failing never stops the others: it carries `error` in `accounts[]`. About 15 seconds per account.
          */
         post: operations["syncVrboTransactions"];
         delete?: never;
@@ -8517,7 +8542,10 @@ export interface paths {
         };
         /**
          * Payments from Expedia
-         * @description Payments, invoices and statements from Partner Central's accounting pages (default: the last 12 months), read live. Pass `propertyId` when the workspace has several Expedia properties. They are Expedia's own documents and cannot be redacted, so the call answers `403 listing_inactive` while the property sells a listing that is inactive in Repull — activate it to read them.
+         * @deprecated
+         * @description **Deprecated** — use `GET /v1/transactions?platform=expedia (read again with POST /v1/transactions/refresh)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-transactions). It is removed only once no one calls it.
+         *
+         *     Payments, invoices and statements from Partner Central's accounting pages (default: the last 12 months), read live. Pass `propertyId` when the workspace has several Expedia properties. They are Expedia's own documents and cannot be redacted, so the call answers `403 listing_inactive` while the property sells a listing that is inactive in Repull — activate it to read them.
          */
         get: operations["listExpediaTransactions"];
         put?: never;
@@ -9489,6 +9517,35 @@ export interface paths {
         get: operations["getChannelLoginsHealth"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transactions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh the transactions ledger from the channels
+         * @description Read every connected account's transactions again from its channel — or one channel (`platform`) or one account (`account` / `account_id`) — and say per account what happened. The ledger `GET /v1/transactions` serves is kept up to date automatically (Airbnb hourly, Vrbo daily, Booking.com as payouts arrive); call this after a payout you expect has not shown up yet.
+         *
+         *     Each account reports one `status`:
+         *
+         *     - `refreshed` — read now, the ledger is current (Airbnb: its transactions API, inside this request).
+         *     - `queued` — a browser read of the channel's payout pages was started and takes minutes (Vrbo, Booking.com Extranet, Expedia; Expedia returns its `jobId`). Read `GET /v1/transactions` again later; `dataFreshness` moves when it lands.
+         *     - `skipped` — nothing to do, with the `reason`: `updated_by_booking` (Booking.com connectivity-API hotels: Booking.com sends payout changes as they happen), `reconnect_required` (the account's connection needs to be renewed), `listing_inactive` (an Expedia property that sells a listing inactive in Repull — its statements cannot be redacted), `no_mapped_hotels`, or `time_budget` (this request ran out of time before reaching the account — refresh it alone).
+         *     - `failed` — the channel refused, with its `error` (`connection_reauth_required`, `airbnb_rate_limited`, …). One account failing never stops the others.
+         *
+         *     Body and query take the same fields; all are optional. `start_date` / `end_date` bound what is read (default: the last 12 months, and every unpaid line).
+         */
+        post: operations["refresh_transactions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15996,6 +16053,124 @@ export interface components {
             pagination: components["schemas"]["Pagination"];
             dataFreshness: components["schemas"]["AirbnbDataFreshness"];
         };
+        /** @description The channel's own fields for this row: exactly one block is set — the row's `platform` — and the others are `null`. Always present. */
+        TransactionDetails: {
+            /** @description Airbnb settlement-ledger fields (as `GET /v1/channels/airbnb/transactions` served them). */
+            airbnb: {
+                /**
+                 * @description The line's id on the Airbnb ledger: the payout id for a payout, `<payoutId>:<type>:<confirmationCode>:<n>` for a line.
+                 * @example M-HQLLNSWKUWK7R:reservation:HMRQ8FC4YN:1
+                 */
+                transactionId?: string;
+                accountName?: string | null;
+                /** @description Airbnb listing id (`listingId` on the row is the Repull listing). */
+                airbnbListingId?: string | null;
+                listingName?: string | null;
+                guestName?: string | null;
+                nights?: number | null;
+                /** Format: date */
+                reservationStartDate?: string | null;
+                /** @description Airbnb's description: the stay dates, the resolution, or on a payout the payout method. */
+                description?: string | null;
+                /** @description The resolution id on resolution payouts and adjustments. */
+                reference?: string | null;
+                /** @description Position within the payout, from 1. Null on the payout row, unpaid lines, and history Repull read before its own ledger. */
+                lineIndex?: number | null;
+                /** @description `true` when Airbnb sent no payout id (a payout netting to $0.00) and Repull derived a stable one. */
+                payoutIdSynthetic?: boolean;
+                /**
+                 * @description Before Airbnb's host service fee: `amount - hostServiceFee`.
+                 * @example 48.05
+                 */
+                grossAmount?: number | null;
+                /**
+                 * @description Airbnb's host service fee, as a deduction (negative). Already taken out of `amount`.
+                 * @example -7.45
+                 */
+                hostServiceFee?: number | null;
+                /** @description Cleaning fee included in the line's gross. */
+                cleaningFee?: number | null;
+                /** @description What Airbnb's transaction history does not carry: `taxes` (those Airbnb remits itself), `guest_paid_total`, `original_transaction_id`, `currency_conversion`, `management_fee`. */
+                unavailableFields?: string[];
+            } | null;
+            booking: {
+                /** @description Booking.com commission deducted. */
+                commission?: number | null;
+                /** @description Payments by Booking.com service fee deducted. */
+                paymentServiceFee?: number | null;
+                processingFee?: number | null;
+                /** @description Masked bank account the payout was sent to. */
+                bankDestination?: string | null;
+                /** @description Booking.com's own statement id. */
+                statementId?: string | null;
+                /** @description The same breakdown as the row's `bookingPaymentsApi`. */
+                paymentsApi?: Record<string, never> | null;
+            } | null;
+            vrbo: {
+                /** @description The line's id on the Vrbo ledger (the same as the row's `transactionId`). */
+                transactionId?: string;
+                accountName?: string | null;
+                vrboListingNumber?: string | null;
+                guestName?: string | null;
+                /** @description On a scheduled payout: Vrbo's status (`Scheduled`, `Blocked`, …). */
+                upcomingStatus?: string | null;
+                /** @description The bank account, as Vrbo shows it (masked). */
+                bankDestination?: string | null;
+                lineIndex?: number | null;
+                /** @description What Vrbo's payout reports do not carry: the fee split per booking, taxes, the stay's nights and dates. */
+                unavailableFields?: string[];
+            } | null;
+            expedia: {
+                propertyId?: string;
+                /**
+                 * @description `payment`: Expedia paid the property. `invoice`: the property owes Expedia (stays it collected itself).
+                 * @enum {string}
+                 */
+                kind?: "payment" | "invoice";
+                paymentMethod?: string | null;
+                /** @description On an invoice: what is still owed. */
+                balanceDue?: number | null;
+            } | null;
+        };
+        /** @description When each connected account's transactions were last read from its channel. `stale` is `true` only when every account is; `reason` is `partial_account_staleness` when some are — read `accounts[]`. */
+        LedgerFreshness: {
+            /** Format: date-time */
+            lastSyncedAt?: string | null;
+            stale?: boolean;
+            /** @description `ok`, `partial_account_staleness`, `no_accounts`, or the reason of the stale accounts (`never_synced`, `refreshing`, `reconnect_required`, `sync_lag_>_24h`, …). */
+            reason?: string;
+            accounts?: {
+                /** @enum {string} */
+                platform?: "airbnb" | "booking" | "vrbo" | "expedia";
+                /** @description Airbnb host id, `vrbo:…` handle, or Expedia property id. Null for Booking.com, whose payouts arrive for the workspace as a whole. */
+                accountId?: string | null;
+                accountName?: string | null;
+                /** Format: date-time */
+                lastSyncedAt?: string | null;
+                stale?: boolean;
+                reason?: string;
+                fixUrl?: string | null;
+            }[];
+        };
+        LedgerRefreshAccount: {
+            /** @enum {string} */
+            platform: "airbnb" | "booking" | "vrbo" | "expedia";
+            /** @description Airbnb host id, `vrbo:…` / `booking_extranet:…` handle, or Expedia property id. */
+            accountId?: string | null;
+            accountName?: string | null;
+            /** @enum {string} */
+            status: "refreshed" | "queued" | "skipped" | "failed";
+            /** @description Why it was skipped: `updated_by_booking`, `reconnect_required`, `listing_inactive`, `no_mapped_hotels`, `time_budget`. */
+            reason?: string;
+            /** @description Lines written (refreshed accounts). */
+            count?: number;
+            /** @description The background read (queued accounts, when the channel gives one). */
+            jobId?: string;
+            error?: {
+                code?: string;
+                message?: string;
+            };
+        };
         /** @description One line of the Vrbo payout ledger (`GET /v1/channels/vrbo/transactions`): a bank deposit (`isPayout: true`) or a booking it paid. A deposit's lines' signed `amount`s sum to its `payout.paidOutAmount`. */
         VrboTransaction: {
             /** @description Stable: the deposit's reference number on a Payout row; `<reference>:<confirmationCode>:<n>` on a line; `upcoming:<confirmationCode>:<n>` on a scheduled payout. */
@@ -16149,15 +16324,15 @@ export interface components {
             /** Format: date-time */
             syncedAt?: string | null;
         };
-        /** @description One row of the unified transactions & payments ledger: a payout (`isPayout: true`) or a reservation charge / refund, on any channel. `platform` is normalized — `booking` is Booking.com however the account was connected (never `booking_extranet`). For a payout, `amount` is the net the host received, `grossAmount` the guest-paid gross, and `fees` the deductions (commission, payments service fee, processing fee). */
+        /** @description One row of the unified transactions & payments ledger: a payout (`isPayout: true`), a line it paid, a reservation charge / refund, an unpaid line or an Expedia invoice, on any channel. `platform` is normalized — `booking` is Booking.com however the account was connected (never `booking_extranet`). For a payout, `amount` is the net the host received, `grossAmount` the guest-paid gross (Booking.com), and `fees` the deductions (commission, payments service fee, processing fee). The channel's own fields are in `details`. */
         Transaction: {
             /**
-             * @description Stable id of the transaction (the underlying payment id). Upsert on it.
+             * @description Stable id of the transaction. Upsert on it. Airbnb rows: `c<workspace>:<the line's Airbnb ledger id>` (the ledger id alone is `details.airbnb.transactionId`); Expedia rows: `expedia:<property id>:payment:<id>` / `…:invoice:<number>`.
              * @example booking_payout_5463377687_bank_transfer
              */
             transactionId: string | null;
             /**
-             * @description Normalized channel: `airbnb`, `booking` (Booking.com, however connected — never `booking_extranet`), or `vrbo`.
+             * @description Normalized channel: `airbnb`, `booking` (Booking.com, however connected — never `booking_extranet`), `vrbo` or `expedia` (other sources, such as website payments, pass through as stored).
              * @example booking
              */
             platform: string | null;
@@ -16169,12 +16344,12 @@ export interface components {
             /** @description `true` when this is money that reached the host (a payout). */
             isPayout: boolean;
             /**
-             * @description Normalized settlement status (`COMPLETED` / `UPCOMING`; the raw value passes through when it maps to neither).
+             * @description Normalized settlement status: `COMPLETED` (paid out), `RELEASED` (Airbnb released it and has not paid it out yet — the payout is held or accumulating toward the next one; it becomes `COMPLETED` under its payout), `UPCOMING` (not released / scheduled). The stored value passes through when it maps to none.
              * @example COMPLETED
              */
             status?: string | null;
             /**
-             * @description Transaction / payout date (the channel's display form or ISO).
+             * @description Transaction / payout date: `YYYY-MM-DD`, an ISO timestamp (Airbnb), or Booking.com's display form.
              * @example 27 Aug 2026
              */
             date?: string | null;
@@ -16205,7 +16380,7 @@ export interface components {
             };
             payout: {
                 /**
-                 * @description Reference of the payout this row belongs to.
+                 * @description Reference of the payout this row belongs to. A payout row carries its own reference, so a payout and the lines it paid share one value (group on it to reconcile a deposit).
                  * @example gkvDj0Jm9ZaA6IiO
                  */
                 payoutId: string | null;
@@ -16251,6 +16426,10 @@ export interface components {
             collapsedLineCount?: number | null;
             /** Format: date-time */
             syncedAt?: string | null;
+            /** @description The connected account this row belongs to — the same block as on reservations and webhooks (Airbnb: the host; Booking.com: the hotel's account; Vrbo: the sign-in; Expedia: the Partner Central login, `hotelId` the property). Filter on it with `?account=`. Null when it cannot be resolved. */
+            account?: components["schemas"]["RecordAccount"] | null;
+            /** @description The channel's own fields (always on `GET /v1/transactions`; not on the deprecated per-channel endpoints). */
+            details?: components["schemas"]["TransactionDetails"];
             /** @description Booking.com only: the booking's payout and price breakdown as Booking.com's Payments API reports it (read when Booking.com notifies a payout change). Null on other channels and for bookings not read yet. Money is in `currency`. */
             bookingPaymentsApi?: {
                 /** @enum {string} */
@@ -34910,18 +35089,32 @@ export interface operations {
     list_transactions: {
         parameters: {
             query?: {
-                /** @description Filter to one channel: `airbnb`, `booking` (Booking.com, however connected), or `vrbo`. Omit for all channels. */
-                platform?: "airbnb" | "booking" | "vrbo";
-                /** @description Filter by transaction type, e.g. `Payout`, `Reservation`, `Refund`. */
-                type?: string;
-                /** @description Filter by raw status. */
+                /** @description Filter to one channel: `airbnb`, `booking` (Booking.com, however connected), `vrbo` or `expedia`. Omit for all channels. */
+                platform?: "airbnb" | "booking" | "vrbo" | "expedia";
+                /** @description One connected account, `provider:externalAccountId` — as in `account` on each row: `airbnb:<host id>`, `booking:<hotel id>`, `booking_extranet:<account id>`, `vrbo:<account id>`, `expedia:<property id>`. Implies its platform. */
+                account?: string;
+                /** @description The same as `account`. A bare id (e.g. an Airbnb host id, as `/v1/channels/airbnb/transactions` took it) needs `platform`. */
+                account_id?: string;
+                /** @description Inclusive lower bound on the row's filed date — its payout's date when settled, its own date otherwise. YYYY-MM-DD. */
+                start_date?: string;
+                /** @description Inclusive upper bound, as `start_date`. */
+                end_date?: string;
+                /** @description `COMPLETED`, `RELEASED` or `UPCOMING` (any case). Any other value matches the stored status exactly, as this filter did before. */
                 status?: string;
-                /** @description When `true`, only payout rows (money that reached the host). */
+                /** @description Transaction type, any case — e.g. `Payout`, `Reservation`, `Adjustment`, `Resolution Payout`, `Refund`, `Invoice`. */
+                type?: string;
+                /** @description When `true`, only payout rows (money that reached the host); `false` leaves them out. */
                 is_payout?: boolean;
+                /** @description One payout: its payout row and every line it paid. */
+                payout_id?: string;
+                /** @description Every row for one reservation — each installment, adjustment and resolution — by the channel's confirmation code. */
+                confirmation_code?: string;
                 /** @description Page size (default 100, max 500). */
                 limit?: number;
                 /** @description Opaque pagination cursor from a previous `pagination.nextCursor`. */
                 cursor?: string;
+                /** @description `false` skips counting `pagination.total`. Default `true`. */
+                include_total?: boolean;
             };
             header?: never;
             path?: never;
@@ -34938,7 +35131,17 @@ export interface operations {
                     "application/json": {
                         data?: components["schemas"]["Transaction"][];
                         pagination?: components["schemas"]["CursorPagination"];
+                        dataFreshness?: components["schemas"]["LedgerFreshness"];
                     };
+                };
+            };
+            /** @description `invalid_params` — an unknown `platform`, a date not YYYY-MM-DD, an `account` that is not one of this workspace's (`valid_values` lists them), or a bad cursor. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -58902,6 +59105,76 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    refresh_transactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Only this channel. Omit for every connected channel.
+                     * @enum {string}
+                     */
+                    platform?: "airbnb" | "booking" | "vrbo" | "expedia";
+                    /**
+                     * @description Only this account, `provider:externalAccountId` (as `account` on a transaction).
+                     * @example airbnb:10000001
+                     */
+                    account?: string;
+                    /**
+                     * @description The same as `account`; a bare id needs `platform`.
+                     * @example 10000001
+                     */
+                    account_id?: string;
+                    /**
+                     * Format: date
+                     * @description Inclusive lower bound of what is read (YYYY-MM-DD).
+                     */
+                    start_date?: string;
+                    /**
+                     * Format: date
+                     * @description Inclusive upper bound (YYYY-MM-DD).
+                     */
+                    end_date?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What happened to each account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accounts: components["schemas"]["LedgerRefreshAccount"][];
+                    };
+                };
+            };
+            /** @description `no_connection` — nothing to refresh: no connected account on the channel(s) asked for. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` — an unknown field or `platform`, a date not YYYY-MM-DD, or an `account` that is not one of this workspace's. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
