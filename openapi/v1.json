@@ -34497,7 +34497,7 @@
       "get": {
         "operationId": "get_airbnb_listing_pricing",
         "summary": "Get Airbnb pricing",
-        "description": "Read the current pricing config (base price, weekend uplift, length-of-stay discounts, smart-pricing bounds) for an Airbnb listing.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
+        "description": "Read the current pricing config (base price, weekend uplift, length-of-stay discounts, smart-pricing bounds) for an Airbnb listing.\n\n`model` is the listing's Airbnb pricing-and-availability model: `{ modelType, inModelTransition, updatedAt }`, where `modelType` is `STANDARD`, `LOS_RECORD` or `RATE_PLAN` (null when Airbnb has none set) and `inModelTransition` is true while Airbnb moves the listing between models. It is kept current by `PUT .../pricing` `type: \"model\"`, by `POST /v1/listings/{id}/pull/airbnb` and by the Airbnb import. When Repull has not stored it yet, a Full access connection reads it from Airbnb once; `model` is `null` when the model is not known.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
         "tags": [
           "Airbnb"
         ],
@@ -34580,7 +34580,7 @@
       "get": {
         "operationId": "get_airbnb_listing_availability",
         "summary": "Get Airbnb availability",
-        "description": "**Deprecated** — use `GET /v1/availability/{id} (with dates), or GET /v1/listings/{id}/calendar-settings (without dates)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-availability). It is removed only once no one calls it.\n\nRead the per-day availability calendar for an Airbnb listing. Returns one row per day including price overrides, min-stay, and blocked status.\n\nThe calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: \"calendar\"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`).\n\n**Coverage:** with `start_date` + `end_date`, `data.coverage` gives `{ from, to }`, the first and last stored date for the listing (the sync keeps about 12 months ahead). A date outside that window is not stored, so a missing date there means \"not covered\", not \"nothing set\". Request it again once `coverage.to` reaches it.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
+        "description": "**Deprecated** — use `GET /v1/availability/{id} (with dates), or GET /v1/listings/{id}/calendar-settings (without dates)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-availability). It is removed only once no one calls it.\n\nRead the per-day availability calendar for an Airbnb listing. Returns one row per day including price overrides, min-stay, and blocked status.\n\n`model` is the listing's Airbnb pricing-and-availability model as Repull last stored it: `{ modelType, inModelTransition, updatedAt }`, or `null` when none is stored yet (`GET .../pricing` reads it from Airbnb on a Full access connection).\n\nThe calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: \"calendar\"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`).\n\n**Coverage:** with `start_date` + `end_date`, `data.coverage` gives `{ from, to }`, the first and last stored date for the listing (the sync keeps about 12 months ahead). A date outside that window is not stored, so a missing date there means \"not covered\", not \"nothing set\". Request it again once `coverage.to` reaches it.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.",
         "tags": [
           "Airbnb"
         ],
@@ -42768,7 +42768,7 @@
       "get": {
         "operationId": "get_billing",
         "summary": "Get plan and usage",
-        "description": "The workspace's plan, its request limits, usage this period, where the owner manages the plan, and what the plan counts: `billingUnit` says whether the workspace is billed per listing or per room, and `billable` gives the count in that unit. Add `?include=listings` to see each billable listing and its rooms. Same numbers as `GET /v1/usage/tier`.",
+        "description": "The workspace's plan, its request limits, usage this period, where the owner manages the plan, and what the plan counts: `billingUnit` says whether the workspace is billed per listing or per room, and `billable` gives the count in that unit. `billable.ota` and `billable.pms` split that count into channel-connected and PMS-only listings. Add `?include=listings` to see each billable listing, its rooms and how it is connected. Same numbers as `GET /v1/usage/tier`.",
         "tags": [
           "Billing"
         ],
@@ -42870,6 +42870,38 @@
                           "description": "Rooms across the billable listings. Each listing counts its physical rooms (for example a Booking.com room type's number of rooms, or a multi-unit listing's units), at least 1.",
                           "example": 109
                         },
+                        "ota": {
+                          "type": "integer",
+                          "description": "Of `quantity`, the count (in `unit`) for listings connected to at least one booking channel (Airbnb, Booking.com, Vrbo, Expedia and other OTAs). A listing on both a channel and a PMS counts here.",
+                          "example": 48
+                        },
+                        "pms": {
+                          "type": "integer",
+                          "description": "Of `quantity`, the count (in `unit`) for listings connected through a PMS only, with no booking channel. `ota + pms = quantity`.",
+                          "example": 14
+                        },
+                        "split": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Only when the plan bills channel-connected and PMS-only listings separately; otherwise `null`. Counts in `unit`. The included listings are free whichever kind they are.",
+                          "properties": {
+                            "includedListings": {
+                              "type": "integer",
+                              "description": "Count (in `unit`) the plan includes at no extra charge.",
+                              "example": 10
+                            },
+                            "otaBilled": {
+                              "type": "integer",
+                              "description": "Channel-connected count billed after the included ones.",
+                              "example": 38
+                            },
+                            "pmsBilled": {
+                              "type": "integer",
+                              "description": "PMS-only count billed after the included ones.",
+                              "example": 14
+                            }
+                          }
+                        },
                         "byListing": {
                           "type": "array",
                           "description": "Only with `?include=listings`: each billable listing and the rooms it counts for. A sub-workspace sees its own listings; the plan owner sees every listing on the plan.",
@@ -42888,6 +42920,14 @@
                                 "type": "integer",
                                 "minimum": 1,
                                 "example": 4
+                              },
+                              "connectivity": {
+                                "type": "string",
+                                "enum": [
+                                  "ota",
+                                  "pms"
+                                ],
+                                "description": "`ota` when the listing is connected to a booking channel (even if also to a PMS), `pms` when only a PMS connects it."
                               }
                             }
                           }

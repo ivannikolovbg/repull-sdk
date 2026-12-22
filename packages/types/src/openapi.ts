@@ -1502,6 +1502,8 @@ export interface paths {
          * Get Airbnb pricing
          * @description Read the current pricing config (base price, weekend uplift, length-of-stay discounts, smart-pricing bounds) for an Airbnb listing.
          *
+         *     `model` is the listing's Airbnb pricing-and-availability model: `{ modelType, inModelTransition, updatedAt }`, where `modelType` is `STANDARD`, `LOS_RECORD` or `RATE_PLAN` (null when Airbnb has none set) and `inModelTransition` is true while Airbnb moves the listing between models. It is kept current by `PUT .../pricing` `type: "model"`, by `POST /v1/listings/{id}/pull/airbnb` and by the Airbnb import. When Repull has not stored it yet, a Full access connection reads it from Airbnb once; `model` is `null` when the model is not known.
+         *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
          */
         get: operations["get_airbnb_listing_pricing"];
@@ -1540,6 +1542,8 @@ export interface paths {
          * @description **Deprecated** — use `GET /v1/availability/{id} (with dates), or GET /v1/listings/{id}/calendar-settings (without dates)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#airbnb-availability). It is removed only once no one calls it.
          *
          *     Read the per-day availability calendar for an Airbnb listing. Returns one row per day including price overrides, min-stay, and blocked status.
+         *
+         *     `model` is the listing's Airbnb pricing-and-availability model as Repull last stored it: `{ modelType, inModelTransition, updatedAt }`, or `null` when none is stored yet (`GET .../pricing` reads it from Airbnb on a Full access connection).
          *
          *     The calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: "calendar"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`).
          *
@@ -3473,7 +3477,7 @@ export interface paths {
         };
         /**
          * Get plan and usage
-         * @description The workspace's plan, its request limits, usage this period, where the owner manages the plan, and what the plan counts: `billingUnit` says whether the workspace is billed per listing or per room, and `billable` gives the count in that unit. Add `?include=listings` to see each billable listing and its rooms. Same numbers as `GET /v1/usage/tier`.
+         * @description The workspace's plan, its request limits, usage this period, where the owner manages the plan, and what the plan counts: `billingUnit` says whether the workspace is billed per listing or per room, and `billable` gives the count in that unit. `billable.ota` and `billable.pms` split that count into channel-connected and PMS-only listings. Add `?include=listings` to see each billable listing, its rooms and how it is connected. Same numbers as `GET /v1/usage/tier`.
          */
         get: operations["get_billing"];
         put?: never;
@@ -30097,6 +30101,34 @@ export interface operations {
                              * @example 109
                              */
                             rooms?: number;
+                            /**
+                             * @description Of `quantity`, the count (in `unit`) for listings connected to at least one booking channel (Airbnb, Booking.com, Vrbo, Expedia and other OTAs). A listing on both a channel and a PMS counts here.
+                             * @example 48
+                             */
+                            ota?: number;
+                            /**
+                             * @description Of `quantity`, the count (in `unit`) for listings connected through a PMS only, with no booking channel. `ota + pms = quantity`.
+                             * @example 14
+                             */
+                            pms?: number;
+                            /** @description Only when the plan bills channel-connected and PMS-only listings separately; otherwise `null`. Counts in `unit`. The included listings are free whichever kind they are. */
+                            split?: {
+                                /**
+                                 * @description Count (in `unit`) the plan includes at no extra charge.
+                                 * @example 10
+                                 */
+                                includedListings?: number;
+                                /**
+                                 * @description Channel-connected count billed after the included ones.
+                                 * @example 38
+                                 */
+                                otaBilled?: number;
+                                /**
+                                 * @description PMS-only count billed after the included ones.
+                                 * @example 14
+                                 */
+                                pmsBilled?: number;
+                            } | null;
                             /** @description Only with `?include=listings`: each billable listing and the rooms it counts for. A sub-workspace sees its own listings; the plan owner sees every listing on the plan. */
                             byListing?: {
                                 /** @example 34488 */
@@ -30104,6 +30136,11 @@ export interface operations {
                                 name?: string | null;
                                 /** @example 4 */
                                 rooms?: number;
+                                /**
+                                 * @description `ota` when the listing is connected to a booking channel (even if also to a PMS), `pms` when only a PMS connects it.
+                                 * @enum {string}
+                                 */
+                                connectivity?: "ota" | "pms";
                             }[];
                         } | null;
                     };
