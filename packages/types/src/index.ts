@@ -119,6 +119,22 @@ export type AIOperation = components['schemas']['AIOperation'];
 export type RepullErrorPayload = components['schemas']['Error'];
 export type Review = components['schemas']['Review'];
 export type Transaction = components['schemas']['Transaction'];
+/** The connected account a transaction belongs to (`provider:externalAccountId`). New in v0.2.108. */
+export type RecordAccount = components['schemas']['RecordAccount'];
+/** Channel-specific detail on a transaction (`airbnb`, `booking`, `vrbo`, `expedia`). New in v0.2.108. */
+export type TransactionDetails = components['schemas']['TransactionDetails'];
+/** How fresh the stored ledger is, per account. New in v0.2.108. */
+export type LedgerFreshness = components['schemas']['LedgerFreshness'];
+/** One account's outcome from `POST /v1/transactions/refresh`. New in v0.2.108. */
+export type LedgerRefreshAccount = components['schemas']['LedgerRefreshAccount'];
+/** `GET /v1/transactions` query. New params in v0.2.108: `account`, `account_id`, `start_date`, `end_date`, `payout_id`, `confirmation_code`, `include_total`; `platform: 'expedia'`. */
+export type TransactionListQuery = OperationQuery<'list_transactions'>;
+/** `GET /v1/transactions` — a page of transactions plus `dataFreshness`. */
+export type TransactionListResponse = ListResponse<Transaction> & { dataFreshness?: LedgerFreshness };
+/** `POST /v1/transactions/refresh` body — every field optional. */
+export type TransactionRefreshRequest = OperationRequestBody<'refresh_transactions'>;
+/** `POST /v1/transactions/refresh` — what happened to each account. */
+export type TransactionRefreshResponse = OperationResponse<'refresh_transactions'>;
 /** Body of `POST /v1/reviews/{id}/guest-review` (and `PUT /v1/channels/airbnb/reviews/{id}`). */
 export type GuestReviewSubmit = components['schemas']['AirbnbHostReviewSubmit'];
 

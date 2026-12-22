@@ -127,6 +127,10 @@ import type {
   ReservationUpdateResponse,
   Review,
   Transaction,
+  TransactionListQuery,
+  TransactionListResponse,
+  TransactionRefreshRequest,
+  TransactionRefreshResponse,
   GuestReviewSubmit,
   SendMessageRequest,
   SendMessageResponse,
@@ -1711,6 +1715,7 @@ class BookingChannelNamespace {
 class BookingTransactionsNamespace {
   constructor(private readonly client: Repull) {}
 
+  /** @deprecated Use `repull.transactions.list({ platform: 'booking' })`. See https://repull.dev/docs/channel-endpoints-migration#booking-transactions */
   list(
     query: { limit?: number; cursor?: string; type?: string; status?: string; is_payout?: boolean } = {},
   ): Promise<ListResponse<Transaction>> {
@@ -1722,18 +1727,27 @@ class BookingTransactionsNamespace {
 class TransactionsNamespace {
   constructor(private readonly client: Repull) {}
 
-  /** GET /v1/transactions — cursor-paginated. `platform: 'booking'` covers Booking.com however it was connected. */
-  list(
-    query: {
-      limit?: number;
-      cursor?: string;
-      platform?: 'airbnb' | 'booking' | 'vrbo';
-      type?: string;
-      status?: string;
-      is_payout?: boolean;
-    } = {},
-  ): Promise<ListResponse<Transaction>> {
-    return this.client.request<ListResponse<Transaction>>('GET', '/v1/transactions', { query });
+  /**
+   * GET /v1/transactions — cursor-paginated, every channel (Airbnb, Booking.com
+   * however connected, Vrbo, Expedia) in one ledger. Filter by `platform`,
+   * `account` (`provider:externalAccountId`) or `account_id`, a filed-date range
+   * (`start_date`/`end_date`), one payout (`payout_id`) or one reservation
+   * (`confirmation_code`); `include_total: false` skips the count. Rows carry
+   * `account` and channel-specific `details`; the page carries `dataFreshness`.
+   */
+  list(query: TransactionListQuery = {}): Promise<TransactionListResponse> {
+    return this.client.request<TransactionListResponse>('GET', '/v1/transactions', {
+      query: query as Record<string, unknown>,
+    });
+  }
+
+  /**
+   * POST /v1/transactions/refresh — read the ledger from the channels now.
+   * Narrow with `platform`, `account`/`account_id` and `start_date`/`end_date`;
+   * omit everything to refresh every connected account. New in v0.2.108.
+   */
+  refresh(body: TransactionRefreshRequest = {}): Promise<TransactionRefreshResponse> {
+    return this.client.request<TransactionRefreshResponse>('POST', '/v1/transactions/refresh', { body });
   }
 }
 
@@ -2420,12 +2434,18 @@ class VrboReservationsNamespace {
 class VrboTransactionsNamespace {
   constructor(private readonly client: Repull) {}
 
-  /** GET /v1/channels/vrbo/transactions — newest deposit first, each followed by its lines; cursor-paginated. */
+  /**
+   * GET /v1/channels/vrbo/transactions — newest deposit first, each followed by its lines; cursor-paginated.
+   * @deprecated Use `repull.transactions.list({ platform: 'vrbo' })`. See https://repull.dev/docs/channel-endpoints-migration#vrbo-transactions
+   */
   list(query: OperationQuery<'listVrboTransactions'> = {}): Promise<OperationResponse<'listVrboTransactions'>> {
     return this.client.request<OperationResponse<'listVrboTransactions'>>('GET', '/v1/channels/vrbo/transactions', { query: query as Record<string, unknown> });
   }
 
-  /** POST /v1/channels/vrbo/transactions — read the ledger from Vrbo now (`account_id` for one account). */
+  /**
+   * POST /v1/channels/vrbo/transactions — read the ledger from Vrbo now (`account_id` for one account).
+   * @deprecated Use `repull.transactions.refresh({ platform: 'vrbo' })`. See https://repull.dev/docs/channel-endpoints-migration#vrbo-transactions
+   */
   refresh(body: OperationRequestBody<'syncVrboTransactions'> = {}, query: { account_id?: string } = {}): Promise<OperationResponse<'syncVrboTransactions'>> {
     return this.client.request<OperationResponse<'syncVrboTransactions'>>('POST', '/v1/channels/vrbo/transactions', { body, query });
   }
