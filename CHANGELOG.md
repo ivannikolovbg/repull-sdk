@@ -3,6 +3,16 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.108 — 2026-12-22
+
+One transactions ledger for every channel: `GET /v1/transactions` gains `account` / `account_id` (one connected account), `start_date` / `end_date` (filed date), `payout_id` (one payout and every line it paid), `confirmation_code` (every row for one reservation) and `include_total`; `platform` adds `expedia`. Each row carries `account` and channel-specific `details` (`airbnb`, `booking`, `vrbo`, `expedia`); the page carries `dataFreshness`. New `POST /v1/transactions/refresh` reads the ledger from the channels now (optional `platform`, `account`, `account_id`, `start_date`, `end_date`) and returns what happened to each account. See https://repull.dev/docs/api/transactions.
+
+Newly deprecated (they keep working; responses carry `Deprecation: true` — see https://repull.dev/docs/channel-endpoints-migration): `GET`/`POST /v1/channels/airbnb/transactions`, `GET /v1/channels/booking/transactions`, `GET`/`POST /v1/channels/vrbo/transactions`, `GET /v1/channels/expedia/transactions`.
+
+SDK: `repull.transactions.list()` takes the new filters (typed as `TransactionListQuery`) and returns `dataFreshness`; new `repull.transactions.refresh()`; `repull.channels.booking.transactions.list()` and `repull.channels.vrbo.transactions.list()`/`refresh()` are marked `@deprecated`. New exported types: `RecordAccount`, `TransactionDetails`, `LedgerFreshness`, `LedgerRefreshAccount`, `TransactionListQuery`, `TransactionListResponse`, `TransactionRefreshRequest`, `TransactionRefreshResponse`.
+
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.107 — 2026-12-21
 
 - Regenerated from the live spec (automated spec refresh).

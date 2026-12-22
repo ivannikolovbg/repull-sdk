@@ -794,3 +794,51 @@ describe('channels.booking.properties rooms', () => {
     expect(calls[0].url.search).toBe('');
   });
 });
+
+describe('transactions', () => {
+  it('list forwards the new ledger filters and returns dataFreshness', async () => {
+    const { repull, calls } = client({
+      data: [{ transactionId: 't1', account: { provider: 'airbnb', externalAccountId: '79730216' } }],
+      pagination: { nextCursor: null, hasMore: false },
+      dataFreshness: { stale: false, reason: 'ok' },
+    });
+    const res = await repull.transactions.list({
+      platform: 'expedia',
+      account: 'airbnb:79730216',
+      account_id: '79730216',
+      start_date: '2026-12-01',
+      end_date: '2026-12-31',
+      payout_id: 'p_1',
+      confirmation_code: 'HMABC123',
+      include_total: false,
+    });
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].url.pathname).toBe('/v1/transactions');
+    const q = calls[0].url.searchParams;
+    expect(q.get('platform')).toBe('expedia');
+    expect(q.get('account')).toBe('airbnb:79730216');
+    expect(q.get('account_id')).toBe('79730216');
+    expect(q.get('start_date')).toBe('2026-12-01');
+    expect(q.get('end_date')).toBe('2026-12-31');
+    expect(q.get('payout_id')).toBe('p_1');
+    expect(q.get('confirmation_code')).toBe('HMABC123');
+    expect(q.get('include_total')).toBe('false');
+    expect(res.dataFreshness?.reason).toBe('ok');
+    expect(res.data[0].account?.provider).toBe('airbnb');
+  });
+
+  it('refresh POSTs the body to /v1/transactions/refresh', async () => {
+    const { repull, calls } = client({ accounts: [{ platform: 'vrbo', status: 'queued', jobId: 'j1' }] });
+    const res = await repull.transactions.refresh({ platform: 'vrbo', start_date: '2026-11-01' });
+    expect(calls[0].method).toBe('POST');
+    expect(calls[0].url.pathname).toBe('/v1/transactions/refresh');
+    expect(calls[0].body).toEqual({ platform: 'vrbo', start_date: '2026-11-01' });
+    expect(res.accounts[0].status).toBe('queued');
+  });
+
+  it('refresh with no arguments sends an empty body (every connected account)', async () => {
+    const { repull, calls } = client({ accounts: [] });
+    await repull.transactions.refresh();
+    expect(calls[0].body).toEqual({});
+  });
+});
