@@ -114,7 +114,7 @@ export interface paths {
          *
          *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          *
-         *     **Airbnb only (`channels: ["airbnb"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`.
+         *     **Airbnb only (`channels: ["airbnb"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model), retries once, and answers with `pricingModelSet: "STANDARD"` and a `warning`; otherwise the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: "calendar"`.
          *
          *     **One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`"2D"`, `"12H"`, `"1D6H"`, at most `"360D"`; `"0D"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).
          *
@@ -1515,7 +1515,7 @@ export interface paths {
          *
          *     **Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `"unavailable"`. If an operation leaves it out, Repull sends `busy_subtype: "BLOCKED_BY_HOST"`; send `"OUTSIDE_RESERVATION"` for dates held by a booking made on another channel.
          *
-         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
+         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `422 airbnb_pricing_model_required` — Airbnb has no pricing model set for the listing; set one with `PUT /v1/channels/airbnb/listings/{id}/pricing` `{"type":"model","modelType":"STANDARD"}` and retry. On Full access a `type: "calendar"` write sets STANDARD itself when Airbnb reports no model and retries once; the response then carries `pricingModelSet: "STANDARD"` and a `warning`. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
          *
          *     **Nights a reservation holds.** Airbnb receives every operation as sent, but Repull's calendar never opens a night a reservation (from any channel) holds, so the next calendar push from Repull closes that night on Airbnb again. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          */
@@ -1561,7 +1561,7 @@ export interface paths {
          *
          *     **Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `"unavailable"`. If an operation leaves it out, Repull sends `busy_subtype: "BLOCKED_BY_HOST"`; send `"OUTSIDE_RESERVATION"` for dates held by a booking made on another channel.
          *
-         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
+         *     **Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `422 airbnb_pricing_model_required` — Airbnb has no pricing model set for the listing; set one with `PUT /v1/channels/airbnb/listings/{id}/pricing` `{"type":"model","modelType":"STANDARD"}` and retry. On Full access a `type: "calendar"` write sets STANDARD itself when Airbnb reports no model and retries once; the response then carries `pricingModelSet: "STANDARD"` and a `warning`. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.
          *
          *     **Nights a reservation holds.** Airbnb receives every operation as sent, but Repull's calendar never opens a night a reservation (from any channel) holds, so the next calendar push from Repull closes that night on Airbnb again. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          */
@@ -22841,6 +22841,7 @@ export interface components {
          *
          *     - `invalid_params` — the body failed validation before anything was sent to Airbnb. `field` names the offending field (e.g. `operations.0.max_nights`), `value_received` echoes it, and `fix` says what to send.
          *     - `airbnb_rejected` — Airbnb refused the change; `message` carries Airbnb's own reason.
+         *     - `airbnb_pricing_model_required` — Airbnb has no pricing model set for this listing and refuses calendar and price writes until one is. Set it with `PUT /v1/channels/airbnb/listings/{id}/pricing` and `{"type":"model","modelType":"STANDARD"}`, then retry. Reconnecting does not help. On a Full access connection a calendar write sets STANDARD itself when Airbnb reports no model, retries once, and the response carries `pricingModelSet: "STANDARD"`; this error means it could not.
          *
          *     **This is the opposite answer to `502 airbnb_error`, not another name for it.** A refusal is permanent until you change the request; `airbnb_error` means Airbnb did not answer and the same request should be retried. Branch on that split rather than on "Airbnb failed".
          *
@@ -23295,6 +23296,11 @@ export interface operations {
                     "application/json": components["schemas"]["AvailabilityWriteResult"] | components["schemas"]["RatePlanAvailabilityWriteResult"] | {
                         success?: boolean;
                         keptClosed?: components["schemas"]["KeptClosedNight"][];
+                        /**
+                         * @description Present only when Airbnb refused the write because the listing had no pricing model, and Repull set this model (Full access only) and applied the write.
+                         * @enum {string}
+                         */
+                        pricingModelSet?: "STANDARD";
                         warning?: string;
                     };
                 };
@@ -23320,7 +23326,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            422: components["responses"]["UnprocessableEntity"];
+            /** @description `invalid_params` and the other validation errors, or, with `channels: ["airbnb"]`, Airbnb refusing the write: `airbnb_rejected` (its reason in `message`) or `airbnb_pricing_model_required` (the listing has no Airbnb pricing model; `fix` names the call that sets one). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     list_reservations: {
