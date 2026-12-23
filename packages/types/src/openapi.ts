@@ -36607,9 +36607,9 @@ export interface operations {
     };
     getVrboPublishJob: {
         parameters: {
-            query: {
-                /** @description `job.jobId` from the POST. */
-                jobId: string;
+            query?: {
+                /** @description `job.jobId` from the POST. Leave it out to get the listing's latest creation, including one re-run after a failure, whose job id differs from the one you started (`404` when the listing was never sent to Vrbo). A push (`vrbo_push_…`) always needs its `jobId`. */
+                jobId?: string;
             };
             header?: never;
             path: {
