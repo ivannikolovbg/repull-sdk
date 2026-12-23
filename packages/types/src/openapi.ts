@@ -8157,7 +8157,7 @@ export interface paths {
         head?: never;
         /**
          * Update a photo
-         * @description Caption (alt text), label (`labels` id; null clears) and the room types the photo is on (`room_type_ids`; [] takes it off every room).
+         * @description Caption (alt text), label (`labels` id; null clears), the room types the photo is on (`room_type_ids`; [] takes it off every room) and `room_cover: true` — the photo becomes the cover of this listing's room type (`rooms[].roomCover` in GET), and is put on the room type if it is not on it yet.
          */
         patch: operations["updateExpediaListingPhoto"];
         trace?: never;
@@ -48335,8 +48335,9 @@ export interface operations {
                             /** @description The unit is free (counts toward the room type's units on Expedia). */
                             available?: boolean;
                             availableUnits?: number;
-                            /** @description The price Expedia gets for this unit: the listing's Expedia price when set, else its base price. */
+                            /** @description The price Expedia sells this unit's night at, as the Expedia push sends it: the listing's Expedia price when set, else its base price plus the property's Expedia markup (a 177 base with an 18% markup is 208.86). */
                             price?: number | null;
+                            /** @description The calendar's nightly base price, before the Expedia markup. */
                             basePrice?: number | null;
                             minNights?: number | null;
                             maxNights?: number | null;
@@ -48378,7 +48379,7 @@ export interface operations {
             content: {
                 "application/json": {
                     dates: string[];
-                    /** @description Nightly base price. */
+                    /** @description Nightly base price. Expedia is sent it plus the property's Expedia markup. */
                     price?: number;
                     minNights?: number;
                     maxNights?: number;
@@ -48463,7 +48464,9 @@ export interface operations {
                         days?: {
                             /** Format: date */
                             date?: string;
+                            /** @description The price Expedia sells this unit's night at, as the Expedia push sends it: the listing's Expedia price when set, else its base price plus the property's Expedia markup (a 177 base with an 18% markup is 208.86). */
                             price?: number | null;
+                            /** @description The calendar's nightly base price, before the Expedia markup. */
                             basePrice?: number | null;
                             minNights?: number | null;
                             maxNights?: number | null;
@@ -48503,7 +48506,7 @@ export interface operations {
             content: {
                 "application/json": {
                     dates: string[];
-                    /** @description Nightly base price. */
+                    /** @description Nightly base price. Expedia is sent it plus the property's Expedia markup. */
                     price?: number;
                     minNights?: number;
                     maxNights?: number;
@@ -51819,6 +51822,8 @@ export interface operations {
                     caption?: string;
                     label?: string | null;
                     room_type_ids?: string[];
+                    /** @enum {boolean} */
+                    room_cover?: true;
                 };
             };
         };
