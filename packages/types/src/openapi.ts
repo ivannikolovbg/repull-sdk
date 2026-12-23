@@ -30405,6 +30405,34 @@ export interface operations {
                              * @example 109
                              */
                             rooms?: number;
+                            /**
+                             * @description Of `quantity`, the count (in `unit`) for listings connected to at least one booking channel (Airbnb, Booking.com, Vrbo, Expedia and other OTAs). A listing on both a channel and a PMS counts here.
+                             * @example 48
+                             */
+                            ota?: number;
+                            /**
+                             * @description Of `quantity`, the count (in `unit`) for listings connected through a PMS only, with no booking channel. `ota + pms = quantity`.
+                             * @example 14
+                             */
+                            pms?: number;
+                            /** @description Only when the plan bills channel-connected and PMS-only listings separately; otherwise `null`. Counts in `unit`. The included listings are free whichever kind they are. */
+                            split?: {
+                                /**
+                                 * @description Count (in `unit`) the plan includes at no extra charge.
+                                 * @example 10
+                                 */
+                                includedListings?: number;
+                                /**
+                                 * @description Channel-connected count billed after the included ones.
+                                 * @example 38
+                                 */
+                                otaBilled?: number;
+                                /**
+                                 * @description PMS-only count billed after the included ones.
+                                 * @example 14
+                                 */
+                                pmsBilled?: number;
+                            } | null;
                         } | null;
                     };
                 };

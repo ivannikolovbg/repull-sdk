@@ -43519,6 +43519,38 @@
                           "type": "integer",
                           "description": "Rooms across the billable listings. Each listing counts its physical rooms (for example a Booking.com room type's number of rooms, or a multi-unit listing's units), at least 1.",
                           "example": 109
+                        },
+                        "ota": {
+                          "type": "integer",
+                          "description": "Of `quantity`, the count (in `unit`) for listings connected to at least one booking channel (Airbnb, Booking.com, Vrbo, Expedia and other OTAs). A listing on both a channel and a PMS counts here.",
+                          "example": 48
+                        },
+                        "pms": {
+                          "type": "integer",
+                          "description": "Of `quantity`, the count (in `unit`) for listings connected through a PMS only, with no booking channel. `ota + pms = quantity`.",
+                          "example": 14
+                        },
+                        "split": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Only when the plan bills channel-connected and PMS-only listings separately; otherwise `null`. Counts in `unit`. The included listings are free whichever kind they are.",
+                          "properties": {
+                            "includedListings": {
+                              "type": "integer",
+                              "description": "Count (in `unit`) the plan includes at no extra charge.",
+                              "example": 10
+                            },
+                            "otaBilled": {
+                              "type": "integer",
+                              "description": "Channel-connected count billed after the included ones.",
+                              "example": 38
+                            },
+                            "pmsBilled": {
+                              "type": "integer",
+                              "description": "PMS-only count billed after the included ones.",
+                              "example": 14
+                            }
+                          }
                         }
                       }
                     }
