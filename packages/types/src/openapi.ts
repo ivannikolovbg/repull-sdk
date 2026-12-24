@@ -17502,6 +17502,11 @@ export interface components {
                 cancellation?: string | null;
                 allowsChildren?: boolean | null;
                 allowsInfants?: boolean | null;
+                /**
+                 * @description Why the place is not suitable for children or infants. Airbnb requires it when `allowsChildren` or `allowsInfants` is false, and the Airbnb publish sends it with that setting. `null` clears it.
+                 * @example Unfenced pool and steep stairs.
+                 */
+                childrenNotAllowedDetails?: string | null;
                 allowsPets?: boolean | null;
                 allowsSmoking?: boolean | null;
                 allowsEvents?: boolean | null;

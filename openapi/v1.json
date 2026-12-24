@@ -15954,6 +15954,13 @@
                 "type": "boolean",
                 "nullable": true
               },
+              "childrenNotAllowedDetails": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 1000,
+                "example": "Unfenced pool and steep stairs.",
+                "description": "Why the place is not suitable for children or infants. Airbnb requires it when `allowsChildren` or `allowsInfants` is false, and the Airbnb publish sends it with that setting. `null` clears it."
+              },
               "allowsPets": {
                 "type": "boolean",
                 "nullable": true
