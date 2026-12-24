@@ -2766,7 +2766,7 @@ export interface paths {
          *     - `description`: `text`, optional `language` (default `en`).
          *     - `facilities`: `facilities: [{ facilityId | roomFacilityId, state: "PRESENT" | "MISSING", instances? }]` — the ids `GET ?type=facilities` returns. Facilities you do not send stay as they are.
          *     - `photos`: `photos: [{ url }]`, uploaded in the background. With `room_id`, send `photo_ids` instead to add photos that have finished processing to that room.
-         *     - `settings`: `settings: { <block>: {…} }`, for example `{ "pets": { "pets_allowed": "PETS_ALLOWED" } }`. Each block is written separately and reported in `results`.
+         *     - `settings`: `settings: { <block>: {…} }`, for example `{ "pets": { "pets_allowed": "PETS_ALLOWED" } }`. Each block is written separately and reported in `results`. Setting `pets_allowed` to `PETS_NOT_ALLOWED` also removes the property's pet fee (`results.pets.petFeeRemoved`) and sets `policies.booking.allowsPets` to `false` on the listings mapped to it, so a later push does not add a pet fee back.
          *     - `policies`: `policyCode` (152 = free cancellation at any time, 1 = non-refundable, …), optional `prepaymentRequired`; add `policyId` to change an existing policy. A property holds at most 7 policies and none can be deleted.
          *     - `licences`: `variantId` and `contentData: [{ name, value }]`, from the rules `GET ?type=licences` returns; optional `room_id`.
          *     - `checkin_methods`: `methods: [{ checkin_method }]`, using a name from `GET ?type=checkin_methods` `available`.
@@ -11058,7 +11058,7 @@ export interface components {
             createdAt?: string;
             /** @description Host metadata for the linked account. Currently populated for Airbnb only; null for other providers. */
             host?: components["schemas"]["ConnectHost"] | null;
-            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units, Expedia units; `required` is false when only some Vrbo or Expedia units are left). Vrbo: when Vrbo signed a login out, `reason: reconnecting` (`required: false`) while Repull signs it back in automatically, then `reconnect_required` if the host is needed (a code, a new password); this comes before `needs_mapping`, and each login's own is on `GET /v1/connect/vrbo-login` `accounts[]`. Booking.com Extranet: `reason: reconnect_required` while Booking.com refuses the user's sign-in; `fixUrl` opens a screen with the user's login to sign in once at Booking.com, or to invite a new user. Booking.com Extranet and Vrbo: `reason: import_incomplete` when the login is signed in but its latest import stopped (completed `partial`, `failed`, or no progress for an hour). Resume it with `POST /v1/connections/{id}/imports` or send the host to `fixUrl`; no new sign-in is needed. `null` when no action is pending. */
+            /** @description Set when the host must do something before the connection works (e.g. grant the invited Booking.com Extranet user full access), or has units still to map (`reason: needs_mapping` — Booking.com Extranet rooms, Vrbo units, Expedia units; `required` is false when only some Vrbo or Expedia units are left). Vrbo: when Vrbo signed a login out, `reason: reconnecting` (`required: false`) while Repull signs it back in automatically, then `reconnect_required` if the host is needed (a code, a new password); this comes before `needs_mapping`, and each login's own is on `GET /v1/connect/vrbo-login` `accounts[]`. Expedia: the same rule as Vrbo — `reason: reconnecting` (`required: false`) for a few seconds while Repull signs a working login back in, `reconnect_required` when the login is not signed in (`sign_in_required` for a sign-in that was never finished); this also comes before `needs_mapping`, and `fixUrl` opens the sign-in for that login. Booking.com Extranet: `reason: reconnect_required` while Booking.com refuses the user's sign-in; `fixUrl` opens a screen with the user's login to sign in once at Booking.com, or to invite a new user. Booking.com Extranet and Vrbo: `reason: import_incomplete` when the login is signed in but its latest import stopped (completed `partial`, `failed`, or no progress for an hour). Resume it with `POST /v1/connections/{id}/imports` or send the host to `fixUrl`; no new sign-in is needed. `null` when no action is pending. */
             action?: components["schemas"]["ConnectionAction"] | null;
             /**
              * Format: uri
@@ -11559,7 +11559,7 @@ export interface components {
                 email?: string | null;
                 /** @description What this account may do. Airbnb: the tier the host's token was granted with (`read_only`, `messaging`, `full_access`). Vrbo: `messaging` (bookings and messages, no calendar push) or `full_access` (also pushes prices and availability). `null` when unknown. */
                 accessType?: components["schemas"]["ConnectionAccessType"] | null;
-                /** @description Booking.com: `{ required, reason: "needs_mapping", message }` while a room of this hotel is matched to no listing (nothing syncs for that room). Vrbo: set whenever the sign-in is not active — `reconnecting` (`required: false`: Vrbo signed it out and Repull is signing it back in automatically), `reconnect_required` (the host has to sign in again: Vrbo wants a code or a new password, the automatic sign-in kept failing for 30 minutes, or the account was disconnected) or `sign_in_required` (a sign-in that was never finished). Null when nothing is needed. */
+                /** @description Booking.com: `{ required, reason: "needs_mapping", message }` while a room of this hotel is matched to no listing (nothing syncs for that room). Vrbo: set whenever the sign-in is not active — `reconnecting` (`required: false`: Vrbo signed it out and Repull is signing it back in automatically), `reconnect_required` (the host has to sign in again: Vrbo wants a code or a new password, the automatic sign-in kept failing for 30 minutes, or the account was disconnected) or `sign_in_required` (a sign-in that was never finished). Expedia: `reconnecting`, `reconnect_required` or `sign_in_required` the same way while the login is not signed in, else `needs_mapping` while units are left to map. Null when nothing is needed. */
                 action?: Record<string, never> | null;
                 /** @description Booking.com: a link that opens room mapping for this hotel (no new Connect session needed). Vrbo: a durable link that opens hosted Connect on this account's sign-in form. Send the host to it when `action` is set; present whenever `action` is. */
                 fixUrl?: string | null;
@@ -13977,7 +13977,7 @@ export interface components {
             messages?: number;
             reviews?: number;
             payments?: number;
-            /** @description Expedia: bookings the import pulled that are on no listing yet because their units are not mapped (the import is then `partial` with reason `needs_mapping`). They land on their listings once the units are mapped. Not counted in `reservations`. */
+            /** @description Expedia: bookings the import pulled that are on no listing yet. The import is then `partial`: reason `needs_mapping` while units are left to map (they land on their listings once the units are mapped), or `unplaced_reservations` when every unit is mapped (nothing for the host to do). Not counted in `reservations`. */
             unplacedReservations?: number;
         };
         /** @description One import run of a connected account: the first sync after connecting, a room or unit mapped later, a reconnect or a re-sync. */
@@ -13992,11 +13992,11 @@ export interface components {
             /** @enum {string} */
             trigger?: "connect" | "mapping" | "reconnect" | "resync";
             /**
-             * @description `completed` imports only: `partial` when some units failed (see `stages`), or when bookings it pulled wait for units to be mapped (`reason: needs_mapping`, `counts.unplacedReservations`).
+             * @description `completed` imports only: `partial` when some units failed (see `stages`), or when bookings it pulled are on no listing (`reason: needs_mapping` or `unplaced_reservations`, `counts.unplacedReservations`).
              * @enum {string|null}
              */
             outcome?: "complete" | "partial" | null;
-            /** @description `partial` imports: why it is not complete — `units_failed`, or `needs_mapping` (bookings wait for units to be mapped; finish the mapping through the connection's `fixUrl`). `failed` imports: why it stopped — e.g. `needs_permissions`, `duplicate_account`, `stalled` (stopped reporting progress), `did_not_start` (queued, but no worker picked it up within 10 minutes: start it again with `POST /v1/connections/{id}/imports`), `queue_failed` (could not be queued). */
+            /** @description `partial` imports: why it is not complete — `units_failed`, `needs_mapping` (bookings wait for units to be mapped; finish the mapping through the connection's `fixUrl`), or `unplaced_reservations` (every unit is mapped but some bookings are not on a listing yet; nothing for the host to do). `failed` imports: why it stopped — e.g. `needs_permissions`, `duplicate_account`, `stalled` (stopped reporting progress), `did_not_start` (queued, but no worker picked it up within 10 minutes: start it again with `POST /v1/connections/{id}/imports`), `queue_failed` (could not be queued). */
             reason?: string | null;
             /** Format: date-time */
             startedAt?: string;
@@ -14032,7 +14032,7 @@ export interface components {
             completedAt?: string;
             stages?: components["schemas"]["AccountImportStage"][];
             counts?: components["schemas"]["AccountImportCounts"];
-            /** @description `account.import.failed`: why it stopped. `account.import.completed` with `outcome: partial`: why it is not complete (`units_failed`, `needs_mapping`). */
+            /** @description `account.import.failed`: why it stopped. `account.import.completed` with `outcome: partial`: why it is not complete (`units_failed`, `needs_mapping`, `unplaced_reservations`). */
             reason?: string | null;
         };
         /** @description Payload for `account.units.added`. A connected Booking.com Extranet login gained a property (the hotel added the same Booking.com user to it) or a room on a property it already had. One event per property; never for the first import of a fresh connection (`connect.session.completed` and `account.import.*` cover that), never twice for the same rooms. */
@@ -15837,6 +15837,36 @@ export interface components {
                  * @example 60
                  */
                 retry_after?: number;
+                /**
+                 * @description The channel's own answer, kept in full. Present when Booking.com refused or failed the call (`booking_rejected`, `booking_error`, `booking_create_partial`, `booking_rate_limited`, `connection_reauth_required`). `body` is Booking.com's `errors` / `warnings` (with their codes) and `ruid`, or the XML / text it sent, capped at 4 KB. It is stored with the request, so quoting `request_id` to support is enough — no need to resend the call.
+                 * @example {
+                 *       "provider": "booking",
+                 *       "status": 400,
+                 *       "body": {
+                 *         "errors": [
+                 *           {
+                 *             "code": 1006,
+                 *             "message": "Invalid legal entity id"
+                 *           }
+                 *         ],
+                 *         "warnings": [],
+                 *         "ruid": "UmFuZG9tSVYkc2RlIyh9YW1"
+                 *       }
+                 *     }
+                 */
+                upstream?: {
+                    /**
+                     * @description The channel that answered.
+                     * @enum {string}
+                     */
+                    provider: "booking";
+                    /** @description The HTTP status Booking.com answered with. */
+                    status: number | null;
+                    /** @description Booking.com's body. A JSON envelope reduced to `errors`, `warnings`, `error` and `ruid`; an XML or text body as written. A JSON body over 4 KB comes back as truncated text. */
+                    body: {
+                        [key: string]: unknown;
+                    } | string;
+                };
                 /**
                  * @description The plan the request was counted against. Present on quota refusals (`rate_limit_exceeded`, `daily_limit_exceeded`, `credits_exhausted`) and on `billing_required`.
                  * @example free
@@ -29484,7 +29514,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. */
+            /** @description `not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. Every Booking.com refusal carries `upstream` (Booking.com's own status and body, with its error codes), stored with the request so `request_id` is all support needs. */
             422: {
                 headers: {
                     [name: string]: unknown;
