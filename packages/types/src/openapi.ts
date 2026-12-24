@@ -2499,6 +2499,8 @@ export interface paths {
          *
          *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. Checkout tasks reach Airbnb as its before-checkout requests: a `lock_up` task becomes `lockUp`, and the other tasks (towels, trash, turning things off, keys, additional requests) become lines of `requestsBeforeCheckout` — `GET /v1/channels/airbnb/listings/{id}/checkout-guide` shows the result, `PUT …/checkout-guide` sets them directly. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
          *
+         *     **Photos on a listing already on Airbnb follow the listing's own** (`PUT /v1/listings/{id}/content`): new photos are uploaded, photos the listing no longer has are deleted, and the listing's order is applied with its cover (the listing's thumbnail, else its first photo) first. Only photos Repull uploaded, or matched to one of the listing's photos, are ever deleted; a photo the host added on Airbnb is never deleted and stays after the listing's. `result.photos` reports uploads, deletions, order, cover and every photo step that failed.
+         *
          *     `force: true` re-pushes every section, ignoring dirty-field tracking. Without it only the sections changed since the last successful publish are sent.
          *
          *     Send `Idempotency-Key` to make a retry safe: a timeout on a publish otherwise leaves you unable to tell whether it ran.
@@ -2530,6 +2532,8 @@ export interface paths {
          *     The property that actually received the content comes back as `result.hotelId`.
          *
          *     **A publish is not one call to Booking.com.** It is several independent Content API calls — details, description, amenities, rooms, photos, pricing — and each can fail on its own. `result.published` is true only when every attempted section landed; `result.sections` lists the ones that did and `result.errors[]` carries Booking.com's own reason, per section, for the ones that did not. A property whose Content API credentials do not cover a section answers 403 for that section alone. **A partial publish is normal and is not rolled back**: what succeeded stays applied. Fix the failing sections and publish again — re-publishing an unchanged section is harmless.
+         *
+         *     **Photos follow the listing's own.** New photos are uploaded; photos the listing no longer has are deleted (only photos Repull uploaded or matched to one of the listing's photos — never a photo the host added on Booking.com, and never one another listing on the property uses); the listing's photos are put in this listing's room gallery in the listing's order. When no other listing shares the property, the listing's cover becomes the property's main photo and the property gallery follows the listing's order (smart ordering is turned off for that); on a shared property those are left alone and `result.photos.skipped` says so. Booking.com gives an uploaded photo its id only after processing it (seconds to minutes), so new photos get their position on the **next** publish: `result.photos.pending` counts them and `result.warnings` says so.
          *
          *     A listing with no Booking.com property mapped at all is not an error: the call returns `result.published: false` with `result.reason` and `result.hotelId: null`, and nothing is pushed.
          *
@@ -2725,7 +2729,7 @@ export interface paths {
          *
          *     | `type` | What it is |
          *     |---|---|
-         *     | `photos` | The property's photos. Add `room_id` to read one room's gallery. |
+         *     | `photos` | The property's photos, across every page of Booking.com's photo list (if Repull has to stop early the answer says `truncated: true` with `truncatedReason`). Add `room_id` to read one room's gallery. To delete photos, set the order, the main photo or tags, use `/v1/channels/booking/listings/{id}/photos` (and `/photos/order`, `/photos/cover`), the same photo routes Airbnb and Vrbo have. |
          *     | `facilities` | Property facilities, or a room's with `room_id` (Booking.com's ids — `GET` returns them). |
          *     | `description` | The property description. Booking.com rewrites what you send into its own multilingual copy; allow about 3 hours to appear. |
          *     | `settings` | House rules, pets, children, damage deposit, invoice recipient, booking model. |
@@ -2750,7 +2754,7 @@ export interface paths {
          *
          *     | `type` | What it is |
          *     |---|---|
-         *     | `photos` | The property's photos. Add `room_id` to read one room's gallery. |
+         *     | `photos` | The property's photos, across every page of Booking.com's photo list (if Repull has to stop early the answer says `truncated: true` with `truncatedReason`). Add `room_id` to read one room's gallery. To delete photos, set the order, the main photo or tags, use `/v1/channels/booking/listings/{id}/photos` (and `/photos/order`, `/photos/cover`), the same photo routes Airbnb and Vrbo have. |
          *     | `facilities` | Property facilities, or a room's with `room_id` (Booking.com's ids — `GET` returns them). |
          *     | `description` | The property description. Booking.com rewrites what you send into its own multilingual copy; allow about 3 hours to appear. |
          *     | `settings` | House rules, pets, children, damage deposit, invoice recipient, booking model. |
@@ -5861,7 +5865,7 @@ export interface paths {
          *
          *     **Missing content** (street address, city, photos, nightly price, description) is refused with `422 listing_incomplete` naming what is missing. A run that failed part-way leaves an unpublished Vrbo property: publishing again completes it instead of creating a second one.
          *
-         *     **Update (listing already on Vrbo).** Write the content with `PUT /v1/listings/{id}/content`, then publish: the listing's content is pushed onto its existing Vrbo listing, section by section — headline and description, property type, amenities, house rules (check-in/out, guests, children, pets, smoking, events), booking settings (instant book, minimum stay, notice, booking window), cancellation policy, cleaning/pet/extra-guest fees, the base rate (with the unit's markup) and the weekly and monthly stay discounts over the booking window (`rates`; the nights keep the prices Vrbo has). Rates and the base rate share Vrbo's calendar quota with the listing's calendar push: when it is writing, those steps wait for it (up to 3 minutes) and try once more, else they end `failed` with `vrbo_calendar_busy` — publish again later. Each write is partial (a field the content has no value for is left alone) and is read back from Vrbo. The fields only Vrbo shows — sent as `vrbo` in `PUT /v1/listings/{id}/content` — are pushed too: the internal property name (`details`), the minimum age and custom rules (`house-rules`), the host's own Vrbo amenity values (`amenities`), `story`, `additional-info`, `location` and the welcome guide (`checkin-guide`); the security deposit goes as `protection`. **Rooms** are pushed only when named (`sections: ["rooms"]`): the bedrooms and their beds, the bathroom types (full / half), and living rooms or offices with beds (a sofa bed) are made to match the listing's rooms. Photos and permits are not replaced on an existing listing (`skipped` says so): edit them with `/v1/channels/vrbo/listings/{id}/photos` and `…/permits`. It is a job too (a few minutes: Vrbo calls are spaced ~3 s apart per account): poll `GET ?jobId=` — each entry of `job.sections` has its `status`, Vrbo's refusals and what Vrbo stored. Limit it with `sections` (e.g. `["descriptions", "fees"]`); name the Vrbo listing with `vrboListingNumber` when the listing is linked to several. One push per listing at a time (`409 vrbo_push_running`). Needs full access (`403 vrbo_messaging_access` otherwise).
+         *     **Update (listing already on Vrbo).** Write the content with `PUT /v1/listings/{id}/content`, then publish: the listing's content is pushed onto its existing Vrbo listing, section by section — headline and description, property type, amenities, house rules (check-in/out, guests, children, pets, smoking, events), booking settings (instant book, minimum stay, notice, booking window), cancellation policy, cleaning/pet/extra-guest fees, the base rate (with the unit's markup) and the weekly and monthly stay discounts over the booking window (`rates`; the nights keep the prices Vrbo has). Rates and the base rate share Vrbo's calendar quota with the listing's calendar push: when it is writing, those steps wait for it (up to 3 minutes) and try once more, else they end `failed` with `vrbo_calendar_busy` — publish again later. Each write is partial (a field the content has no value for is left alone) and is read back from Vrbo. The fields only Vrbo shows — sent as `vrbo` in `PUT /v1/listings/{id}/content` — are pushed too: the internal property name (`details`), the minimum age and custom rules (`house-rules`), the host's own Vrbo amenity values (`amenities`), `story`, `additional-info`, `location` and the welcome guide (`checkin-guide`); the security deposit goes as `protection`. **Rooms** are pushed only when named (`sections: ["rooms"]`): the bedrooms and their beds, the bathroom types (full / half), and living rooms or offices with beds (a sofa bed) are made to match the listing's rooms. **Photos** follow the listing on every push (`photos` section): the listing's new photos are added, the ones it no longer has are deleted, and the listing's order is applied with its cover first. Only photos Repull added to Vrbo, or matched to one of the listing's photos, are ever deleted — a photo the host added on Vrbo is never deleted, and stays after the listing's. On a Vrbo listing Repull has no photo record for yet (linked from Vrbo, or created before Dec 2026) a default push leaves Vrbo's photos as they are and its `photos` step says so; publish once with `sections: ["photos"]` to replace Vrbo's photos with the listing's (added first; Vrbo's earlier photos are removed only when every add succeeded), and later pushes keep them in step. Permits are not replaced on an existing listing (`skipped` says so): edit them with `…/permits`. It is a job too (a few minutes: Vrbo calls are spaced ~3 s apart per account): poll `GET ?jobId=` — each entry of `job.sections` has its `status`, Vrbo's refusals and what Vrbo stored. Limit it with `sections` (e.g. `["descriptions", "fees"]`); name the Vrbo listing with `vrboListingNumber` when the listing is linked to several. One push per listing at a time (`409 vrbo_push_running`). Needs full access (`403 vrbo_messaging_access` otherwise).
          *
          *     Prices, availability and minimum stay per night always go through the calendar: `PUT /v1/availability/{propertyId}`.
          */
@@ -9564,6 +9568,190 @@ export interface paths {
          *     Body and query take the same fields; all are optional. `start_date` / `end_date` bound what is read (default: the last 12 months, and every unpaid line).
          */
         post: operations["refresh_transactions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Booking.com room details
+         * @description The size (`interiorSize`, as on Vrbo) and the floors of the Booking.com room (unit) this listing is mapped to. Read live from Booking.com's Rooms API.
+         */
+        get: operations["get_booking_listing_details"];
+        /**
+         * Set the Booking.com room size and floors
+         * @description Set the room's size (`interiorSize: { value, unit: sqm | sqft }`, as on Vrbo) and the floors it is on (`floors`, 0 = ground floor). Only what differs from Booking.com is sent, one part at a time, so a refused part does not stop the other: some refused is `200` with `errors`, all refused is `422 booking_rejected`. The answer is read back from Booking.com.
+         *
+         *     What lands is also stored on the listing, so a later `POST /v1/listings/{id}/publish/booking` sends the same instead of reverting it (`storedOnListingId`). The size goes to `details.propertySize`, the lowest floor to `details.listingFloor`.
+         */
+        put: operations["update_booking_listing_details"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Booking.com photos
+         * @description The photos of the listing's Booking.com property, every page of Booking.com's list, each with its tags, whether it is the main photo (`cover`), its position (`rank`) and whether it is in this listing's room gallery. Also the property gallery (order, main photo, smart ordering), the room gallery and Booking.com's tag list. Read live from Booking.com's Photo API.
+         *
+         *     Booking.com keeps photos per PROPERTY; each room — the unit a Repull listing is mapped to — has its own gallery drawn from them. So every photo of the property is listed, and `inRoomGallery` marks the ones in this listing's room gallery (Expedia's `onRoomType`). Photo ids are the `id`s of `GET …/photos`; a photo that is not on this listing's property is refused with `404` before anything is sent.
+         */
+        get: operations["list_booking_listing_photos"];
+        put?: never;
+        /**
+         * Add photos to Booking.com
+         * @description Add 1–20 photos from hosted http(s) image URLs (JPEG or PNG) Booking.com downloads, each with optional `tag_ids`. Booking.com processes them in the background (seconds to minutes); they then appear in `GET …/photos`. Put one in this listing's room gallery with `PATCH …/photos` `{ photo_id, room_gallery: true }`, make it the main photo with `PUT …/photos/cover`, move it with `PUT …/photos/order`.
+         *
+         *     Booking.com photos have no caption and Booking.com takes no image data: `caption` and `image` are refused with `422` naming the field.
+         */
+        post: operations["add_booking_listing_photos"];
+        /**
+         * Delete Booking.com photos
+         * @description Delete photos by `photoId` (comma-separated for several). A photo is deleted from the PROPERTY, so from every room's gallery too. Every id is checked first: one that is not on the property refuses the whole call with `404` and nothing is deleted. Booking.com refuses to delete the main photo while the property is open — set another one with `PUT …/photos/cover` first. Each photo is reported; some refused is `200` with `errors`, all refused is `422 booking_rejected`.
+         *
+         *     Booking.com keeps photos per PROPERTY; each room — the unit a Repull listing is mapped to — has its own gallery drawn from them. So every photo of the property is listed, and `inRoomGallery` marks the ones in this listing's room gallery (Expedia's `onRoomType`). Photo ids are the `id`s of `GET …/photos`; a photo that is not on this listing's property is refused with `404` before anything is sent.
+         */
+        delete: operations["delete_booking_listing_photos"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a Booking.com photo
+         * @description Change one photo: its tags (`tag_ids` replaces them; `[]` removes them all) and whether it is in this listing's room gallery (`room_gallery: true` puts it in, `false` takes it out — the photo stays on the property). Each part is sent on its own: when one is refused and the other lands the answer is `200` with `errors`; when nothing lands it is `422 booking_rejected`. The answer is the photo as Booking.com now has it.
+         *
+         *     Booking.com keeps photos per PROPERTY; each room — the unit a Repull listing is mapped to — has its own gallery drawn from them. So every photo of the property is listed, and `inRoomGallery` marks the ones in this listing's room gallery (Expedia's `onRoomType`). Photo ids are the `id`s of `GET …/photos`; a photo that is not on this listing's property is refused with `404` before anything is sent.
+         */
+        patch: operations["update_booking_listing_photo"];
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/photos/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the Booking.com cover photo
+         * @description Make one photo the main photo of the listing's Booking.com property — the photo guests see first. The gallery is read back. Sending the photo that already is the main photo changes nothing (`changed: false`).
+         *
+         *     Booking.com keeps photos per PROPERTY; each room — the unit a Repull listing is mapped to — has its own gallery drawn from them. So every photo of the property is listed, and `inRoomGallery` marks the ones in this listing's room gallery (Expedia's `onRoomType`). Photo ids are the `id`s of `GET …/photos`; a photo that is not on this listing's property is refused with `404` before anything is sent.
+         */
+        put: operations["set_booking_listing_cover_photo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the Booking.com photos
+         * @description Put the photos in this order, first photo first. Photos left out keep their order after the ones sent (as on Airbnb and Vrbo), so moving one photo to the front is `{"photo_ids": ["<id>"]}`. Booking.com ignores a manual order while its smart ordering is on, so Repull turns smart ordering off first and says so in `note`. `room_gallery: true` orders this listing's room gallery instead (rooms have no smart ordering). Duplicates, and ids not in that gallery, are refused before anything is sent. Re-sending the order already in place sends nothing.
+         *
+         *     Booking.com keeps photos per PROPERTY; each room — the unit a Repull listing is mapped to — has its own gallery drawn from them. So every photo of the property is listed, and `inRoomGallery` marks the ones in this listing's room gallery (Expedia's `onRoomType`). Photo ids are the `id`s of `GET …/photos`; a photo that is not on this listing's property is refused with `404` before anything is sent.
+         */
+        put: operations["reorder_booking_listing_photos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Booking.com listing quality
+         * @description The quality of the listing's Booking.com property in the shape Expedia's quality uses — `score` / `outOf` (Booking.com's page score, with the area average), `nextSteps` (the page-score steps not done yet, then Booking.com's opportunities in its priority order) and `subscores` (page score, quality rating, review score and work-friendly score as percentages) — plus Booking.com's full Property Scores and Opportunities answers. Read live, read-only.
+         *
+         *     When one of the two reads fails and the other answers, the answer is `200` with the failed part in `unavailable` and Booking.com's reason; when both fail it is the error (`403 insufficient_access` with Booking.com's reason, …) — never an empty answer.
+         */
+        get: operations["get_booking_listing_quality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channels/booking/listings/{id}/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Booking.com rooms
+         * @description The bedrooms and living rooms, with their beds, of the Booking.com room (unit) this listing is mapped to, in Airbnb's room fields (`roomNumber`, `roomType`, `beds[{type, quantity}]`) with Booking.com's own names next to them. Read live from Booking.com's Rooms API.
+         *
+         *     Bathrooms, occupancy and the room's name are on `GET /v1/channels/booking/properties/{id}/rooms/{roomId}`; the size and floors on `GET …/details`. A listing mapped to the property as a whole (not to a room) answers `404`.
+         */
+        get: operations["get_booking_listing_rooms"];
+        /**
+         * Set the Booking.com rooms
+         * @description Set the bedrooms and living rooms with their beds — Airbnb's `room_type` and `beds[{type, quantity}]`. Booking.com sub-rooms have no ids of their own, so this is the whole layout (like Expedia's room-type `spaces`): it replaces what Booking.com has, and each room gets exactly the beds sent. A single-room unit type takes one `studio`; an Apartment, Holiday Home and the like take bedrooms and living rooms; a layout of the other kind is refused with `422 invalid_params` before anything is sent. The layout already in place sends nothing (`changed: false`). The answer is the layout read back from Booking.com; `previous` is the one before.
+         *
+         *     What lands is also stored on the listing, so a later `POST /v1/listings/{id}/publish/booking` sends the same instead of reverting it (`storedOnListingId`).
+         */
+        put: operations["update_booking_listing_rooms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a listing's quality on every channel
+         * @description The listing's quality on each channel it is connected to — Airbnb, Booking.com and Expedia — in one call. Each channel's entry is exactly what that channel's own quality route answers (`GET /v1/channels/airbnb/listings/{id}/quality`, `GET /v1/channels/booking/listings/{id}/quality`, `GET /v1/channels/expedia/listings/{id}/quality`), with a `status`.
+         *
+         *     A channel the listing is connected to is never left out: when it cannot be read its entry is `status: "unavailable"` with the channel's error (code, message, fix) and the HTTP status it answered with. Expedia's read is a Partner Central job: when it is still running its entry is `status: "pending"` with `jobId` and `poll` (`?wait=false` queues it and answers at once). Channels the listing is not on are listed in `notConnected`. Vrbo has no quality read.
+         *
+         *     Returns `403 listing_inactive` when the listing is inactive.
+         */
+        get: operations["get_listing_quality"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15191,6 +15379,7 @@ export interface components {
         AirbnbReservationDetailResponse: {
             data: components["schemas"]["AirbnbReservationDetail"];
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description A VRBO reservation. */
         VrboReservation: {
@@ -15489,10 +15678,17 @@ export interface components {
             policies?: components["schemas"]["BookingContentPolicy"][] | null;
             /** @description `type=policies`, Extranet-connected properties only. */
             rules?: components["schemas"]["BookingContentRules"] | null;
-            /** @description `type=photos`. */
+            /** @description `type=photos`: every photo of the property (or of the room with `room_id`), across all of Booking.com's pages. */
             photos?: {
                 [key: string]: unknown;
             }[];
+            /**
+             * @description `type=photos`: present only when Repull could not read every page of the photo list; `photos` then holds the pages read so far and `truncatedReason` says why.
+             * @enum {boolean}
+             */
+            truncated?: true;
+            /** @description `type=photos`, with `truncated`: why the list stopped early (page limit reached, a page Booking.com failed to serve, or a next-page link Repull would not follow). */
+            truncatedReason?: string;
             /** @description `type=description`. */
             description?: {
                 [key: string]: unknown;
@@ -16009,31 +16205,37 @@ export interface components {
             billingNotice?: components["schemas"]["BillingNotice"];
             data?: components["schemas"]["Property"][];
             pagination?: components["schemas"]["Pagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Cursor-paginated reservation list. Pass `pagination.nextCursor` back as `?cursor=` to fetch the next page; stop when `pagination.hasMore` is `false`. The `total` field is the count of rows matching the current filter (across all pages); pass `?include_total=false` to skip the COUNT(*) on very large workspaces. */
         ReservationListResponse: {
             data?: components["schemas"]["Reservation"][];
             pagination?: components["schemas"]["Pagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Cursor-paginated guest list. Pass `pagination.nextCursor` back as `?cursor=` to fetch the next page. */
         GuestListResponse: {
             data?: components["schemas"]["Guest"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Cursor-paginated conversation list. Pass `pagination.nextCursor` back as `?cursor=` to fetch the next page. */
         ConversationListResponse: {
             data?: components["schemas"]["Conversation"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Cursor-paginated message list. Pass `pagination.nextCursor` back as `?cursor=` to fetch the next page. */
         MessageListResponse: {
             data?: components["schemas"]["Message"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Cursor-paginated review list. Pass `pagination.nextCursor` back as `?cursor=` to fetch the next page. */
         ReviewListResponse: {
             data?: components["schemas"]["Review"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         ConnectionListResponse: {
             planNotice?: components["schemas"]["PlanNotice"];
@@ -16088,7 +16290,7 @@ export interface components {
             lastSyncedAt: string | null;
             /** @description `true` only when EVERY connected Airbnb account is stale — nothing in this response can be trusted to be current. With one account (the common case) that is the same as it has always been. With several, one disconnected host no longer condemns the other's rows: `stale` stays `false` and `reason` becomes `partial_account_staleness`. Read `accounts[]` for which is which. */
             stale: boolean;
-            /** @description Why the data is stale. One of `host_disconnected_since_<iso>`, `host_not_activated`, `sync_lag_>_24h`, `never_synced`, `host_disconnected`, or `partial_account_staleness`. The last one appears WITH `stale: false`: the response is usable, but at least one connected account needs attention — deliberately surfaced so a consumer reading only the aggregate is never told everything is fine while an account is down. */
+            /** @description Why the data is stale. One of `host_disconnected_since_<iso>`, `host_not_activated`, `sync_lag_>_24h`, `never_synced`, `host_disconnected`, `partial_account_staleness`, or `importing`. `partial_account_staleness` appears WITH `stale: false`: the response is usable, but at least one connected account needs attention — deliberately surfaced so a consumer reading only the aggregate is never told everything is fine while an account is down. `importing`: an account in scope is still being imported (the response also carries `importNotice`), so counts are not final; `stale` is `true` unless other accounts in scope are current, and there is no `fixUrl` — wait for the import to finish. */
             reason?: string | null;
             /**
              * Format: uri
@@ -16102,6 +16304,7 @@ export interface components {
             data: components["schemas"]["AirbnbListing"][];
             pagination: components["schemas"]["Pagination"];
             dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description The channel's own fields for this row: exactly one block is set — the row's `platform` — and the others are `null`. Always present. */
         TransactionDetails: {
@@ -16187,7 +16390,7 @@ export interface components {
             /** Format: date-time */
             lastSyncedAt?: string | null;
             stale?: boolean;
-            /** @description `ok`, `partial_account_staleness`, `no_accounts`, or the reason of the stale accounts (`never_synced`, `refreshing`, `reconnect_required`, `sync_lag_>_24h`, …). */
+            /** @description `ok`, `partial_account_staleness`, `no_accounts`, `importing` (an account is still being imported; see `importNotice`), or the reason of the stale accounts (`never_synced`, `refreshing`, `reconnect_required`, `sync_lag_>_24h`, …). */
             reason?: string;
             accounts?: {
                 /** @enum {string} */
@@ -16675,16 +16878,19 @@ export interface components {
             data?: components["schemas"]["AirbnbReservation"][];
             pagination?: components["schemas"]["CursorPagination"];
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         AirbnbThreadListResponse: {
             data?: components["schemas"]["AirbnbThread"][];
             pagination?: components["schemas"]["Pagination"];
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         AirbnbReviewListResponse: {
             data?: components["schemas"]["AirbnbReview"][];
             pagination?: components["schemas"]["Pagination"];
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         BookingPropertyListResponse: components["schemas"]["BookingProperty"][];
         BookingConversationListResponse: components["schemas"]["BookingConversation"][];
@@ -16938,6 +17144,7 @@ export interface components {
         VrboReservationListResponse: {
             data?: components["schemas"]["VrboReservation"][];
             pagination?: components["schemas"]["Pagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /**
          * @description Inputs for `POST /v1/listings`.
@@ -17734,7 +17941,7 @@ export interface components {
             persisted?: boolean;
             content?: components["schemas"]["ListingContent"];
         };
-        /** @description Added to the body of EVERY JSON response (success or error, except bare arrays and 5xx) while the workspace is connected to more listings than its plan lets it use — so a developer reading any payload, or an AI assistant relaying it, sees it. Connect keeps every listing it finds, but on a capped plan only as many as the plan allows are active; the rest are held back inactive and keep syncing. The same responses also carry the `X-Repull-Listings-Held-Back` and `X-Repull-Active-Listing-Limit` headers. Using a held-back listing answers `403 listing_inactive` with `reason: "plan_limit"`. Tell the user: they can see the held-back listings with `GET /v1/listings?status=all`, choose which are active with `POST /v1/listings/status`, or upgrade. */
+        /** @description Added to the body of EVERY JSON response (success or error, except bare arrays and 5xx) while the workspace is connected to more listings than its plan lets it use — so a developer reading any payload, or an AI assistant relaying it, sees it. Connect keeps every listing it finds, but on a capped plan only as many as the plan allows are active; the rest are held back inactive and keep syncing. The same responses also carry the `X-Repull-Listings-Held-Back` and `X-Repull-Active-Listing-Limit` headers. All data for a held-back listing (reservations, messages, calendar, transactions, payouts, reviews) is hidden until it is activated. Using a held-back listing answers `403 listing_inactive` with `reason: "plan_limit"`. Tell the user: they can see the held-back listings with `GET /v1/listings?status=all`, choose which are active with `POST /v1/listings/status`, or upgrade. */
         PlanNotice: {
             /**
              * @description "listings_held_back": some connected listings are held inactive by the plan. "listings_over_plan": more listings are active than the plan includes (after a downgrade). Neither blocks any call.
@@ -17756,7 +17963,7 @@ export interface components {
              * @example 3
              */
             activeListingLimit: number | null;
-            /** @example 40 more connected listings are held inactive because your plan allows 3 active listings. They stay connected and keep syncing. Upgrade to Starter ($99 a month, 10 listings included), then choose which listings to switch on: $5 a month per listing from the 11th to the 100th: https://repull.dev/dashboard/billing?upgrade=starter */
+            /** @example 40 more connected listings are held inactive because your plan allows 3 active listings. They stay connected and keep syncing. All data for listings above your plan's active-listing limit (reservations, messages, calendar, transactions, payouts, reviews) is hidden until they're activated. Upgrade to Starter ($99 a month, 10 listings included), then choose which listings to switch on: $5 a month per listing from the 11th to the 100th: https://repull.dev/dashboard/billing?upgrade=starter */
             message: string;
             fix: string;
             /**
@@ -17780,6 +17987,73 @@ export interface components {
              * @example https://repull.dev/dashboard/billing?upgrade=starter
              */
             checkoutUrl?: string;
+        };
+        /** @description Added to the body of every data read (reservations, conversations and messages, listings and properties, calendar, transactions and payouts, reviews, guests, inquiries, summaries — unified and per channel) while an import of a connected account in scope is still running: the first import after connecting, a room mapping or a reconnect. Lists, totals and counts in that response are not final — an item not imported yet is missing, not absent. A per-channel read is in scope of that channel's imports, and `?account_id=` narrows it to that account. The same response's `dataFreshness` says `reason: "importing"`. It disappears once the import completes (the `account.import.completed` webhook) or fails. Tell the user the import is still running; never present missing items as empty or totals as final. */
+        ImportNotice: {
+            /** @enum {string} */
+            code: "import_in_progress";
+            /**
+             * @description Always `false`: lists, totals and counts in this response can still grow.
+             * @enum {boolean}
+             */
+            countsFinal: false;
+            /** @example An import is still running for Airbnb account 477790856 (started 17 minutes ago; listings, reservations, conversations still importing). Lists, totals and counts in this response are not final: items that have not been imported yet are missing, not absent. Read again once the import completes. */
+            message: string;
+            /** @example Follow it on GET /v1/connections/airbnb:477790856/imports or wait for the account.import.completed webhook, then read again. Most accounts finish in 5 to 15 minutes; accounts with hundreds of listings can take an hour or more. */
+            fix: string;
+            /**
+             * Format: uri
+             * @example https://repull.dev/docs/imports
+             */
+            docsUrl: string;
+            /** @description The running imports in scope of this request. */
+            imports: {
+                /**
+                 * Format: uuid
+                 * @description The import's id on `GET /v1/connections/{id}/imports` and in the `account.import.*` webhooks.
+                 */
+                importId: string;
+                /**
+                 * @description The `{id}` of `GET /v1/connections/{id}/imports`: `{provider}:{accountId}`.
+                 * @example airbnb:477790856
+                 */
+                connection: string;
+                /** @example airbnb */
+                provider: string;
+                /**
+                 * @description Display name of the channel or PMS.
+                 * @example Airbnb
+                 */
+                channel: string;
+                /** @example 477790856 */
+                accountId: string;
+                /** @enum {string} */
+                trigger: "connect" | "mapping" | "reconnect";
+                /** Format: date-time */
+                startedAt: string;
+                /** Format: date-time */
+                lastActivityAt: string;
+                /**
+                 * @description Stages not finished yet, e.g. `listings`, `reservations`, `conversations`, `reviews`, `payouts`.
+                 * @example [
+                 *       "reservations",
+                 *       "conversations"
+                 *     ]
+                 */
+                stillImporting: string[];
+                stages: {
+                    name: string;
+                    /** @description `null` until the stage knows how many units it has. */
+                    expected: number | null;
+                    done: number;
+                    failed: number;
+                }[];
+                /**
+                 * @description Units done across all stages, 0–99. `null` while a stage does not know its size yet.
+                 * @example 52
+                 */
+                percent: number | null;
+            }[];
         };
         /** @description Your monthly cap on API spend beyond the plan's included requests (billed from credits at $1 per 1,000). Once `spentUsd` reaches `monthlyCapUsd`, requests past the quota get `402 spend_cap_reached` until the cap is raised or removed, or the month resets at `resetsAt`. Usage, billing, Connect and webhook deliveries are never blocked. Set it with `PUT /v1/usage/spend-cap` or in Dashboard → Billing. The account owner is emailed at 80% and 100% of the cap. The cap covers the account and all its sub-workspaces. */
         SpendCap: {
@@ -17910,6 +18184,7 @@ export interface components {
         ListingPhotosResponse: {
             listingId?: string;
             photos?: components["schemas"]["ListingPhoto"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         ListingPhotoDeleteRequest: {
             /** @description Storage path of the photo to delete, as returned by `GET /v1/listings/{id}/photos` or the `upload-url` response. */
@@ -18439,6 +18714,7 @@ export interface components {
             billingNotice?: components["schemas"]["BillingNotice"];
             data?: components["schemas"]["Listing"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description A pricing recommendation for one date in the listing's calendar window. */
         ListingPricingRecommendation: {
@@ -18759,6 +19035,7 @@ export interface components {
             data?: components["schemas"]["RatePlan"][];
             /** @description A channel that could not be read (the others are listed); null when every channel answered. */
             syncError?: string | null;
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         RatePlanResponse: {
             data?: components["schemas"]["RatePlan"];
@@ -18899,6 +19176,7 @@ export interface components {
              */
             syncedAt?: string | null;
             syncError?: string | null;
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         PromotionResponse: {
             data?: components["schemas"]["Promotion"];
@@ -18970,6 +19248,7 @@ export interface components {
                 minPrice?: number | null;
                 maxPrice?: number | null;
             } | null;
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         ListingPricingApplyRequest: {
             /** @description Dates the action applies to. Must match dates that have a `pending` recommendation; others are silently skipped. */
@@ -19113,6 +19392,7 @@ export interface components {
         ListingPricingHistoryResponse: {
             data?: components["schemas"]["ListingPricingHistoryEntry"][];
             pagination?: components["schemas"]["CursorPagination"];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         ListingCompNightly: {
             /** Format: date */
@@ -19218,6 +19498,7 @@ export interface components {
             segments?: components["schemas"]["ListingSegment"][];
             qualityTiers?: components["schemas"]["ListingQualityTier"][];
             recommendations?: components["schemas"]["ListingSegmentRecommendation"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /**
          * @description Length-of-stay and arrival restrictions for the nights in this update. Omit a field to leave that restriction untouched — nothing you do not state is changed.
@@ -19474,6 +19755,7 @@ export interface components {
             listingId?: string;
             /** @description Other Booking.com properties this listing is also published under. Empty in the normal case. Pass one as `?hotel_id=` to read its pricing instead. */
             otherHotelIds?: string[];
+            importNotice?: components["schemas"]["ImportNotice"];
         } & {
             [key: string]: unknown;
         };
@@ -19530,6 +19812,7 @@ export interface components {
                     occupancyPricing?: components["schemas"]["BookingOccupancyRule"][] | null;
                 }[];
             }[];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Host messages by type, then by Booking.com language code. `aboutHost` = Booking.com `owner_info` ("about the host" / "about the company"), `neighbourhood` = `neighborhood_info`, `welcome` = `welcome_message`, `familyTips` = Booking.com family tips. One message per type and language, at most 2,000 characters. Languages: ar, bg, ca, cs, da, de, el, en-gb, en-us, es, es-ar, es-mx, et, fi, fr, he, hi, hr, hu, id, is, it, ja, ka, ko, lt, lv, ms, nl, no, pl, pt-br, pt-pt, ro, ru, sk, sl, sr, sv, th, tl, tr, uk, vi, zh-cn, zh-tw. */
         BookingHostMessages: {
@@ -19876,6 +20159,7 @@ export interface components {
             storedOnListingId?: string | null;
             /** @description PATCH only: the occupancy and bathrooms before the change. */
             previous?: Record<string, never>;
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         BookingPropertyRenameRequest: {
             /**
@@ -19961,11 +20245,13 @@ export interface components {
                 /** @example Holiday Home */
                 name?: string;
             }[];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Returned by `GET /v1/channels/booking/availability`. Proxies Booking's `getRoomRateAvailability` — current rate / availability / restriction state per room + rate plan for the requested window, keyed by `property_id`. Field set is whatever Booking.com emits (parsed from their XML), so the object is open-ended. */
         BookingAvailabilityStateResponse: {
             /** @description Booking.com hotel/property id echoed back. */
             property_id?: string;
+            importNotice?: components["schemas"]["ImportNotice"];
         } & {
             [key: string]: unknown;
         };
@@ -21893,6 +22179,32 @@ export interface components {
             reason?: string;
             /** @description Fields Airbnb has locked on this listing — collected from the failures above and from the locks Airbnb recorded for the listing. Sending them again unchanged returns success and changes nothing. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. */
             lockedFields: string[];
+            photos?: components["schemas"]["PublishPhotoSync"];
+        };
+        /**
+         * @description What the publish did to the channel's photos. Present only when the publish pushed photos.
+         *
+         *     The channel is brought in line with the listing's own photos (`PUT /v1/listings/{id}/content`): new photos are uploaded, photos the listing no longer has are deleted, and the listing's order is applied with its cover first (the cover is the listing's thumbnail, else its first photo).
+         *
+         *     **Deletion rule:** only photos Repull put on the channel, or matched to one of the listing's photos in a publish, are ever deleted. A photo the host added directly on the channel and that matches no listing photo is never deleted — it stays, after the listing's photos (`keptChannelPhotos`). Nothing is deleted when the listing has no photos, or when an upload of the same publish failed.
+         */
+        PublishPhotoSync: {
+            /** @description Listing photos uploaded in this publish. */
+            uploaded: number;
+            /** @description Channel photo ids deleted because the listing no longer has them. */
+            deleted: string[];
+            /** @description True when the channel's photo order was changed to follow the listing's. */
+            reordered: boolean;
+            /** @description The channel photo that is now the cover (Airbnb: the first photo; Booking.com: the property's main photo), when it was set or already right. */
+            coverPhotoId: string | null;
+            /** @description Booking.com only: uploaded photos Booking.com is still processing. They get their position and, for the cover, the main-photo slot on the next publish. */
+            pending: number;
+            /** @description Photos on the channel that match no listing photo (the host added them there). Left alone. */
+            keptChannelPhotos: number;
+            /** @description Every photo step that did not land, in words. Non-empty means `errors` has a `photos` entry and `published` is false. */
+            failures: string[];
+            /** @description Photo steps deliberately not taken, and why — e.g. a Booking.com property shared with other listings keeps its own main photo and gallery order. */
+            skipped: string[];
         };
         ListingPublishAirbnbResponse: {
             listingId?: string;
@@ -21949,6 +22261,9 @@ export interface components {
             reason?: string;
             /** @description The Booking.com property this publish wrote into — resolved from the listing's mapping, or the one you named. Always read it back: a listing can be mapped to several properties, and this states which one actually received the content. Null when the listing is mapped to no property, in which case nothing was pushed. */
             hotelId?: string | null;
+            /** @description Steps that did not fail the publish but need your attention — e.g. photos Booking.com is still processing: their position and the main photo follow on the next publish. */
+            warnings?: string[];
+            photos?: components["schemas"]["PublishPhotoSync"];
         };
         ListingPublishBookingResponse: {
             listingId?: string;
@@ -22350,6 +22665,7 @@ export interface components {
              */
             end: string;
             days: components["schemas"]["TiketAriDay"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Returned by `GET /v1/channels/tiket/listings/{id}/pricing`: the listing's tiket.com room, every active rate plan of that room. */
         TiketListingPricingResponse: {
@@ -22373,6 +22689,7 @@ export interface components {
              */
             end: string;
             days: components["schemas"]["TiketAriDay"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description One date range for one room type (and, for `rates` and `restrictions`, one rate plan). Which fields apply depends on the request's `type`. */
         TiketAriUpdate: {
@@ -22561,10 +22878,12 @@ export interface components {
         };
         TiketPropertyListResponse: {
             properties: components["schemas"]["TiketProperty"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         TiketPropertyRoomsResponse: {
             propertyId: string;
             rooms: components["schemas"]["TiketRoom"][];
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description One booked room of a tiket.com reservation, as tiket.com delivered it. */
         TiketReservation: {
@@ -22630,6 +22949,7 @@ export interface components {
                 offset?: number;
                 hasMore?: boolean;
             };
+            importNotice?: components["schemas"]["ImportNotice"];
         };
         /** @description Returned by `GET /v1/channels/tiket/content`. */
         TiketContentResponse: {
@@ -23276,7 +23596,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Property"];
+                    "application/json": components["schemas"]["Property"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -23683,7 +24005,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Reservation"];
+                    "application/json": components["schemas"]["Reservation"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -23892,7 +24216,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestProfile"];
+                    "application/json": components["schemas"]["GuestProfile"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -24017,7 +24343,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationDetail"];
+                    "application/json": components["schemas"]["ConversationDetail"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -24248,7 +24576,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Review"];
+                    "application/json": components["schemas"]["Review"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -25056,7 +25386,7 @@ export interface operations {
                             accounts_connected?: number;
                             /** @description Accounts VRBO signed out; `status` is `down` while any is. */
                             accounts_signed_out?: number;
-                            /** @description Accounts whose last full inbox sync is older than 30 minutes (it runs every 5). */
+                            /** @description Accounts whose last full inbox sync is older than 7 hours (it runs every 6; new messages arrive in between). */
                             inbox_sync_late?: number;
                             /** @description Listings with a calendar push waiting. */
                             calendar_queue_backlog?: number;
@@ -25893,7 +26223,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AirbnbListing"];
+                    "application/json": components["schemas"]["AirbnbListing"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -26331,6 +26663,7 @@ export interface operations {
                         dataFreshness?: {
                             [key: string]: unknown;
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -26743,6 +27076,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbAlteration"][];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -26804,6 +27138,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbAlteration"];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -26923,6 +27258,7 @@ export interface operations {
                         data: components["schemas"]["AirbnbTransaction"][];
                         pagination: components["schemas"]["Pagination"];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27078,6 +27414,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbThread"];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27155,6 +27492,7 @@ export interface operations {
                             accessibility_amenities?: components["schemas"]["AirbnbAmenity"][];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27249,6 +27587,7 @@ export interface operations {
                             [key: string]: unknown;
                         }[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27441,6 +27780,7 @@ export interface operations {
                             [key: string]: unknown;
                         })[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27609,6 +27949,7 @@ export interface operations {
                             [key: string]: unknown;
                         }[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27687,6 +28028,7 @@ export interface operations {
                         /** @description Shape depends on `type`: an object `{ standards, issues }` for `all`/`standards`, or an array for `issues`/`stats`. */
                         data: unknown;
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27720,6 +28062,7 @@ export interface operations {
                             [key: string]: unknown;
                         }[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -27910,6 +28253,7 @@ export interface operations {
                         /** @description Shape depends on `type`: `{ hosts, locales }` for `all`, or an array for `hosts`/`permits`/`locales`. */
                         data: unknown;
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -28361,7 +28705,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Listing"];
+                    "application/json": components["schemas"]["Listing"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -28741,7 +29087,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingPropertyListResponse"];
+                    "application/json": components["schemas"]["BookingPropertyListResponse"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
         };
@@ -28941,7 +29289,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingConversationListResponse"];
+                    "application/json": components["schemas"]["BookingConversationListResponse"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -29693,7 +30043,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VrboListingListResponse"];
+                    "application/json": components["schemas"]["VrboListingListResponse"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
         };
@@ -31058,6 +31410,7 @@ export interface operations {
                             propertyFields?: string[];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -31356,6 +31709,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbListingDetailsResponse"][];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -31433,6 +31787,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbPermitsResponse"];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -31515,6 +31870,7 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AirbnbSafetyDisclosuresResponse"];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -32485,6 +32841,7 @@ export interface operations {
                             updatedAt: string | null;
                         }[];
                         pagination: components["schemas"]["Pagination"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -33309,6 +33666,7 @@ export interface operations {
                             /** @description Listings in this workspace priced through this property — all share this markup. */
                             listingIds?: string[];
                         }[];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -33566,6 +33924,7 @@ export interface operations {
                             /** @description The unit's own Repull listing id when the unit is a listing too (a Guesty multi-unit listing's units, each with its own calendar and stays), else null. */
                             listingId?: string | null;
                         }[];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -35352,6 +35711,7 @@ export interface operations {
                     "application/json": {
                         data?: components["schemas"]["Transaction"][];
                         pagination?: components["schemas"]["CursorPagination"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -35403,6 +35763,7 @@ export interface operations {
                         data?: components["schemas"]["Transaction"][];
                         pagination?: components["schemas"]["CursorPagination"];
                         dataFreshness?: components["schemas"]["LedgerFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -36408,7 +36769,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TiketProperty"];
+                    "application/json": components["schemas"]["TiketProperty"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -36891,7 +37254,7 @@ export interface operations {
                                 /** Format: date-time */
                                 finishedAt?: string | null;
                             }[];
-                            /** @description Update only: sections the push leaves as they are on Vrbo, and why (rooms, photos, permits, or no value in the listing content). */
+                            /** @description Update only: sections the push leaves as they are on Vrbo, and why (rooms, permits, or no value in the listing content). */
                             skipped?: {
                                 section?: string;
                                 reason?: string;
@@ -37030,7 +37393,7 @@ export interface operations {
                                 /** Format: date-time */
                                 finishedAt?: string | null;
                             }[];
-                            /** @description Update only: sections the push leaves as they are on Vrbo, and why (rooms, photos, permits, or no value in the listing content). */
+                            /** @description Update only: sections the push leaves as they are on Vrbo, and why (rooms, permits, or no value in the listing content). */
                             skipped?: {
                                 section?: string;
                                 reason?: string;
@@ -37328,6 +37691,7 @@ export interface operations {
                             /** @example 12 */
                             ownerNights: number;
                         }[];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -37558,10 +37922,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -37579,6 +37943,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -37679,10 +38044,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -37829,10 +38194,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -37850,6 +38215,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -38101,10 +38467,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -38238,10 +38604,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -38259,6 +38625,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -38381,10 +38748,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -38513,10 +38880,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -38534,6 +38901,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -38659,10 +39027,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39152,10 +39520,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39172,6 +39540,7 @@ export interface operations {
                             }[];
                         };
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -39282,10 +39651,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39303,6 +39672,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -39458,10 +39828,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39612,10 +39982,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39633,6 +40003,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -39803,10 +40174,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39924,10 +40295,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -39945,6 +40316,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -40041,10 +40413,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40163,10 +40535,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40184,6 +40556,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -40291,10 +40664,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40424,10 +40797,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40445,6 +40818,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -40567,10 +40941,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40702,10 +41076,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40849,10 +41223,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40975,10 +41349,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -40996,6 +41370,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -41097,10 +41472,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -41224,10 +41599,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -41245,6 +41620,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -41353,10 +41729,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -41508,10 +41884,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -41529,6 +41905,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -41695,10 +42072,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -41901,10 +42278,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42058,10 +42435,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42181,10 +42558,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42202,6 +42579,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -42302,10 +42680,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42430,10 +42808,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42451,6 +42829,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -42567,10 +42946,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42695,10 +43074,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42716,6 +43095,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -42823,10 +43203,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -42953,10 +43333,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43085,10 +43465,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43106,6 +43486,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -43236,10 +43617,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43397,10 +43778,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43418,6 +43799,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -43584,10 +43966,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43704,10 +44086,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43725,6 +44107,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -43833,10 +44216,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -43854,6 +44237,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -43972,10 +44356,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44111,10 +44495,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44242,10 +44626,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44263,6 +44647,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -44382,10 +44767,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44509,10 +44894,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44530,6 +44915,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -44641,10 +45027,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44785,10 +45171,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -44933,10 +45319,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -45081,10 +45467,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -45102,6 +45488,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -45231,10 +45618,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -45435,6 +45822,7 @@ export interface operations {
                                 fixUrl?: string;
                             }[];
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -45697,6 +46085,7 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         vrboListingNumber?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -46053,6 +46442,7 @@ export interface operations {
                                 reason?: string;
                             }[];
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -46330,7 +46720,7 @@ export interface operations {
                             lastSyncedAt?: string | null;
                             stale?: boolean;
                             /** @enum {string} */
-                            reason?: "ok" | "refreshing" | "never_synced" | "reconnect_required";
+                            reason?: "ok" | "refreshing" | "never_synced" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             accounts?: {
                                 accountId?: string;
@@ -46341,6 +46731,7 @@ export interface operations {
                                 fixUrl?: string;
                             }[];
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -46452,6 +46843,7 @@ export interface operations {
                             };
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -46575,6 +46967,7 @@ export interface operations {
                             [key: string]: unknown;
                         })[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -46798,6 +47191,7 @@ export interface operations {
                             } | null;
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47011,6 +47405,7 @@ export interface operations {
                             propertyFields?: string[];
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47046,6 +47441,7 @@ export interface operations {
                             [key: string]: unknown;
                         })[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47104,10 +47500,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -47125,6 +47521,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47218,6 +47615,7 @@ export interface operations {
                         dataFreshness?: {
                             [key: string]: unknown;
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47268,6 +47666,7 @@ export interface operations {
                         dataFreshness?: {
                             [key: string]: unknown;
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -47338,6 +47737,7 @@ export interface operations {
                         dataFreshness?: {
                             [key: string]: unknown;
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -48186,7 +48586,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExpediaPropertyDetail"];
+                    "application/json": components["schemas"]["ExpediaPropertyDetail"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             404: components["responses"]["NotFound"];
@@ -48567,6 +48969,7 @@ export interface operations {
                             missingDates?: string[];
                         };
                         warning?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -48694,6 +49097,7 @@ export interface operations {
                             missingDates?: string[];
                         };
                         warning?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49029,6 +49433,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49051,6 +49456,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49227,6 +49633,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49249,6 +49656,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49430,6 +49838,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49452,6 +49861,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49718,6 +50128,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49740,6 +50151,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49919,6 +50331,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -49941,6 +50354,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50009,6 +50423,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50031,6 +50446,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50289,6 +50705,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50311,6 +50728,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50379,6 +50797,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50401,6 +50820,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50466,6 +50886,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50488,6 +50909,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50640,6 +51062,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50662,6 +51085,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50806,6 +51230,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -50828,6 +51253,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51005,6 +51431,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51027,6 +51454,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51207,6 +51635,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51229,6 +51658,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51371,6 +51801,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51393,6 +51824,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51558,6 +51990,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51580,6 +52013,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51769,6 +52203,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -51791,6 +52226,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52348,6 +52784,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52370,6 +52807,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52534,6 +52972,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52556,6 +52995,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52627,6 +53067,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52649,6 +53090,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52718,6 +53160,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -52740,6 +53183,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53029,6 +53473,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53051,6 +53496,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53421,6 +53867,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53443,6 +53890,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53710,6 +54158,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -53732,6 +54181,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54192,6 +54642,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54214,6 +54665,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54387,6 +54839,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54409,6 +54862,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54672,6 +55126,7 @@ export interface operations {
                         };
                         /** @description The Partner Central job that answered. */
                         jobId?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -54694,6 +55149,7 @@ export interface operations {
                             connectionId?: string | null;
                         };
                         message?: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -56131,6 +56587,7 @@ export interface operations {
                                 url?: string | null;
                             }[];
                         }[];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -56595,6 +57052,7 @@ export interface operations {
                             position?: number;
                             caption?: string | null;
                         }[];
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -57239,6 +57697,7 @@ export interface operations {
                                 hasConfirmedIssues: boolean;
                             };
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -57358,6 +57817,7 @@ export interface operations {
                                 nextCheckAt: string | null;
                             }[];
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -57752,6 +58212,7 @@ export interface operations {
                                 maxMinNights?: number;
                             }[];
                         };
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -58491,6 +58952,7 @@ export interface operations {
                          * @description When Repull last stored these settings.
                          */
                         updatedAt?: string | null;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -58812,7 +59274,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingHostProfile"];
+                    "application/json": components["schemas"]["BookingHostProfile"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -59005,7 +59469,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AvailabilityList"];
+                    "application/json": components["schemas"]["AvailabilityList"] & {
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -59110,10 +59576,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -59131,6 +59597,7 @@ export interface operations {
                         };
                         /** @description The Vrbo listing number this is about. */
                         vrboListingNumber: string;
+                        importNotice?: components["schemas"]["ImportNotice"];
                     };
                 };
             };
@@ -59273,10 +59740,10 @@ export interface operations {
                             lastSyncedAt: string;
                             stale: boolean;
                             /**
-                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`).
+                             * @description `refreshing`: the copy is over 24 h old and is being refreshed now — the next read has the new one. `reconnect_required`: Vrbo signed the account out; reconnect it (`fixUrl`). `importing`: the account is still being imported (see `importNotice`).
                              * @enum {string}
                              */
-                            reason: "ok" | "refreshing" | "reconnect_required";
+                            reason: "ok" | "refreshing" | "reconnect_required" | "importing";
                             fixUrl?: string;
                             /**
                              * @description `stored`: Repull's copy. `live`: read from Vrbo for this request.
@@ -59456,6 +59923,1831 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    get_booking_listing_details: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @description The unit's floor area (Vrbo's `interiorSize`); null when Booking.com has none. */
+                            interiorSize?: {
+                                value?: number;
+                                /** @enum {string} */
+                                unit?: "sqm" | "sqft";
+                            } | null;
+                            /** @description The floors the unit is on (0 = ground floor); empty when Booking.com has none. */
+                            floors?: number[];
+                            /** @description Booking.com unit type of the room. */
+                            unitTypeId?: string | null;
+                            unitNameId?: string | null;
+                        };
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_booking_listing_details: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "interiorSize": {
+                 *         "value": 80,
+                 *         "unit": "sqm"
+                 *       },
+                 *       "floors": [
+                 *         2
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    interiorSize?: {
+                        value: number;
+                        /** @enum {string} */
+                        unit: "sqm" | "sqft";
+                    };
+                    floors?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The details as Booking.com now holds them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @description The unit's floor area (Vrbo's `interiorSize`); null when Booking.com has none. */
+                            interiorSize?: {
+                                value?: number;
+                                /** @enum {string} */
+                                unit?: "sqm" | "sqft";
+                            } | null;
+                            /** @description The floors the unit is on (0 = ground floor); empty when Booking.com has none. */
+                            floors?: number[];
+                            /** @description Booking.com unit type of the room. */
+                            unitTypeId?: string | null;
+                            unitNameId?: string | null;
+                        };
+                        changed?: ("interiorSize" | "floors")[];
+                        errors?: {
+                            [key: string]: string;
+                        } | null;
+                        previous?: {
+                            /** @description The unit's floor area (Vrbo's `interiorSize`); null when Booking.com has none. */
+                            interiorSize?: {
+                                value?: number;
+                                /** @enum {string} */
+                                unit?: "sqm" | "sqft";
+                            } | null;
+                            /** @description The floors the unit is on (0 = ground floor); empty when Booking.com has none. */
+                            floors?: number[];
+                            /** @description Booking.com unit type of the room. */
+                            unitTypeId?: string | null;
+                            unitNameId?: string | null;
+                        };
+                        storedOnListingId?: string | null;
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_booking_listing_photos: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            photos?: {
+                                /**
+                                 * @description Booking.com photo id — what every photo write takes.
+                                 * @example Wm8dY1cJt0s
+                                 */
+                                id?: string;
+                                url?: string | null;
+                                width?: number | null;
+                                height?: number | null;
+                                /** @example high */
+                                quality?: string | null;
+                                /** @description Booking.com tag ids on the photo (names in `tags`). */
+                                tagIds?: string[];
+                                /** @description The property's main photo. */
+                                cover?: boolean;
+                                /** @description Position in the property gallery, 1 = first. Null when the photo is not in the gallery. */
+                                rank?: number | null;
+                                /** @description In the gallery of the Booking.com room this listing is mapped to. */
+                                inRoomGallery?: boolean;
+                                /** @description Every room of the property whose gallery has the photo. */
+                                roomIds?: string[];
+                            }[];
+                            gallery?: {
+                                /** @description Photo ids in the order guests see them, main photo first. */
+                                order?: string[];
+                                coverPhotoId?: string | null;
+                                /** @description Whether Booking.com orders the photos itself. While it is on, a manual order is not shown; `PUT …/photos/order` turns it off. */
+                                smartOrdering?: boolean | null;
+                            } | null;
+                            /** @description The gallery of the room this listing is mapped to. */
+                            roomGallery?: {
+                                roomId?: string;
+                                order?: string[];
+                            } | null;
+                            /** @description Booking.com's photo tags — the ids `tag_ids` takes. */
+                            tags?: {
+                                id?: string;
+                                /** @example Pool */
+                                name?: string;
+                            }[] | null;
+                            /**
+                             * @description Present only when Repull could not read every page of the photo list; `truncatedReason` says why.
+                             * @enum {boolean}
+                             */
+                            truncated?: true;
+                            truncatedReason?: string;
+                            /** @description Present only when Booking.com did not answer for part of the read: that part is null and `reason` is Booking.com's. */
+                            unavailable?: {
+                                /** @enum {string} */
+                                part?: "gallery" | "room_gallery" | "tags";
+                                reason?: string;
+                            }[];
+                        };
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    add_booking_listing_photos: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photos": [
+                 *         {
+                 *           "url": "https://cdn.example.com/17319836/terrace.jpg",
+                 *           "tag_ids": [
+                 *             5
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    photos: {
+                        /**
+                         * Format: uri
+                         * @description A hosted http(s) JPEG or PNG Booking.com can download.
+                         */
+                        url: string;
+                        /** @description Booking.com tag ids (`tags` of `GET …/photos`). */
+                        tag_ids?: number[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            queued?: number;
+                            /** @description Booking.com's answer to the upload (pending photo ids). */
+                            booking?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        note?: string;
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_booking_listing_photos: {
+        parameters: {
+            query: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+                /** @description The `id` of the photo to delete (comma-separated for several). */
+                photoId: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            deleted?: string[];
+                            results?: {
+                                photoId?: string;
+                                ok?: boolean;
+                                reason?: string;
+                            }[];
+                        };
+                        /** @description `true` when every photo named was deleted. */
+                        deleted?: boolean;
+                        errors?: string[];
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_booking_listing_photo: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photo_id": "Hb4qTz9eNcU",
+                 *       "tag_ids": [
+                 *         5
+                 *       ],
+                 *       "room_gallery": true
+                 *     }
+                 */
+                "application/json": {
+                    photo_id: string;
+                    tag_ids?: number[];
+                    room_gallery?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Booking.com photo id — what every photo write takes.
+                             * @example Wm8dY1cJt0s
+                             */
+                            id?: string;
+                            url?: string | null;
+                            width?: number | null;
+                            height?: number | null;
+                            /** @example high */
+                            quality?: string | null;
+                            /** @description Booking.com tag ids on the photo (names in `tags`). */
+                            tagIds?: string[];
+                            /** @description The property's main photo. */
+                            cover?: boolean;
+                            /** @description Position in the property gallery, 1 = first. Null when the photo is not in the gallery. */
+                            rank?: number | null;
+                            /** @description In the gallery of the Booking.com room this listing is mapped to. */
+                            inRoomGallery?: boolean;
+                            /** @description Every room of the property whose gallery has the photo. */
+                            roomIds?: string[];
+                        };
+                        results?: {
+                            tagIds?: {
+                                ok?: boolean;
+                                reason?: string;
+                            };
+                            roomGallery?: {
+                                ok?: boolean;
+                                reason?: string;
+                            };
+                        };
+                        errors?: string[];
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_booking_listing_cover_photo: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photo_id": "Wm8dY1cJt0s"
+                 *     }
+                 */
+                "application/json": {
+                    photo_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cover set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            coverPhotoId?: string;
+                            changed?: boolean;
+                            gallery?: {
+                                /** @description Photo ids in the order guests see them, main photo first. */
+                                order?: string[];
+                                coverPhotoId?: string | null;
+                                /** @description Whether Booking.com orders the photos itself. While it is on, a manual order is not shown; `PUT …/photos/order` turns it off. */
+                                smartOrdering?: boolean | null;
+                            } | null;
+                        };
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reorder_booking_listing_photos: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "photo_ids": [
+                 *         "Hb4qTz9eNcU",
+                 *         "Wm8dY1cJt0s"
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    photo_ids: string[];
+                    room_gallery?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Reordered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /** @description The gallery order as Booking.com now holds it. */
+                            order?: string[];
+                            changed?: boolean;
+                            /** @enum {boolean} */
+                            smartOrdering?: false;
+                            roomId?: string;
+                        };
+                        note?: string;
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_booking_listing_quality: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quality */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Booking.com's page score (content score): how complete the property page is.
+                             * @example 35
+                             */
+                            score?: number | null;
+                            /** @example 100 */
+                            outOf?: number | null;
+                            /**
+                             * @description The average page score of properties in the area.
+                             * @example 96
+                             */
+                            areaAverageScore?: number | null;
+                            /** @description The page-score steps not done yet, then Booking.com's opportunities in its priority order. */
+                            nextSteps?: {
+                                /** @description Booking.com's id for the step (`metricId`) or the opportunity (`opportunityId`). */
+                                id?: string;
+                                /** @enum {string} */
+                                source?: "content_score" | "opportunity";
+                                title?: string | null;
+                                description?: string | null;
+                                /** @description Always null: Booking.com does not say how many points a step is worth. */
+                                points?: number | null;
+                                /** @description Always null on Booking.com. */
+                                attention?: string | null;
+                                /** @description Booking.com's page for the opportunity, when it has one. */
+                                link?: string | null;
+                            }[];
+                            /** @description Each Booking.com score as a percentage. A score Booking.com has not given the property is left out. */
+                            subscores?: {
+                                /** @enum {string} */
+                                page?: "content_score" | "quality_rating" | "review_score" | "work_friendly_score";
+                                percent?: number | null;
+                                /** @description Always null on Booking.com. */
+                                gain?: number | null;
+                                score?: number | null;
+                                outOf?: number | null;
+                            }[];
+                            /** @description Booking.com's Property Scores answer in full: every step, done or not. Null when only the opportunities could be read. */
+                            scores?: {
+                                contentScore?: {
+                                    score?: number | null;
+                                    maxScore?: number | null;
+                                    areaAverageScore?: number | null;
+                                    improvements?: {
+                                        metricId?: string;
+                                        action?: string;
+                                        done?: boolean;
+                                    }[];
+                                } | null;
+                                qualityRating?: {
+                                    score?: number | null;
+                                    maxScore?: number | null;
+                                    eligible?: boolean;
+                                    improvements?: {
+                                        metricId?: string;
+                                        action?: string;
+                                        done?: boolean;
+                                    }[];
+                                    eligibilityCriteria?: {
+                                        metricId?: string;
+                                        action?: string;
+                                        done?: boolean;
+                                    }[];
+                                } | null;
+                                reviewScore?: {
+                                    score?: number | null;
+                                    maxScore?: number | null;
+                                } | null;
+                                workFriendlyScore?: {
+                                    score?: number | null;
+                                    maxScore?: number | null;
+                                    propertyImprovements?: {
+                                        metricId?: string;
+                                        action?: string;
+                                        done?: boolean;
+                                    }[];
+                                    units?: {
+                                        unitId?: string;
+                                        improvements?: {
+                                            metricId?: string;
+                                            action?: string;
+                                            done?: boolean;
+                                        }[];
+                                    }[];
+                                } | null;
+                            } | null;
+                            /** @description Booking.com's opportunities in full, in its order. Null when only the scores could be read. */
+                            opportunities?: {
+                                opportunityId?: string;
+                                title?: string | null;
+                                description?: string | null;
+                                instructions?: string | null;
+                                cta?: string | null;
+                                /** @description `TOGGLE`, `REDIRECT` or `PROVIDER`. */
+                                implementation?: string | null;
+                                url?: string | null;
+                                destinationApi?: string | null;
+                                categories?: string[];
+                                implementationData?: {
+                                    entityId?: string;
+                                    entityType?: string | null;
+                                }[];
+                            }[] | null;
+                            /** @description Present only when one of the two reads failed while the other answered: the failed part with Booking.com's reason. */
+                            unavailable?: {
+                                /** @enum {string} */
+                                part?: "scores" | "opportunities";
+                                code?: string;
+                                reason?: string;
+                                bookingRuid?: string;
+                            }[];
+                        };
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_booking_listing_rooms: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rooms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Position among the rooms of the same type, as on Airbnb.
+                             * @example 1
+                             */
+                            roomNumber?: number;
+                            /**
+                             * @description `bedroom`, `living_room`, or `studio` (the one room of a single-room unit type).
+                             * @example bedroom
+                             */
+                            roomType?: string;
+                            /** @example BEDROOM_SUBROOM */
+                            bookingType?: string;
+                            /** @description The default bed setup. */
+                            beds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[];
+                            /** @description Other bed setups Booking.com offers for the room. Absent when there is one. */
+                            alternativeBeds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[][];
+                        }[];
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_booking_listing_rooms: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one property. Reads use the oldest mapping without it; writes refuse to guess (`409 ambiguous_booking_mapping`). */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id — NOT a Booking.com hotel id. The listing's Booking.com property (and the room it is mapped to). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rooms": [
+                 *         {
+                 *           "room_type": "bedroom",
+                 *           "beds": [
+                 *             {
+                 *               "type": "queen_bed",
+                 *               "quantity": 1
+                 *             }
+                 *           ]
+                 *         },
+                 *         {
+                 *           "room_type": "bedroom",
+                 *           "beds": [
+                 *             {
+                 *               "type": "single_bed",
+                 *               "quantity": 2
+                 *             }
+                 *           ]
+                 *         },
+                 *         {
+                 *           "room_type": "living_room",
+                 *           "beds": [
+                 *             {
+                 *               "type": "sofa_bed",
+                 *               "quantity": 1
+                 *             }
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    rooms: {
+                        /**
+                         * @description `studio` is the one room of a single-room unit type (a Studio, a Double Room …): send it alone. Booking.com keeps bathrooms apart (`bathrooms` on `PATCH /v1/channels/booking/properties/{id}/rooms/{roomId}`).
+                         * @enum {string}
+                         */
+                        room_type: "bedroom" | "living_room" | "studio";
+                        /** @description Each bed type once, with its quantity. A bedroom and a studio need at least one bed; a living room may have none. */
+                        beds: {
+                            /**
+                             * @description Airbnb's bed words (single_bed, twin_bed, double_bed, full_bed, queen_bed, king_bed, bunk_bed, sofa_bed, couch, futon) or Booking.com's (large_bed, extra_large_double_bed, futon_mat). Send this or `bed_type_id`.
+                             * @example queen_bed
+                             */
+                            type?: string;
+                            /** @description Booking.com bed type id instead of `type`. */
+                            bed_type_id?: number;
+                            quantity: number;
+                        }[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The rooms as Booking.com now holds them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            /**
+                             * @description Position among the rooms of the same type, as on Airbnb.
+                             * @example 1
+                             */
+                            roomNumber?: number;
+                            /**
+                             * @description `bedroom`, `living_room`, or `studio` (the one room of a single-room unit type).
+                             * @example bedroom
+                             */
+                            roomType?: string;
+                            /** @example BEDROOM_SUBROOM */
+                            bookingType?: string;
+                            /** @description The default bed setup. */
+                            beds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[];
+                            /** @description Other bed setups Booking.com offers for the room. Absent when there is one. */
+                            alternativeBeds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[][];
+                        }[];
+                        changed?: boolean;
+                        previous?: {
+                            /**
+                             * @description Position among the rooms of the same type, as on Airbnb.
+                             * @example 1
+                             */
+                            roomNumber?: number;
+                            /**
+                             * @description `bedroom`, `living_room`, or `studio` (the one room of a single-room unit type).
+                             * @example bedroom
+                             */
+                            roomType?: string;
+                            /** @example BEDROOM_SUBROOM */
+                            bookingType?: string;
+                            /** @description The default bed setup. */
+                            beds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[];
+                            /** @description Other bed setups Booking.com offers for the room. Absent when there is one. */
+                            alternativeBeds?: {
+                                /**
+                                 * @description The bed in Airbnb's words (the listing's vocabulary): single_bed, double_bed, queen_bed, king_bed, bunk_bed, sofa_bed, futon.
+                                 * @example queen_bed
+                                 */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number;
+                                /**
+                                 * @description Booking.com bed type id.
+                                 * @example 6
+                                 */
+                                bedTypeId?: string;
+                                /**
+                                 * @description Booking.com's name: single_bed, double_bed, large_bed (King size, 151-180 cm), extra_large_double_bed (Super-king, 181-210 cm), bunk_bed, sofa_bed, futon_mat, double_bunk_bed.
+                                 * @example large_bed
+                                 */
+                                bookingType?: string | null;
+                            }[][];
+                        }[];
+                        storedOnListingId?: string | null;
+                        /** @description Which Booking.com property and room the call acted on. */
+                        booking?: {
+                            /** @example 30084 */
+                            listingId?: string;
+                            /** @example 17319836 */
+                            hotelId?: string;
+                            /**
+                             * @description The Booking.com room the listing is mapped to. Null for a listing mapped to the property as a whole.
+                             * @example 1731983601
+                             */
+                            roomId?: string | null;
+                            /** @description Other Booking.com properties this listing is published under (pass one as `?hotel_id=`). */
+                            otherHotelIds?: string[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` (the listing is inactive: activate it to use it through the API), `insufficient_access` (Booking.com refused Repull access to this property; `message` is Booking.com's reason and `booking_ruid` its request id), or `connection_reauth_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description `ambiguous_booking_mapping` — a write for a listing published under several Booking.com properties: pass `?hotel_id=`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_params` (`field` names the value), `not_available_on_extranet` (the property is connected through the Booking.com Extranet login, where Booking.com's official API does not answer), or `booking_rejected` (Booking.com refused; `message` is its reason). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_rate_limited` — retry in about 30 seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `booking_error` — Booking.com did not answer. Retry. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_listing_quality: {
+        parameters: {
+            query?: {
+                /** @description Booking.com hotel id, when the listing is published under more than one Booking.com property. */
+                hotel_id?: string;
+                /** @description Airbnb's slice, as on `GET /v1/channels/airbnb/listings/{id}/quality`. */
+                type?: "all" | "standards" | "issues" | "stats";
+                /** @description `false`: queue Expedia's Partner Central read and answer at once (its entry is then `pending`). */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Repull listing id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each connected channel's quality */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 30084 */
+                        listingId: string;
+                        /** @description One entry per connected channel. */
+                        channels: {
+                            /** @description Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards and reservation issues, from Repull's copy). */
+                            airbnb?: {
+                                /**
+                                 * @description `ok`: the rest of the entry is the channel's answer. `pending`: the channel's read is still running (`jobId`, `poll`). `unavailable`: the channel could not be read; `error` says why.
+                                 * @enum {string}
+                                 */
+                                status: "ok" | "pending" | "unavailable";
+                                /** @description Shape depends on `type`, as on the Airbnb route. */
+                                data?: unknown;
+                                dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
+                                /**
+                                 * @description `unavailable` only: the status the channel's own route answered with.
+                                 * @example 422
+                                 */
+                                httpStatus?: number;
+                                /** @description `unavailable` only: the channel route's error, verbatim. */
+                                error?: {
+                                    /** @example not_available_on_extranet */
+                                    code?: string;
+                                    message?: string;
+                                    fix?: string;
+                                    docs_url?: string;
+                                };
+                            };
+                            /** @description Booking.com: the answer of `GET /v1/channels/booking/listings/{id}/quality`. */
+                            booking?: {
+                                /**
+                                 * @description `ok`: the rest of the entry is the channel's answer. `pending`: the channel's read is still running (`jobId`, `poll`). `unavailable`: the channel could not be read; `error` says why.
+                                 * @enum {string}
+                                 */
+                                status: "ok" | "pending" | "unavailable";
+                                data?: {
+                                    /**
+                                     * @description Booking.com's page score (content score): how complete the property page is.
+                                     * @example 35
+                                     */
+                                    score?: number | null;
+                                    /** @example 100 */
+                                    outOf?: number | null;
+                                    /**
+                                     * @description The average page score of properties in the area.
+                                     * @example 96
+                                     */
+                                    areaAverageScore?: number | null;
+                                    /** @description The page-score steps not done yet, then Booking.com's opportunities in its priority order. */
+                                    nextSteps?: {
+                                        /** @description Booking.com's id for the step (`metricId`) or the opportunity (`opportunityId`). */
+                                        id?: string;
+                                        /** @enum {string} */
+                                        source?: "content_score" | "opportunity";
+                                        title?: string | null;
+                                        description?: string | null;
+                                        /** @description Always null: Booking.com does not say how many points a step is worth. */
+                                        points?: number | null;
+                                        /** @description Always null on Booking.com. */
+                                        attention?: string | null;
+                                        /** @description Booking.com's page for the opportunity, when it has one. */
+                                        link?: string | null;
+                                    }[];
+                                    /** @description Each Booking.com score as a percentage. A score Booking.com has not given the property is left out. */
+                                    subscores?: {
+                                        /** @enum {string} */
+                                        page?: "content_score" | "quality_rating" | "review_score" | "work_friendly_score";
+                                        percent?: number | null;
+                                        /** @description Always null on Booking.com. */
+                                        gain?: number | null;
+                                        score?: number | null;
+                                        outOf?: number | null;
+                                    }[];
+                                    /** @description Booking.com's Property Scores answer in full: every step, done or not. Null when only the opportunities could be read. */
+                                    scores?: {
+                                        contentScore?: {
+                                            score?: number | null;
+                                            maxScore?: number | null;
+                                            areaAverageScore?: number | null;
+                                            improvements?: {
+                                                metricId?: string;
+                                                action?: string;
+                                                done?: boolean;
+                                            }[];
+                                        } | null;
+                                        qualityRating?: {
+                                            score?: number | null;
+                                            maxScore?: number | null;
+                                            eligible?: boolean;
+                                            improvements?: {
+                                                metricId?: string;
+                                                action?: string;
+                                                done?: boolean;
+                                            }[];
+                                            eligibilityCriteria?: {
+                                                metricId?: string;
+                                                action?: string;
+                                                done?: boolean;
+                                            }[];
+                                        } | null;
+                                        reviewScore?: {
+                                            score?: number | null;
+                                            maxScore?: number | null;
+                                        } | null;
+                                        workFriendlyScore?: {
+                                            score?: number | null;
+                                            maxScore?: number | null;
+                                            propertyImprovements?: {
+                                                metricId?: string;
+                                                action?: string;
+                                                done?: boolean;
+                                            }[];
+                                            units?: {
+                                                unitId?: string;
+                                                improvements?: {
+                                                    metricId?: string;
+                                                    action?: string;
+                                                    done?: boolean;
+                                                }[];
+                                            }[];
+                                        } | null;
+                                    } | null;
+                                    /** @description Booking.com's opportunities in full, in its order. Null when only the scores could be read. */
+                                    opportunities?: {
+                                        opportunityId?: string;
+                                        title?: string | null;
+                                        description?: string | null;
+                                        instructions?: string | null;
+                                        cta?: string | null;
+                                        /** @description `TOGGLE`, `REDIRECT` or `PROVIDER`. */
+                                        implementation?: string | null;
+                                        url?: string | null;
+                                        destinationApi?: string | null;
+                                        categories?: string[];
+                                        implementationData?: {
+                                            entityId?: string;
+                                            entityType?: string | null;
+                                        }[];
+                                    }[] | null;
+                                    /** @description Present only when one of the two reads failed while the other answered: the failed part with Booking.com's reason. */
+                                    unavailable?: {
+                                        /** @enum {string} */
+                                        part?: "scores" | "opportunities";
+                                        code?: string;
+                                        reason?: string;
+                                        bookingRuid?: string;
+                                    }[];
+                                };
+                                /** @description The Booking.com property and room it was read for. */
+                                booking?: {
+                                    [key: string]: unknown;
+                                };
+                                /**
+                                 * @description `unavailable` only: the status the channel's own route answered with.
+                                 * @example 422
+                                 */
+                                httpStatus?: number;
+                                /** @description `unavailable` only: the channel route's error, verbatim. */
+                                error?: {
+                                    /** @example not_available_on_extranet */
+                                    code?: string;
+                                    message?: string;
+                                    fix?: string;
+                                    docs_url?: string;
+                                };
+                            };
+                            /** @description Expedia: the answer of `GET /v1/channels/expedia/listings/{id}/quality` — Partner Central's content score, next steps and subscores. */
+                            expedia?: {
+                                /**
+                                 * @description `ok`: the rest of the entry is the channel's answer. `pending`: the channel's read is still running (`jobId`, `poll`). `unavailable`: the channel could not be read; `error` says why.
+                                 * @enum {string}
+                                 */
+                                status: "ok" | "pending" | "unavailable";
+                                data?: {
+                                    score?: number | null;
+                                    outOf?: number | null;
+                                    nextSteps?: {
+                                        title?: string;
+                                        description?: string | null;
+                                        points?: number | null;
+                                        attention?: string | null;
+                                        link?: string | null;
+                                    }[];
+                                    subscores?: {
+                                        page?: string;
+                                        percent?: number | null;
+                                        gain?: number | null;
+                                    }[];
+                                };
+                                expedia?: {
+                                    [key: string]: unknown;
+                                };
+                                jobId?: string;
+                                /** @description `pending` only: where to read the outcome. */
+                                poll?: string;
+                                /**
+                                 * @description `unavailable` only: the status the channel's own route answered with.
+                                 * @example 422
+                                 */
+                                httpStatus?: number;
+                                /** @description `unavailable` only: the channel route's error, verbatim. */
+                                error?: {
+                                    /** @example not_available_on_extranet */
+                                    code?: string;
+                                    message?: string;
+                                    fix?: string;
+                                    docs_url?: string;
+                                };
+                            };
+                        };
+                        /** @description Channels this listing is not connected to. */
+                        notConnected: ("airbnb" | "booking" | "expedia")[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
         };
     };
 }
