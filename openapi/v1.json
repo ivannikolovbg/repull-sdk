@@ -17104,6 +17104,28 @@
             ],
             "nullable": true,
             "description": "The connected account this listing belongs to on this channel — for Airbnb the host account (`externalAccountId` is the Airbnb host id). The same account `account.disconnected` names, so a disconnect can be matched to its listings. Null when it cannot be resolved."
+          },
+          "channelCurrency": {
+            "type": "string",
+            "nullable": true,
+            "description": "`GET /v1/listings/{id}` only. The channel's currency — the channel reads every price in it. When it differs from the listing's `currency`, prices reach this channel only with `fx.enabled` (otherwise `422 currency_mismatch`). `null` when the channel's currency is not known (e.g. Vrbo, PMS links). See https://repull.dev/docs/currencies.",
+            "example": "EUR"
+          },
+          "fx": {
+            "type": "object",
+            "description": "`GET /v1/listings/{id}` only. FX conversion for this listing on this channel. Change it with `PUT /v1/listings/{id}/markups` `fx`.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Prices are converted to `channelCurrency` with the day's ECB reference rate when sent."
+              },
+              "markupPct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20,
+                "description": "Percent added on top of the converted price."
+              }
+            }
           }
         }
       },
@@ -17679,6 +17701,12 @@
                 "example": "US"
               }
             }
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "description": "`GET /v1/listings/{id}` only. The listing's currency — what its calendar prices are in. Each channel reads prices in its own `channels[].channelCurrency`; when they differ, prices reach that channel only with FX conversion on (`channels[].fx`). See https://repull.dev/docs/currencies.",
+            "example": "USD"
           },
           "latitude": {
             "type": "string",
@@ -24857,6 +24885,63 @@
                     "authError": {
                       "type": "boolean",
                       "description": "True when the channel's authorization has expired: reconnect, don't retry."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "FX conversion on: the channel's currency the price was sent in. Absent when no conversion happened.",
+                      "example": "EUR"
+                    },
+                    "sourceCurrency": {
+                      "type": "string",
+                      "description": "FX conversion on: the listing's currency the price was set in.",
+                      "example": "USD"
+                    },
+                    "fxRate": {
+                      "type": "number",
+                      "description": "Units of `currency` per 1 `sourceCurrency` — the ECB euro reference rate used, before the markup.",
+                      "example": 0.961538
+                    },
+                    "fxRateDate": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "The ECB reference date of `fxRate`.",
+                      "example": "2026-12-23"
+                    },
+                    "fxMarkupPct": {
+                      "type": "number",
+                      "description": "Percent added on top of the converted price (`fx.markupPct`).",
+                      "example": 0
+                    },
+                    "priceRefused": {
+                      "type": "object",
+                      "description": "The price was NOT sent to this channel because the channel's currency differs from the listing's; availability and restrictions were. The response is then `422 currency_mismatch` / `currency_conversion_unavailable`.",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "currency_mismatch",
+                            "currency_conversion_unavailable"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "listingCurrency": {
+                          "type": "string",
+                          "example": "USD"
+                        },
+                        "channelCurrency": {
+                          "type": "string",
+                          "example": "EUR"
+                        },
+                        "dates": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -29309,7 +29394,7 @@
             }
           },
           "422": {
-            "description": "`invalid_params` and the other validation errors, or, with `channels: [\"airbnb\"]`, Airbnb refusing the write: `airbnb_rejected` (its reason in `message`) or `airbnb_pricing_model_required` (the listing has no Airbnb pricing model; `fix` names the call that sets one).",
+            "description": "`invalid_params` and the other validation errors, or, with `channels: [\"airbnb\"]`, Airbnb refusing the write: `airbnb_rejected` (its reason in `message`) or `airbnb_pricing_model_required` (the listing has no Airbnb pricing model; `fix` names the call that sets one). `currency_mismatch` / `currency_conversion_unavailable` — a channel is in another currency than the listing and FX conversion is off (or has no ECB rate for the pair), so the price was not sent to it: the calendar was saved, availability and restrictions went to every channel, and the body carries `synced` and `priceRefused` (channel, currencies, dates). See https://repull.dev/docs/currencies.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33178,7 +33263,14 @@
             }
           },
           "422": {
-            "$ref": "#/components/responses/UnprocessableEntity"
+            "description": "`invalid_params` and the other validation errors. `currency_mismatch` / `currency_conversion_unavailable` — a channel of one of the properties is in another currency than the listing and FX conversion is off (or has no ECB rate for the pair), so the price was not sent to it: the calendars were saved, availability and restrictions went to every channel, and the body carries `synced` and `priceRefused` (listing, channel, currencies, dates). See https://repull.dev/docs/currencies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -41571,7 +41663,7 @@
       "post": {
         "operationId": "booking_setup",
         "summary": "Booking.com property setup actions",
-        "description": "**Official Booking.com connection only (raw Booking.com data).** Every action uses Booking.com's own property management API, so it works only for properties on the official Booking.com connection. An action on a `property_id` connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.\n\nAction-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.\n\n## Opening a property\n\n- `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. The listing's cleaning fee and pet fee are copied to the property as Booking.com charges (a pet fee only when the listing allows pets); send `copy_fees: false` to create it without them and set its charges yourself with `PUT /v1/channels/booking/charges` — later publishes then leave its charges alone. Returns 201.\n\n  **Full setup in one call.** `create-property` also takes `name`, `property_category`, `occupancy` (max guests / adults / children, bedrooms, beds, bathrooms and the bathroom layout), `rooms` (rooms and beds), `advance_booking` (`min_hours`, `max_days`), `pricing_type` (+ `max_occupancy` for `rlo`) and `accepted_payment_types`. Everything is checked before anything is created. Occupancy, rooms and the advance booking window are saved on the listing first, so the room is built from them and every later publish keeps them. Booking.com takes these in separate calls, so the answer lists each one in `steps` (`listing_content`, `property`, `contacts`, `invoice_details`, `accepted_payment_types`, `room`, `bathrooms`, `rate_plan`, `room_rate`, `pricing_type`, `calendar`, `advance_booking`, `open`) with `ok` and Booking.com's reason when it refused. A step that fails after the property exists does not undo it: it is listed with `ok: false` and in `warnings`, and can be retried on its own (`PATCH …/rooms/{roomId}`, `PATCH …/rate-plans/{ratePlanId}`, `POST /v1/channels/booking/content`, `PUT /v1/listings/{id}/content` + publish). Payments by Booking.com cannot be switched off through any Booking.com API — only in the Extranet or by your Booking.com account manager.\n- `add-room` — add another room type (and its sellable product) to a property (`listing_id`, `property_id`). Returns 201.\n- `add-unit` — raise the number of identical units on an existing room (`listing_id`, `property_id`, `room_id`).\n- `advance` — run Booking.com's readiness check for a property (`property_id`) and, when it passes, open it. Returns `checked`, `opened`, `sellable` and `blockers` — Booking.com's own reasons it cannot open yet.\n\n## Account and policy steps\n\n- `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below.\n- `check-legal-status` — always `404`. A legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, and nothing records which workspace registered which entity, so no entity can be shown to be yours. `create-property` resolves it for you.\n- `check-readiness` — whether a property is ready to open (`property_id`): `ready` and `blockers`, without trying to open it.\n- `open-property` — open the property for sale (`property_id`). Refused with `422 booking_rejected` naming the blockers when it is not ready.\n- `set-contacts` — set property contacts (`property_id`, `contacts` in Booking.com's Contacts API shape; at most one carries the `general` profile).\n- `set-policies` — add a cancellation policy (`property_id`, `policyCode`, optional `prepaymentRequired`). House rules, pets, children and the damage deposit are `POST /v1/channels/booking/content` with `type: \"settings\"`.\n\n## Three things about Booking.com that cost real money\n\n**A newly created property is NOT sellable.** Booking.com opens it only when its readiness check passes, and the check names what is missing — a main photo still processing, no availability, a licence the region requires. The response always reports `status: \"being_built\"` and `sellable: false`, never a guess, with the reasons in `warnings`. Resolve them, then `advance`.\n\n**A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: create a rate plan with `POST /v1/listings/{id}/rate-plans` (or reactivate one with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `{\"active\": true}`), then add the room again. More rate plans (non-refundable, breakfast, a derived discount) are created the same way.\n\n**Room names are Booking.com's.** Travellers see one of Booking.com's standard names (\"Two-Bedroom Apartment\"), chosen from the listing's bedrooms. The listing's own name is kept as the operator-side reference, never shown to guests.\n\n## The legal entity is resolved, not asked for\n\nA property is created against the legal entity Booking.com contracts with, invoices and pays. You do not normally send one:\n\n1. If this workspace already creates properties under a legal entity, that one is reused. A second is never registered.\n2. If it has none and the request carries `legal_entity` (`company_name`, `legal_contact_name`, `legal_contact_email`), one is registered and used. Booking.com emails the legal contact a contract; creation only succeeds once it is signed.\n3. If it has none and no `legal_entity`, the request is refused with `422 legal_entity_required` naming the fields — a contracted company is never invented.\n\n`legal_entity_id` overrides all of that. An id that already carries another workspace's properties is refused with `403 legal_entity_not_yours` before anything is created.\n\n## What you do not control\n\nProperties are created against Booking's **production** target only. A test-target property cannot be sold through and there is no route back from one, so `target` is not a parameter — sending it changes nothing.\n\nThe property category comes from `property_category`, else the listing's existing Booking.com property, else the listing's property type (Apartment when it has none; Holiday home, Villa or Chalet when it says so). The initial room count is 1. Latitude and longitude come from the listing and are adjusted slightly to clear Booking.com's duplicate detection — send the property's true position on the listing and do not pre-adjust it yourself.\n\nThe property name comes from `name`, else the listing's guest title. Check-in/check-out times, currency, capacity and price come from the listing. Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.\n\n## Guards\n\nEvery action that takes a `property_id` requires a property connected to this workspace; any other id returns `404 not_found`. Every action that takes a `listing_id` requires a listing in this workspace; any other id returns `404 not_found`.\n\n`create-property` refuses a listing with no coordinates (`422 missing_coordinates`) before anything is created — creating a Booking.com property cannot be undone.\n\n`create-property` is subject to the same published-listing gate as the dashboard: no plan, or the plan's listing limit reached, returns `403 billing_error` with `used` and `limit`, and nothing is created.\n\nReturns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.\n\nIf a property is created and a later step fails, the response is `422 booking_create_partial` carrying `property_id`. The property EXISTS. Do not retry `create-property`, which would open a second one — continue with `add-room` and `advance`.",
+        "description": "**Official Booking.com connection only (raw Booking.com data).** Every action uses Booking.com's own property management API, so it works only for properties on the official Booking.com connection. An action on a `property_id` connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.\n\nAction-router for putting a property onto Booking.com — including building one from nothing. Select the step with `action`.\n\n## Opening a property\n\n- `create-property` — create a NEW Booking.com property for a Repull listing (`listing_id`). Creates the property, its first room with the listing's beds, a rate plan and the room-rate product that makes the room sellable (under the listing's cancellation policy), sets the contact and invoice details and the facilities, seeds availability and rates, syncs the calendar, then runs Booking.com's readiness check and reports what still blocks opening in `warnings`. Send `contact` (`name`, `email`, `phone` in international form); without it the workspace owner is used, and a workspace with no usable contact is refused before anything is created. The listing's cleaning fee and pet fee are copied to the property as Booking.com charges (a pet fee only when the listing allows pets); send `copy_fees: false` to create it without them and set its charges yourself with `PUT /v1/channels/booking/charges` — later publishes then leave its charges alone. Returns 201.\n\n  **Full setup in one call.** `create-property` also takes `name`, `property_category`, `occupancy` (max guests / adults / children, bedrooms, beds, bathrooms and the bathroom layout), `rooms` (rooms and beds), `advance_booking` (`min_hours`, `max_days`), `pricing_type` (+ `max_occupancy` for `rlo`) and `accepted_payment_types`. Everything is checked before anything is created. Occupancy, rooms and the advance booking window are saved on the listing first, so the room is built from them and every later publish keeps them. Booking.com takes these in separate calls, so the answer lists each one in `steps` (`listing_content`, `property`, `contacts`, `invoice_details`, `accepted_payment_types`, `room`, `bathrooms`, `rate_plan`, `room_rate`, `pricing_type`, `calendar`, `advance_booking`, `open`) with `ok` and Booking.com's reason when it refused. A step that fails after the property exists does not undo it: it is listed with `ok: false` and in `warnings`, and can be retried on its own (`PATCH …/rooms/{roomId}`, `PATCH …/rate-plans/{ratePlanId}`, `POST /v1/channels/booking/content`, `PUT /v1/listings/{id}/content` + publish). Payments by Booking.com cannot be switched off through any Booking.com API — only in the Extranet or by your Booking.com account manager.\n- `add-room` — add another room type (and its sellable product) to a property (`listing_id`, `property_id`). Returns 201.\n- `add-unit` — raise the number of identical units on an existing room (`listing_id`, `property_id`, `room_id`).\n- `advance` — run Booking.com's readiness check for a property (`property_id`) and, when it passes, open it. Returns `checked`, `opened`, `sellable` and `blockers` — Booking.com's own reasons it cannot open yet.\n\n## Account and policy steps\n\n- `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below.\n- `check-legal-status` — always `404`. A legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, and nothing records which workspace registered which entity, so no entity can be shown to be yours. `create-property` resolves it for you.\n- `check-readiness` — whether a property is ready to open (`property_id`): `ready` and `blockers`, without trying to open it.\n- `open-property` — open the property for sale (`property_id`). Refused with `422 booking_rejected` naming the blockers when it is not ready.\n- `set-contacts` — set property contacts (`property_id`, `contacts` in Booking.com's Contacts API shape; at most one carries the `general` profile).\n- `set-policies` — add a cancellation policy (`property_id`, `policyCode`, optional `prepaymentRequired`). House rules, pets, children and the damage deposit are `POST /v1/channels/booking/content` with `type: \"settings\"`.\n\n## Three things about Booking.com that cost real money\n\n**A newly created property is NOT sellable.** Booking.com opens it only when its readiness check passes, and the check names what is missing — a main photo still processing, no availability, a licence the region requires. The response always reports `status: \"being_built\"` and `sellable: false`, never a guess, with the reasons in `warnings`. Resolve them, then `advance`.\n\n**A room with no ACTIVE rate plan is invisible.** Booking only renders rooms that have at least one active product linkage (room × rate plan). A room can be created successfully, return a `roomId`, and never appear on the property page. If `rateId` comes back `null` from `create-property` or `add-room`, that is exactly what happened: create a rate plan with `POST /v1/listings/{id}/rate-plans` (or reactivate one with `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` `{\"active\": true}`), then add the room again. More rate plans (non-refundable, breakfast, a derived discount) are created the same way.\n\n**Room names are Booking.com's.** Travellers see one of Booking.com's standard names (\"Two-Bedroom Apartment\"), chosen from the listing's bedrooms. The listing's own name is kept as the operator-side reference, never shown to guests.\n\n## The legal entity is resolved, not asked for\n\nA property is created against the legal entity Booking.com contracts with, invoices and pays. You do not normally send one:\n\n1. If this workspace already creates properties under a legal entity, that one is reused. A second is never registered.\n2. If it has none and the request carries `legal_entity` (`company_name`, `legal_contact_name`, `legal_contact_email`), one is registered and used. Booking.com emails the legal contact a contract; creation only succeeds once it is signed.\n3. If it has none and no `legal_entity`, the request is refused with `422 legal_entity_required` naming the fields — a contracted company is never invented.\n\n`legal_entity_id` overrides all of that. An id that already carries another workspace's properties is refused with `403 legal_entity_not_yours` before anything is created.\n\n## What you do not control\n\nProperties are created against Booking's **production** target only. A test-target property cannot be sold through and there is no route back from one, so `target` is not a parameter — sending it changes nothing.\n\nThe property category comes from `property_category`, else the listing's existing Booking.com property, else the listing's property type (Apartment when it has none; Holiday home, Villa or Chalet when it says so). The initial room count is 1. Latitude and longitude come from the listing and are adjusted slightly to clear Booking.com's duplicate detection — send the property's true position on the listing and do not pre-adjust it yourself.\n\nThe property name comes from `name`, else the listing's guest title. Check-in/check-out times, capacity and price come from the listing; the currency is `currency`, else the listing's (see Currencies across channels: https://repull.dev/docs/currencies). Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.\n\n## Guards\n\nEvery action that takes a `property_id` requires a property connected to this workspace; any other id returns `404 not_found`. Every action that takes a `listing_id` requires a listing in this workspace; any other id returns `404 not_found`.\n\n`create-property` refuses a listing with no coordinates (`422 missing_coordinates`) before anything is created — creating a Booking.com property cannot be undone.\n\n`create-property` is subject to the same published-listing gate as the dashboard: no plan, or the plan's listing limit reached, returns `403 billing_error` with `used` and `limit`, and nothing is created.\n\nReturns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.\n\nIf a property is created and a later step fails, the response is `422 booking_create_partial` carrying `property_id`. The property EXISTS. Do not retry `create-property`, which would open a second one — continue with `add-room` and `advance`.",
         "tags": [
           "Booking.com"
         ],
@@ -41786,6 +41878,12 @@
                       3
                     ]
                   },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]{3}$",
+                    "description": "`create-property` only. The currency the Booking.com property runs in (ISO 4217, e.g. `EUR`). Default: the listing's currency — never chosen for you. Booking.com allows only its listed currencies for the property's country (one, or two in its dual-currency countries, e.g. Tunisia: EUR or TND) and the currency can't be changed after the property is created, so it is checked before anything is created: one Booking.com doesn't allow is refused with `422 currency_not_allowed` naming the ones it does (`valid_values`). When it differs from the listing's currency, prices reach Booking.com only once FX conversion is on for this listing (`PUT /v1/listings/{id}/markups` with `fx`); see `nextSteps`.",
+                    "example": "EUR"
+                  },
                   "copy_fees": {
                     "type": "boolean",
                     "description": "`create-property` only. `false` creates the property without copying the listing's fees (cleaning fee, pet fee) as Booking.com charges, now or on later publishes; set them with `PUT /v1/channels/booking/charges`. Default `true`. `copyFees` is accepted as an alias."
@@ -41813,7 +41911,7 @@
             "description": "Action result. `add-unit` returns `{ action, listingId, propertyId, roomId, units }`; `advance` returns `{ action, propertyId, checked, opened, sellable }`."
           },
           "201": {
-            "description": "Created. `create-property` returns `{ action, listingId, propertyId, roomId, legalEntity: { id, source }, target, status, sellable, nextSteps }` — `status` is `being_built` and `sellable` is `false` until Booking.com validates the property. `add-room` returns `{ action, listingId, propertyId, roomId, rateId, guestFacingName, nextSteps }` — a `null` `rateId` means the room has no sellable product and will not appear on Booking.com. `create-legal-entity` returns Booking.com's response."
+            "description": "Created. `create-property` returns `{ action, listingId, propertyId, roomId, legalEntity: { id, source }, currency, listingCurrency, target, status, sellable, nextSteps }` — `currency` is the property's currency and `listingCurrency` the listing's; when they differ, prices are sent to Booking.com only once FX conversion is on (the first `nextSteps` entry says how) — `status` is `being_built` and `sellable` is `false` until Booking.com validates the property. `add-room` returns `{ action, listingId, propertyId, roomId, rateId, guestFacingName, nextSteps }` — a `null` `rateId` means the room has no sellable product and will not appear on Booking.com. `create-legal-entity` returns Booking.com's response."
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -41835,7 +41933,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "`not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. Every Booking.com refusal carries `upstream` (Booking.com's own status and body, with its error codes), stored with the request so `request_id` is all support needs.",
+            "description": "`not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `currency_not_allowed` — `create-property`: Booking.com does not allow the property currency (`currency`, or the listing's) for the listing's country; `valid_values` names the ones it allows, and nothing was created. `booking_error` — Booking.com refused the request as sent. Every Booking.com refusal carries `upstream` (Booking.com's own status and body, with its error codes), stored with the request so `request_id` is all support needs.",
             "content": {
               "application/json": {
                 "schema": {
@@ -49536,7 +49634,7 @@
       "get": {
         "operationId": "get_listing_markups",
         "summary": "Get a listing's channel markups",
-        "description": "The markup each channel adds to this listing's price.\n\nA listing's price on a channel is its own nightly price plus the channel's markup: a $200 night with a 35% Airbnb markup is sent to Airbnb as $270. The calendar keeps the listing's own price (`GET /v1/availability/{propertyId}` returns it); the markup is added only when a price is sent to the channel.\n\n- **Airbnb** — one markup per listing.\n- **Vrbo** — one markup per listing, like Airbnb. Listings on the same Vrbo account each keep their own (one can be -2% and another +5%). Prices reach Vrbo through its calendar queue.\n- **Booking.com** — one markup per **property**, shared by every listing priced through it (`listingIds` names them).\n\nReturns `404 not_found` for a listing that does not exist or is not in this workspace, and `403 listing_inactive` for an inactive one.",
+        "description": "The markup each channel adds to this listing's price, with the listing's `currency`, each channel's `channelCurrency` and its `fx` setting.\n\nA listing's price on a channel is its own nightly price plus the channel's markup: a $200 night with a 35% Airbnb markup is sent to Airbnb as $270. The calendar keeps the listing's own price (`GET /v1/availability/{propertyId}` returns it); the markup is added only when a price is sent to the channel.\n\n- **Airbnb** — one markup per listing.\n- **Vrbo** — one markup per listing, like Airbnb. Listings on the same Vrbo account each keep their own (one can be -2% and another +5%). Prices reach Vrbo through its calendar queue.\n- **Booking.com** — one markup per **property**, shared by every listing priced through it (`listingIds` names them).\n\nReturns `404 not_found` for a listing that does not exist or is not in this workspace, and `403 listing_inactive` for an inactive one.\n\n## Currencies (FX conversion)\n\nA channel reads every price in **its own currency** — Booking.com ignores any currency sent with a price. When the listing's `currency` and a channel's `channelCurrency` differ, no price is sent to that channel unless FX conversion is on for this listing and channel: a price write answers `422 currency_mismatch` for those dates, and availability and restrictions are still sent. Nothing is converted automatically.\n\nTurn it on with `fx`: `{ \"channel\": \"booking\", \"fx\": { \"enabled\": true, \"markupPct\": 2 } }`. Prices are then converted when they are sent, with the day's ECB euro reference rate (cached daily), plus `markupPct` (0-20, default 0) on top; each push reports `currency`, `sourceCurrency`, `fxRate`, `fxRateDate` and `fxMarkupPct`. With no rate for the pair (the ECB publishes about 30 currencies — not, e.g., TND, MAD or UAH), prices are refused with `422 currency_conversion_unavailable`, never sent wrong. `fx` belongs to the listing + channel (on Booking.com too, unlike the markup). Saving it re-sends nothing: send the prices again. `channelCurrency` is `null` where the channel's currency is not known (e.g. Vrbo); those channels are not guarded. See https://repull.dev/docs/currencies.",
         "tags": [
           "Listings"
         ],
@@ -49563,6 +49661,12 @@
                       "type": "string",
                       "description": "Repull listing id."
                     },
+                    "currency": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The listing's currency — what its calendar prices are in.",
+                      "example": "USD"
+                    },
                     "airbnb": {
                       "type": "array",
                       "items": {
@@ -49577,6 +49681,29 @@
                             "nullable": true,
                             "description": "Percent added to the listing's price on Airbnb. 35 = +35%; negative = below the listing's price. `null` = none.",
                             "example": 35
+                          },
+                          "channelCurrency": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).",
+                            "example": "EUR"
+                          },
+                          "fx": {
+                            "type": "object",
+                            "description": "FX conversion for this listing on this channel. Off unless `enabled`.",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "description": "Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`)."
+                              },
+                              "markupPct": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 20,
+                                "description": "Percent added on top of the converted price, 0-20. Default 0.",
+                                "example": 2
+                              }
+                            }
                           }
                         }
                       }
@@ -49595,6 +49722,29 @@
                             "nullable": true,
                             "description": "Percent added on Booking.com, for every listing on this property.",
                             "example": 18
+                          },
+                          "channelCurrency": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).",
+                            "example": "EUR"
+                          },
+                          "fx": {
+                            "type": "object",
+                            "description": "FX conversion for this listing on this channel. Off unless `enabled`.",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "description": "Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`)."
+                              },
+                              "markupPct": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 20,
+                                "description": "Percent added on top of the converted price, 0-20. Default 0.",
+                                "example": 2
+                              }
+                            }
                           },
                           "listingIds": {
                             "type": "array",
@@ -49626,6 +49776,29 @@
                             "description": "Percent added to this listing's price on Vrbo. 5 = +5%; negative = below the listing's price. `null` = none. Other listings on the same Vrbo account have their own.",
                             "example": 5
                           },
+                          "channelCurrency": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).",
+                            "example": "EUR"
+                          },
+                          "fx": {
+                            "type": "object",
+                            "description": "FX conversion for this listing on this channel. Off unless `enabled`.",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "description": "Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`)."
+                              },
+                              "markupPct": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 20,
+                                "description": "Percent added on top of the converted price, 0-20. Default 0.",
+                                "example": 2
+                              }
+                            }
+                          },
                           "listingIds": {
                             "type": "array",
                             "items": {
@@ -49651,6 +49824,29 @@
                             "nullable": true,
                             "description": "Percent added on Expedia, for every listing on this property.",
                             "example": 25
+                          },
+                          "channelCurrency": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).",
+                            "example": "EUR"
+                          },
+                          "fx": {
+                            "type": "object",
+                            "description": "FX conversion for this listing on this channel. Off unless `enabled`.",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "description": "Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`)."
+                              },
+                              "markupPct": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 20,
+                                "description": "Percent added on top of the converted price, 0-20. Default 0.",
+                                "example": 2
+                              }
+                            }
                           },
                           "listingIds": {
                             "type": "array",
@@ -49681,7 +49877,7 @@
       "put": {
         "operationId": "set_listing_markup",
         "summary": "Set a listing's markup on a channel",
-        "description": "Set the markup one channel adds to this listing's price. When the value changes, the affected listings' prices are re-sent to that channel straight away (`pricesResent`); nothing else is sent.\n\nA listing's price on a channel is its own nightly price plus the channel's markup: a $200 night with a 35% Airbnb markup is sent to Airbnb as $270. The calendar keeps the listing's own price (`GET /v1/availability/{propertyId}` returns it); the markup is added only when a price is sent to the channel.\n\n- **Airbnb** — one markup per listing.\n- **Vrbo** — one markup per listing, like Airbnb. Listings on the same Vrbo account each keep their own (one can be -2% and another +5%). Prices reach Vrbo through its calendar queue.\n- **Booking.com** — one markup per **property**, shared by every listing priced through it (`listingIds` names them).\n\nReturns `404 not_found` for a listing that does not exist or is not in this workspace, and `403 listing_inactive` for an inactive one.\n\nOn Booking.com the markup belongs to the property, so setting it reprices every listing on that property (`affectedListingIds`). A listing on more than one property must name one with `hotelId`; without it the request is refused with `409 ambiguous_booking_mapping` listing the candidates, rather than repricing a property it guessed.\n\nOn Airbnb and Vrbo the markup belongs to the listing: setting it reprices this listing only (`affectedListingIds`), and other listings on the same Airbnb or Vrbo account keep their own. A listing not linked to Vrbo is `409 listing_not_on_vrbo`.\n\n`markupPercent` is a percentage above -100 and below 100 — `15` for +15%, `-2` for 2% below the listing's price (a $200 night is sent to the channel as $196). A value is kept to a whole percent, so one that rounds to -100 or less (it would send a price of zero or less) or to 100 or more is refused. A value between -1 and 1 other than 0 is refused as a probable fraction, with the number to send instead.",
+        "description": "Set the markup one channel adds to this listing's price. When the value changes, the affected listings' prices are re-sent to that channel straight away (`pricesResent`); nothing else is sent.\n\nA listing's price on a channel is its own nightly price plus the channel's markup: a $200 night with a 35% Airbnb markup is sent to Airbnb as $270. The calendar keeps the listing's own price (`GET /v1/availability/{propertyId}` returns it); the markup is added only when a price is sent to the channel.\n\n- **Airbnb** — one markup per listing.\n- **Vrbo** — one markup per listing, like Airbnb. Listings on the same Vrbo account each keep their own (one can be -2% and another +5%). Prices reach Vrbo through its calendar queue.\n- **Booking.com** — one markup per **property**, shared by every listing priced through it (`listingIds` names them).\n\nReturns `404 not_found` for a listing that does not exist or is not in this workspace, and `403 listing_inactive` for an inactive one.\n\nOn Booking.com the markup belongs to the property, so setting it reprices every listing on that property (`affectedListingIds`). A listing on more than one property must name one with `hotelId`; without it the request is refused with `409 ambiguous_booking_mapping` listing the candidates, rather than repricing a property it guessed.\n\nOn Airbnb and Vrbo the markup belongs to the listing: setting it reprices this listing only (`affectedListingIds`), and other listings on the same Airbnb or Vrbo account keep their own. A listing not linked to Vrbo is `409 listing_not_on_vrbo`.\n\n`markupPercent` is a percentage above -100 and below 100 — `15` for +15%, `-2` for 2% below the listing's price (a $200 night is sent to the channel as $196). A value is kept to a whole percent, so one that rounds to -100 or less (it would send a price of zero or less) or to 100 or more is refused. A value between -1 and 1 other than 0 is refused as a probable fraction, with the number to send instead.\n\n## Currencies (FX conversion)\n\nA channel reads every price in **its own currency** — Booking.com ignores any currency sent with a price. When the listing's `currency` and a channel's `channelCurrency` differ, no price is sent to that channel unless FX conversion is on for this listing and channel: a price write answers `422 currency_mismatch` for those dates, and availability and restrictions are still sent. Nothing is converted automatically.\n\nTurn it on with `fx`: `{ \"channel\": \"booking\", \"fx\": { \"enabled\": true, \"markupPct\": 2 } }`. Prices are then converted when they are sent, with the day's ECB euro reference rate (cached daily), plus `markupPct` (0-20, default 0) on top; each push reports `currency`, `sourceCurrency`, `fxRate`, `fxRateDate` and `fxMarkupPct`. With no rate for the pair (the ECB publishes about 30 currencies — not, e.g., TND, MAD or UAH), prices are refused with `422 currency_conversion_unavailable`, never sent wrong. `fx` belongs to the listing + channel (on Booking.com too, unlike the markup). Saving it re-sends nothing: send the prices again. `channelCurrency` is `null` where the channel's currency is not known (e.g. Vrbo); those channels are not guarded. See https://repull.dev/docs/currencies.\n\nSend `markupPercent`, `fx`, or both. `fx` alone changes only the FX setting.",
         "tags": [
           "Listings"
         ],
@@ -49703,8 +49899,7 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "channel",
-                  "markupPercent"
+                  "channel"
                 ],
                 "properties": {
                   "channel": {
@@ -49723,7 +49918,24 @@
                     "exclusiveMinimum": true,
                     "maximum": 100,
                     "exclusiveMaximum": true,
-                    "description": "15 = +15%; -2 = 2% below the listing's price. Above -100 and below 100. `null` removes the markup."
+                    "description": "15 = +15%; -2 = 2% below the listing's price. Above -100 and below 100. `null` removes the markup. Required unless `fx` is sent."
+                  },
+                  "fx": {
+                    "type": "object",
+                    "required": [
+                      "enabled"
+                    ],
+                    "description": "FX conversion for this listing on this channel: `{ \"enabled\": true, \"markupPct\": 2 }`. `markupPct` 0-20; omitted, the stored value is kept (0 the first time).",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "markupPct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 20
+                      }
+                    }
                   },
                   "hotelId": {
                     "type": "string",
@@ -49742,14 +49954,17 @@
               },
               "example": {
                 "channel": "booking",
-                "markupPercent": 18
+                "fx": {
+                  "enabled": true,
+                  "markupPct": 0
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Saved. `{ id, channel, markupPercent, changed, hotelId? | accountId? + vrboListingNumbers?, affectedListingIds, pricesResent }`. On Vrbo, `accountId` is the Vrbo account this listing's unit is on and `affectedListingIds` is just this listing."
+            "description": "Saved. `{ id, channel, markupPercent, changed, hotelId? | accountId? + vrboListingNumbers?, affectedListingIds, pricesResent }`, plus `fx` (the saved setting) and `currency` (the listing's) when `fx` was sent; `fx` alone answers `{ id, channel, fx, currency }`. On Vrbo, `accountId` is the Vrbo account this listing's unit is on and `affectedListingIds` is just this listing."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"

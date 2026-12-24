@@ -3124,7 +3124,7 @@ export interface paths {
          *
          *     The property category comes from `property_category`, else the listing's existing Booking.com property, else the listing's property type (Apartment when it has none; Holiday home, Villa or Chalet when it says so). The initial room count is 1. Latitude and longitude come from the listing and are adjusted slightly to clear Booking.com's duplicate detection — send the property's true position on the listing and do not pre-adjust it yourself.
          *
-         *     The property name comes from `name`, else the listing's guest title. Check-in/check-out times, currency, capacity and price come from the listing. Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.
+         *     The property name comes from `name`, else the listing's guest title. Check-in/check-out times, capacity and price come from the listing; the currency is `currency`, else the listing's (see Currencies across channels: https://repull.dev/docs/currencies). Its postal code is taken from the listing's own `postalCode`; when the listing has none, it falls back to a connected Airbnb listing. A listing with neither is created without a postal code, so set `postalCode` on the listing first.
          *
          *     ## Guards
          *
@@ -4414,7 +4414,7 @@ export interface paths {
         };
         /**
          * Get a listing's channel markups
-         * @description The markup each channel adds to this listing's price.
+         * @description The markup each channel adds to this listing's price, with the listing's `currency`, each channel's `channelCurrency` and its `fx` setting.
          *
          *     A listing's price on a channel is its own nightly price plus the channel's markup: a $200 night with a 35% Airbnb markup is sent to Airbnb as $270. The calendar keeps the listing's own price (`GET /v1/availability/{propertyId}` returns it); the markup is added only when a price is sent to the channel.
          *
@@ -4423,6 +4423,12 @@ export interface paths {
          *     - **Booking.com** — one markup per **property**, shared by every listing priced through it (`listingIds` names them).
          *
          *     Returns `404 not_found` for a listing that does not exist or is not in this workspace, and `403 listing_inactive` for an inactive one.
+         *
+         *     ## Currencies (FX conversion)
+         *
+         *     A channel reads every price in **its own currency** — Booking.com ignores any currency sent with a price. When the listing's `currency` and a channel's `channelCurrency` differ, no price is sent to that channel unless FX conversion is on for this listing and channel: a price write answers `422 currency_mismatch` for those dates, and availability and restrictions are still sent. Nothing is converted automatically.
+         *
+         *     Turn it on with `fx`: `{ "channel": "booking", "fx": { "enabled": true, "markupPct": 2 } }`. Prices are then converted when they are sent, with the day's ECB euro reference rate (cached daily), plus `markupPct` (0-20, default 0) on top; each push reports `currency`, `sourceCurrency`, `fxRate`, `fxRateDate` and `fxMarkupPct`. With no rate for the pair (the ECB publishes about 30 currencies — not, e.g., TND, MAD or UAH), prices are refused with `422 currency_conversion_unavailable`, never sent wrong. `fx` belongs to the listing + channel (on Booking.com too, unlike the markup). Saving it re-sends nothing: send the prices again. `channelCurrency` is `null` where the channel's currency is not known (e.g. Vrbo); those channels are not guarded. See https://repull.dev/docs/currencies.
          */
         get: operations["get_listing_markups"];
         /**
@@ -4442,6 +4448,14 @@ export interface paths {
          *     On Airbnb and Vrbo the markup belongs to the listing: setting it reprices this listing only (`affectedListingIds`), and other listings on the same Airbnb or Vrbo account keep their own. A listing not linked to Vrbo is `409 listing_not_on_vrbo`.
          *
          *     `markupPercent` is a percentage above -100 and below 100 — `15` for +15%, `-2` for 2% below the listing's price (a $200 night is sent to the channel as $196). A value is kept to a whole percent, so one that rounds to -100 or less (it would send a price of zero or less) or to 100 or more is refused. A value between -1 and 1 other than 0 is refused as a probable fraction, with the number to send instead.
+         *
+         *     ## Currencies (FX conversion)
+         *
+         *     A channel reads every price in **its own currency** — Booking.com ignores any currency sent with a price. When the listing's `currency` and a channel's `channelCurrency` differ, no price is sent to that channel unless FX conversion is on for this listing and channel: a price write answers `422 currency_mismatch` for those dates, and availability and restrictions are still sent. Nothing is converted automatically.
+         *
+         *     Turn it on with `fx`: `{ "channel": "booking", "fx": { "enabled": true, "markupPct": 2 } }`. Prices are then converted when they are sent, with the day's ECB euro reference rate (cached daily), plus `markupPct` (0-20, default 0) on top; each push reports `currency`, `sourceCurrency`, `fxRate`, `fxRateDate` and `fxMarkupPct`. With no rate for the pair (the ECB publishes about 30 currencies — not, e.g., TND, MAD or UAH), prices are refused with `422 currency_conversion_unavailable`, never sent wrong. `fx` belongs to the listing + channel (on Booking.com too, unlike the markup). Saving it re-sends nothing: send the prices again. `channelCurrency` is `null` where the channel's currency is not known (e.g. Vrbo); those channels are not guarded. See https://repull.dev/docs/currencies.
+         *
+         *     Send `markupPercent`, `fx`, or both. `fx` alone changes only the FX setting.
          */
         put: operations["set_listing_markup"];
         post?: never;
@@ -18087,6 +18101,18 @@ export interface components {
             syncEnabled?: boolean;
             /** @description The connected account this listing belongs to on this channel — for Airbnb the host account (`externalAccountId` is the Airbnb host id). The same account `account.disconnected` names, so a disconnect can be matched to its listings. Null when it cannot be resolved. */
             account?: components["schemas"]["RecordAccount"] | null;
+            /**
+             * @description `GET /v1/listings/{id}` only. The channel's currency — the channel reads every price in it. When it differs from the listing's `currency`, prices reach this channel only with `fx.enabled` (otherwise `422 currency_mismatch`). `null` when the channel's currency is not known (e.g. Vrbo, PMS links). See https://repull.dev/docs/currencies.
+             * @example EUR
+             */
+            channelCurrency?: string | null;
+            /** @description `GET /v1/listings/{id}` only. FX conversion for this listing on this channel. Change it with `PUT /v1/listings/{id}/markups` `fx`. */
+            fx?: {
+                /** @description Prices are converted to `channelCurrency` with the day's ECB reference rate when sent. */
+                enabled?: boolean;
+                /** @description Percent added on top of the converted price. */
+                markupPct?: number;
+            };
         };
         /** @description A single amenity row from the unified `listings_amenities` table. Surfaced on `GET /v1/listings/{id}` and `GET /v1/properties/{id}` only when the caller passes `?include=amenities`. */
         ListingAmenity: {
@@ -18351,6 +18377,11 @@ export interface components {
                  */
                 countryCode?: string | null;
             };
+            /**
+             * @description `GET /v1/listings/{id}` only. The listing's currency — what its calendar prices are in. Each channel reads prices in its own `channels[].channelCurrency`; when they differ, prices reach that channel only with FX conversion on (`channels[].fx`). See https://repull.dev/docs/currencies.
+             * @example USD
+             */
+            currency?: string | null;
             /**
              * @description `GET /v1/listings/{id}` only. Map pin latitude in decimal degrees, as a string; the same value as `GET /v1/properties/{id}`. Null when the listing has no coordinates.
              * @example 25.7617
@@ -21485,6 +21516,43 @@ export interface components {
                     error?: string | null;
                     /** @description True when the channel's authorization has expired: reconnect, don't retry. */
                     authError?: boolean;
+                    /**
+                     * @description FX conversion on: the channel's currency the price was sent in. Absent when no conversion happened.
+                     * @example EUR
+                     */
+                    currency?: string;
+                    /**
+                     * @description FX conversion on: the listing's currency the price was set in.
+                     * @example USD
+                     */
+                    sourceCurrency?: string;
+                    /**
+                     * @description Units of `currency` per 1 `sourceCurrency` — the ECB euro reference rate used, before the markup.
+                     * @example 0.961538
+                     */
+                    fxRate?: number;
+                    /**
+                     * Format: date
+                     * @description The ECB reference date of `fxRate`.
+                     * @example 2026-12-23
+                     */
+                    fxRateDate?: string;
+                    /**
+                     * @description Percent added on top of the converted price (`fx.markupPct`).
+                     * @example 0
+                     */
+                    fxMarkupPct?: number;
+                    /** @description The price was NOT sent to this channel because the channel's currency differs from the listing's; availability and restrictions were. The response is then `422 currency_mismatch` / `currency_conversion_unavailable`. */
+                    priceRefused?: {
+                        /** @enum {string} */
+                        code?: "currency_mismatch" | "currency_conversion_unavailable";
+                        message?: string;
+                        /** @example USD */
+                        listingCurrency?: string;
+                        /** @example EUR */
+                        channelCurrency?: string;
+                        dates?: string[];
+                    };
                 }[];
             };
             /** @description Nights this write asked to open but did not apply, because a reservation holds them. Nothing in the write changed those nights; every night not listed was applied as asked. Empty when every night was applied. */
@@ -23362,7 +23430,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `invalid_params` and the other validation errors, or, with `channels: ["airbnb"]`, Airbnb refusing the write: `airbnb_rejected` (its reason in `message`) or `airbnb_pricing_model_required` (the listing has no Airbnb pricing model; `fix` names the call that sets one). */
+            /** @description `invalid_params` and the other validation errors, or, with `channels: ["airbnb"]`, Airbnb refusing the write: `airbnb_rejected` (its reason in `message`) or `airbnb_pricing_model_required` (the listing has no Airbnb pricing model; `fix` names the call that sets one). `currency_mismatch` / `currency_conversion_unavailable` — a channel is in another currency than the listing and FX conversion is off (or has no ECB rate for the pair), so the price was not sent to it: the calendar was saved, availability and restrictions went to every channel, and the body carries `synced` and `priceRefused` (channel, currencies, dates). See https://repull.dev/docs/currencies. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25059,7 +25127,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            422: components["responses"]["UnprocessableEntity"];
+            /** @description `invalid_params` and the other validation errors. `currency_mismatch` / `currency_conversion_unavailable` — a channel of one of the properties is in another currency than the listing and FX conversion is off (or has no ECB rate for the pair), so the price was not sent to it: the calendars were saved, availability and restrictions went to every channel, and the body carries `synced` and `priceRefused` (listing, channel, currencies, dates). See https://repull.dev/docs/currencies. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getQuote: {
@@ -29474,6 +29550,11 @@ export interface operations {
                      *     ]
                      */
                     accepted_payment_types?: number[];
+                    /**
+                     * @description `create-property` only. The currency the Booking.com property runs in (ISO 4217, e.g. `EUR`). Default: the listing's currency — never chosen for you. Booking.com allows only its listed currencies for the property's country (one, or two in its dual-currency countries, e.g. Tunisia: EUR or TND) and the currency can't be changed after the property is created, so it is checked before anything is created: one Booking.com doesn't allow is refused with `422 currency_not_allowed` naming the ones it does (`valid_values`). When it differs from the listing's currency, prices reach Booking.com only once FX conversion is on for this listing (`PUT /v1/listings/{id}/markups` with `fx`); see `nextSteps`.
+                     * @example EUR
+                     */
+                    currency?: string;
                     /** @description `create-property` only. `false` creates the property without copying the listing's fees (cleaning fee, pet fee) as Booking.com charges, now or on later publishes; set them with `PUT /v1/channels/booking/charges`. Default `true`. `copyFees` is accepted as an alias. */
                     copy_fees?: boolean;
                     /** @description Legal entity id — required for `check-legal-status`, which always answers 404. */
@@ -29495,7 +29576,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Created. `create-property` returns `{ action, listingId, propertyId, roomId, legalEntity: { id, source }, target, status, sellable, nextSteps }` — `status` is `being_built` and `sellable` is `false` until Booking.com validates the property. `add-room` returns `{ action, listingId, propertyId, roomId, rateId, guestFacingName, nextSteps }` — a `null` `rateId` means the room has no sellable product and will not appear on Booking.com. `create-legal-entity` returns Booking.com's response. */
+            /** @description Created. `create-property` returns `{ action, listingId, propertyId, roomId, legalEntity: { id, source }, currency, listingCurrency, target, status, sellable, nextSteps }` — `currency` is the property's currency and `listingCurrency` the listing's; when they differ, prices are sent to Booking.com only once FX conversion is on (the first `nextSteps` entry says how) — `status` is `being_built` and `sellable` is `false` until Booking.com validates the property. `add-room` returns `{ action, listingId, propertyId, roomId, rateId, guestFacingName, nextSteps }` — a `null` `rateId` means the room has no sellable product and will not appear on Booking.com. `create-legal-entity` returns Booking.com's response. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -29514,7 +29595,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `booking_error` — Booking.com refused the request as sent. Every Booking.com refusal carries `upstream` (Booking.com's own status and body, with its error codes), stored with the request so `request_id` is all support needs. */
+            /** @description `not_available_on_extranet` — `property_id` is connected through the Booking.com Extranet login; these actions use Booking.com's official property API and work only on the official connection. `missing_coordinates` — the listing has no latitude/longitude and nothing was created. `legal_entity_required` — this workspace has no legal entity and the request carried no details to register one. `booking_create_partial` — the property WAS created (see `property_id`) and a later step failed; do not retry `create-property`. `currency_not_allowed` — `create-property`: Booking.com does not allow the property currency (`currency`, or the listing's) for the listing's country; `valid_values` names the ones it allows, and nothing was created. `booking_error` — Booking.com refused the request as sent. Every Booking.com refusal carries `upstream` (Booking.com's own status and body, with its error codes), stored with the request so `request_id` is all support needs. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -33113,6 +33194,11 @@ export interface operations {
                     "application/json": {
                         /** @description Repull listing id. */
                         id?: string;
+                        /**
+                         * @description The listing's currency — what its calendar prices are in.
+                         * @example USD
+                         */
+                        currency?: string | null;
                         airbnb?: {
                             /** @description Airbnb listing id. */
                             airbnbId?: string;
@@ -33121,6 +33207,21 @@ export interface operations {
                              * @example 35
                              */
                             markupPercent?: number | null;
+                            /**
+                             * @description The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).
+                             * @example EUR
+                             */
+                            channelCurrency?: string | null;
+                            /** @description FX conversion for this listing on this channel. Off unless `enabled`. */
+                            fx?: {
+                                /** @description Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`). */
+                                enabled?: boolean;
+                                /**
+                                 * @description Percent added on top of the converted price, 0-20. Default 0.
+                                 * @example 2
+                                 */
+                                markupPct?: number;
+                            };
                         }[];
                         booking?: {
                             /** @description Booking.com property id. */
@@ -33130,6 +33231,21 @@ export interface operations {
                              * @example 18
                              */
                             markupPercent?: number | null;
+                            /**
+                             * @description The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).
+                             * @example EUR
+                             */
+                            channelCurrency?: string | null;
+                            /** @description FX conversion for this listing on this channel. Off unless `enabled`. */
+                            fx?: {
+                                /** @description Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`). */
+                                enabled?: boolean;
+                                /**
+                                 * @description Percent added on top of the converted price, 0-20. Default 0.
+                                 * @example 2
+                                 */
+                                markupPct?: number;
+                            };
                             /** @description Listings in this workspace priced through this property — all share this markup. */
                             listingIds?: string[];
                         }[];
@@ -33143,6 +33259,21 @@ export interface operations {
                              * @example 5
                              */
                             markupPercent?: number | null;
+                            /**
+                             * @description The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).
+                             * @example EUR
+                             */
+                            channelCurrency?: string | null;
+                            /** @description FX conversion for this listing on this channel. Off unless `enabled`. */
+                            fx?: {
+                                /** @description Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`). */
+                                enabled?: boolean;
+                                /**
+                                 * @description Percent added on top of the converted price, 0-20. Default 0.
+                                 * @example 2
+                                 */
+                                markupPct?: number;
+                            };
                             /** @description The listing this markup applies to — always just this listing, since a Vrbo markup is per listing. */
                             listingIds?: string[];
                         }[];
@@ -33155,6 +33286,21 @@ export interface operations {
                              * @example 25
                              */
                             markupPercent?: number | null;
+                            /**
+                             * @description The channel's currency — every price is read in it. `null` when not known (e.g. Vrbo).
+                             * @example EUR
+                             */
+                            channelCurrency?: string | null;
+                            /** @description FX conversion for this listing on this channel. Off unless `enabled`. */
+                            fx?: {
+                                /** @description Convert prices to the channel's currency when they are sent. Off: a price for a channel in another currency is refused (`422 currency_mismatch`). */
+                                enabled?: boolean;
+                                /**
+                                 * @description Percent added on top of the converted price, 0-20. Default 0.
+                                 * @example 2
+                                 */
+                                markupPct?: number;
+                            };
                             /** @description Listings in this workspace priced through this property — all share this markup. */
                             listingIds?: string[];
                         }[];
@@ -33181,14 +33327,22 @@ export interface operations {
                 /**
                  * @example {
                  *       "channel": "booking",
-                 *       "markupPercent": 18
+                 *       "fx": {
+                 *         "enabled": true,
+                 *         "markupPct": 0
+                 *       }
                  *     }
                  */
                 "application/json": {
                     /** @enum {string} */
                     channel: "airbnb" | "booking" | "vrbo" | "expedia";
-                    /** @description 15 = +15%; -2 = 2% below the listing's price. Above -100 and below 100. `null` removes the markup. */
-                    markupPercent: number | null;
+                    /** @description 15 = +15%; -2 = 2% below the listing's price. Above -100 and below 100. `null` removes the markup. Required unless `fx` is sent. */
+                    markupPercent?: number | null;
+                    /** @description FX conversion for this listing on this channel: `{ "enabled": true, "markupPct": 2 }`. `markupPct` 0-20; omitted, the stored value is kept (0 the first time). */
+                    fx?: {
+                        enabled: boolean;
+                        markupPct?: number;
+                    };
                     /** @description Booking.com property — required when the listing is on more than one. */
                     hotelId?: string;
                     /**
@@ -33202,7 +33356,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. `{ id, channel, markupPercent, changed, hotelId? | accountId? + vrboListingNumbers?, affectedListingIds, pricesResent }`. On Vrbo, `accountId` is the Vrbo account this listing's unit is on and `affectedListingIds` is just this listing. */
+            /** @description Saved. `{ id, channel, markupPercent, changed, hotelId? | accountId? + vrboListingNumbers?, affectedListingIds, pricesResent }`, plus `fx` (the saved setting) and `currency` (the listing's) when `fx` was sent; `fx` alone answers `{ id, channel, fx, currency }`. On Vrbo, `accountId` is the Vrbo account this listing's unit is on and `affectedListingIds` is just this listing. */
             200: {
                 headers: {
                     [name: string]: unknown;
