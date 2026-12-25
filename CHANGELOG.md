@@ -3,6 +3,14 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.113 — 2026-12-25
+
+- New: `DELETE /v1/channels/airbnb/listings/{id}/seamless-entry`
+- New: `GET /v1/channels/airbnb/listings/{id}/seamless-entry`
+- New: `PUT /v1/channels/airbnb/listings/{id}/seamless-entry`
+- `repull.channels.airbnb.seamlessEntry`: `get(listingId)`, `update(listingId, body)`, `disable(listingId)` for Airbnb Seamless Entry. New `@repull/types` aliases `AirbnbSeamlessEntryResponse`, `AirbnbSeamlessEntryUpdateRequest`. `channelDetails.airbnb.seamlessEntry` on reservations; webhook event `airbnb.seamless_entry.disconnected`.
+- Regenerated from the live spec.
+
 ## 0.2.112 — 2026-12-25
 
 - New: `GET /v1/channels/airbnb/listings/{id}/optimize`
