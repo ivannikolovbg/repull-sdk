@@ -3,6 +3,16 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.112 — 2026-12-25
+
+- New: `GET /v1/channels/airbnb/listings/{id}/optimize`
+- New: `GET /v1/channels/airbnb/optimize`
+- New: `POST /v1/channels/airbnb/listings/{id}/optimize/{opportunityId}`
+- New: `POST /v1/channels/airbnb/optimize/bulk`
+- `repull.channels.airbnb.optimize`: `get(listingId)`, `decide(listingId, opportunityId, { activated, exclusions })`, `list({ state, listing_id, ... })`, `bulkDecide({ activated, items })` for Optimize for Airbnb. New `@repull/types` aliases: `AirbnbOptimize*`, `ChannelClosure`. Webhook events `airbnb.optimize.opportunities_refreshed`, `airbnb.optimize.window_started`, `airbnb.optimize.window_ended`.
+- New fields: `channelClosures` on availability days, `channelDetails.airbnb.exclusiveForAirbnb` on reservations, new `keptClosed` reasons, `host` on the Airbnb and unified listing quality responses.
+- Regenerated from the live spec.
+
 ## 0.2.111 — 2026-12-25
 
 - New: `DELETE /v1/channels/booking/listings/{id}/photos`
