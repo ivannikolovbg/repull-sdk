@@ -853,5 +853,9 @@ export type AirbnbOptimizeBulkResponse = components['schemas']['AirbnbOptimizeBu
 /** A night held for one channel while open on others (`channelClosures` on an availability day). New in v0.2.112. */
 export type ChannelClosure = components['schemas']['ChannelClosure'];
 
+// Airbnb Seamless Entry (/v1/channels/airbnb/listings/{id}/seamless-entry). New in v0.2.113.
+export type AirbnbSeamlessEntryResponse = components['schemas']['AirbnbSeamlessEntryResponse'];
+export type AirbnbSeamlessEntryUpdateRequest = components['schemas']['AirbnbSeamlessEntryUpdateRequest'];
+
 // Force types-only namespace
 export type Paths = paths;

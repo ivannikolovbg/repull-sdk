@@ -195,6 +195,8 @@ import type {
   AirbnbOptimizeListQuery,
   AirbnbOptimizeBulkRequest,
   AirbnbOptimizeBulkResponse,
+  AirbnbSeamlessEntryResponse,
+  AirbnbSeamlessEntryUpdateRequest,
   operations,
 } from '@repull/types';
 import { RepullError } from './errors.js';
@@ -1873,8 +1875,11 @@ class AirbnbChannelNamespace {
   readonly properties: AirbnbPropertiesNamespace;
   /** Optimize for Airbnb opportunities: read, opt in/out, bulk. New in v0.2.112. */
   readonly optimize: AirbnbOptimizeNamespace;
+  /** Airbnb Seamless Entry per listing: read, turn on/update, turn off. New in v0.2.113. */
+  readonly seamlessEntry: AirbnbSeamlessEntryNamespace;
 
   constructor(private readonly client: Repull) {
+    this.seamlessEntry = new AirbnbSeamlessEntryNamespace(client);
     this.listings = new AirbnbListingsNamespace(client);
     this.alterations = new AirbnbAlterationsNamespace(client);
     this.offers = new AirbnbOffersNamespace(client);
@@ -1991,6 +1996,45 @@ class AirbnbOptimizeNamespace {
     return this.client.request<AirbnbOptimizeBulkResponse>('POST', '/v1/channels/airbnb/optimize/bulk', {
       body,
     });
+  }
+}
+
+/**
+ * Airbnb Seamless Entry — Airbnb shows each guest their door code and how to
+ * use the lock in the Airbnb app; Repull sends each stay's access window
+ * (`channelDetails.airbnb.seamlessEntry` on the reservation). Airbnb must
+ * enable it per partner app and host first; until then changes answer
+ * `409 seamless_entry_not_enabled`. New in v0.2.113.
+ */
+class AirbnbSeamlessEntryNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /** GET /v1/channels/airbnb/listings/{id}/seamless-entry — status, lock preview, backup instruction, blockers. */
+  get(listingId: string | number): Promise<AirbnbSeamlessEntryResponse> {
+    return this.client.request<AirbnbSeamlessEntryResponse>(
+      'GET',
+      airbnbListingPath(listingId, '/seamless-entry'),
+    );
+  }
+
+  /** PUT /v1/channels/airbnb/listings/{id}/seamless-entry — turn on or update. */
+  update(
+    listingId: string | number,
+    body: AirbnbSeamlessEntryUpdateRequest,
+  ): Promise<AirbnbSeamlessEntryResponse> {
+    return this.client.request<AirbnbSeamlessEntryResponse>(
+      'PUT',
+      airbnbListingPath(listingId, '/seamless-entry'),
+      { body },
+    );
+  }
+
+  /** DELETE /v1/channels/airbnb/listings/{id}/seamless-entry — turn off. */
+  disable(listingId: string | number): Promise<AirbnbSeamlessEntryResponse> {
+    return this.client.request<AirbnbSeamlessEntryResponse>(
+      'DELETE',
+      airbnbListingPath(listingId, '/seamless-entry'),
+    );
   }
 }
 

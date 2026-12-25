@@ -1919,10 +1919,20 @@
                     "nullable": true,
                     "description": "`true` when the booked nights were held for Airbnb by Optimize for Airbnb when the booking arrived (closed on every other channel), `false` when they were not, `null` when not known (bookings made before Repull recorded it). See https://repull.dev/docs/channels/airbnb-optimize.",
                     "example": true
+                  },
+                  "seamlessEntry": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/ReservationAirbnbSeamlessEntry"
+                      }
+                    ],
+                    "nullable": true,
+                    "description": "Airbnb Seamless Entry for this stay: whether Repull sent the stay's door-code access window to Airbnb, so Airbnb shows the guest their code. `null` when Seamless Entry was not used for the stay. Never contains a code. See https://repull.dev/docs/channels/airbnb-seamless-entry."
                   }
                 },
                 "required": [
-                  "exclusiveForAirbnb"
+                  "exclusiveForAirbnb",
+                  "seamlessEntry"
                 ]
               }
             },
@@ -4746,6 +4756,7 @@
           "airbnb.optimize.opportunities_refreshed",
           "airbnb.optimize.window_started",
           "airbnb.optimize.window_ended",
+          "airbnb.seamless_entry.disconnected",
           "account.created",
           "connect.session.completed",
           "connect.session.abandoned",
@@ -8749,6 +8760,84 @@
         },
         "description": "Nights kept for Airbnb went back on sale on the other channels."
       },
+      "AirbnbSeamlessEntryDisconnectedPayload": {
+        "type": "object",
+        "description": "Payload for `airbnb.seamless_entry.disconnected`: the host removed the lock from Seamless Entry on Airbnb. Repull stops sending door codes to Airbnb for the listing; guests still get their codes the usual way. Turn it on again with `PUT /v1/channels/airbnb/listings/{id}/seamless-entry` `{ \"enabled\": true }`. Sent once each time the listing goes from on to disconnected. Guide: https://repull.dev/docs/channels/airbnb-seamless-entry.",
+        "required": [
+          "object",
+          "status",
+          "reason",
+          "disconnectedAt"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ListingWebhookObject"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disconnected"
+            ],
+            "description": "The listing's Seamless Entry `status` now."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "removed_on_airbnb"
+            ],
+            "description": "`removed_on_airbnb`: the host removed the lock from Seamless Entry in Airbnb."
+          },
+          "disconnectedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirbnbSeamlessEntryDisconnectedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "airbnb.seamless_entry.disconnected"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AirbnbSeamlessEntryDisconnectedPayload"
+          }
+        },
+        "description": "The host removed the lock from Seamless Entry on Airbnb."
+      },
       "ListingIcalFeedChangedPayload": {
         "type": "object",
         "description": "Payload for `listing.ical_feed_changed`: Repull changed a Vrbo unit's imported calendars, or could not. Repull imports the listing's Repull iCal backup feed into every calendar-synced Vrbo unit, and removes other tools' imported feeds while Repull is the unit's master calendar.",
@@ -10637,6 +10726,9 @@
             "$ref": "#/components/schemas/AirbnbOptimizeWindowEndedEvent"
           },
           {
+            "$ref": "#/components/schemas/AirbnbSeamlessEntryDisconnectedEvent"
+          },
+          {
             "$ref": "#/components/schemas/AccountCreatedEvent"
           },
           {
@@ -10734,6 +10826,7 @@
             "airbnb.optimize.opportunities_refreshed": "#/components/schemas/AirbnbOptimizeOpportunitiesRefreshedEvent",
             "airbnb.optimize.window_started": "#/components/schemas/AirbnbOptimizeWindowStartedEvent",
             "airbnb.optimize.window_ended": "#/components/schemas/AirbnbOptimizeWindowEndedEvent",
+            "airbnb.seamless_entry.disconnected": "#/components/schemas/AirbnbSeamlessEntryDisconnectedEvent",
             "account.created": "#/components/schemas/AccountCreatedEvent",
             "connect.session.completed": "#/components/schemas/ConnectSessionCompletedEvent",
             "connect.session.abandoned": "#/components/schemas/ConnectSessionAbandonedEvent",
@@ -20577,6 +20670,217 @@
                 }
               }
             }
+          }
+        }
+      },
+      "AirbnbSeamlessEntryLock": {
+        "type": "object",
+        "description": "The smart lock as Airbnb shows it to the guest. Airbnb uses one lock per listing.",
+        "required": [
+          "brand",
+          "model",
+          "name",
+          "unlockInstruction"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string",
+            "example": "Schlage",
+            "description": "The lock brand (`Other` when unknown)."
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "example": "Schlage Encode Smart WiFi Deadbolt"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Front door"
+          },
+          "unlockInstruction": {
+            "type": "string",
+            "nullable": true,
+            "example": "Press the Schlage button, then enter your code.",
+            "description": "How the guest unlocks it with their code."
+          }
+        }
+      },
+      "AirbnbSeamlessEntryBlocker": {
+        "type": "object",
+        "description": "Something that stops Seamless Entry from being turned on (or kept in sync) right now.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "seamless_entry_not_enabled",
+              "seamless_entry_read_only_connection",
+              "seamless_entry_no_lock",
+              "seamless_entry_backup_instruction_missing"
+            ],
+            "description": "The error code turning it on would answer with."
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence you can show the host."
+          }
+        }
+      },
+      "AirbnbSeamlessEntry": {
+        "type": "object",
+        "required": [
+          "listingId",
+          "airbnbListingId",
+          "enabled",
+          "status",
+          "lockPreview",
+          "backupEntryInstruction",
+          "blockers",
+          "lastError",
+          "syncedAt",
+          "disabledAt"
+        ],
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "example": "4118"
+          },
+          "airbnbListingId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1234567890123456789"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether Seamless Entry is turned on for the listing."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "synced",
+              "disconnected",
+              "not_enabled",
+              "error",
+              "disabled"
+            ],
+            "description": "`synced`: Airbnb has the lock setup and each stay's access window is sent to Airbnb. `disconnected`: the host removed the lock from Seamless Entry on Airbnb (`airbnb.seamless_entry.disconnected`); turn it on again to reconnect. `not_enabled`: Airbnb has not enabled Seamless Entry for this Airbnb account. `error`: the last setup failed; `lastError` says why. `disabled`: turned off."
+          },
+          "lockPreview": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AirbnbSeamlessEntryLock"
+              }
+            ],
+            "nullable": true,
+            "description": "The lock Repull sends (or would send) to Airbnb. `null` when no smart lock is connected to the listing."
+          },
+          "backupEntryInstruction": {
+            "type": "string",
+            "nullable": true,
+            "description": "How the guest gets in when the smart lock does not work. Airbnb requires it and shows it to the guest only then."
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbSeamlessEntryBlocker"
+            },
+            "description": "What stops it from being turned on right now. Empty when nothing does."
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the last setup failed, or why it was disconnected."
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Airbnb last accepted the lock setup."
+          },
+          "disabledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AirbnbSeamlessEntryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AirbnbSeamlessEntry"
+          },
+          "importNotice": {
+            "$ref": "#/components/schemas/ImportNotice"
+          }
+        }
+      },
+      "AirbnbSeamlessEntryUpdateRequest": {
+        "type": "object",
+        "description": "At least one field. When both are sent, the backup instruction is saved first, then Seamless Entry is turned on or off.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "`true`: send the lock setup to Airbnb (and read it back). `false`: remove it on Airbnb."
+          },
+          "backupEntryInstruction": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "How the guest gets in when the smart lock does not work. An empty string or `null` clears the listing's own instruction (the workspace default, if any, is used). When Seamless Entry is on, the new instruction is sent to Airbnb right after."
+          }
+        },
+        "example": {
+          "enabled": true,
+          "backupEntryInstruction": "If the lock does not open, call us on the number in your booking and we will let you in."
+        }
+      },
+      "ReservationAirbnbSeamlessEntry": {
+        "type": "object",
+        "description": "What Repull sent Airbnb for one stay under Seamless Entry. Never contains a code.",
+        "required": [
+          "status",
+          "accessStart",
+          "accessEnd",
+          "backupActivated",
+          "pushedAt"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "ended"
+            ],
+            "description": "`pending`: nothing sent yet (the lock has not assigned the code). `sent`: Airbnb has the access window and shows the guest their code. `failed`: the last send failed; Repull retries. `ended`: the access window was closed (cancellation or code removed)."
+          },
+          "accessStart": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the guest's code starts working."
+          },
+          "accessEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the guest's code stops working."
+          },
+          "backupActivated": {
+            "type": "boolean",
+            "description": "`true` when Airbnb asked for the stay's backup code (the guest's code did not work) and Repull gave it."
+          },
+          "pushedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Repull last sent the stay to Airbnb."
           }
         }
       },
@@ -114205,6 +114509,165 @@
           },
           "502": {
             "description": "The decisions could not be sent right now. Retry shortly."
+          }
+        }
+      }
+    },
+    "/v1/channels/airbnb/listings/{id}/seamless-entry": {
+      "get": {
+        "operationId": "get_airbnb_listing_seamless_entry",
+        "summary": "Get Airbnb Seamless Entry for a listing",
+        "description": "Airbnb Seamless Entry for one listing: whether it is on, its `status`, the lock Repull sends to Airbnb (`lockPreview`), the backup entry instruction, and `blockers` — anything that stops it from being turned on right now. Makes no call to Airbnb, and never returns a door code.\n\nWith Seamless Entry on, Airbnb shows each guest their door code and how to use the lock in the Airbnb app; Repull sends each stay's access window to Airbnb (see `channelDetails.airbnb.seamlessEntry` on the reservation).\n\n**Airbnb must enable it first.** Airbnb enables Seamless Entry per partner app and per host. Until it has, every change answers `409 seamless_entry_not_enabled` and `status` stays `not_enabled` or `disabled` — nothing is sent to Airbnb.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\nGuide: https://repull.dev/docs/channels/airbnb-seamless-entry",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Listing ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing's Seamless Entry state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbSeamlessEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "Seamless Entry could not be read right now. Retry shortly."
+          }
+        }
+      },
+      "put": {
+        "operationId": "update_airbnb_listing_seamless_entry",
+        "summary": "Turn Airbnb Seamless Entry on or off, or set the backup instruction",
+        "description": "Change Airbnb Seamless Entry for one listing. Send at least one of:\n\n- `enabled`: `true` sends the lock setup and the backup entry instruction to Airbnb and reads it back (`status: synced`); `false` removes it on Airbnb (`status: disabled`).\n- `backupEntryInstruction`: how the guest gets in when the smart lock does not work. Airbnb requires one before Seamless Entry can be turned on. When Seamless Entry is on, the new instruction is sent to Airbnb right after.\n\nWhen both are sent, the backup instruction is saved first. Answers the listing's Seamless Entry state, as `GET` does.\n\n**Airbnb must enable it first.** Airbnb enables Seamless Entry per partner app and per host. Until it has, every change answers `409 seamless_entry_not_enabled` and `status` stays `not_enabled` or `disabled` — nothing is sent to Airbnb.\n\nErrors: `404 seamless_entry_no_airbnb_link` (the listing is not connected to Airbnb), `409 seamless_entry_not_enabled` (Airbnb has not enabled Seamless Entry for this partner app and host yet), `409 seamless_entry_read_only_connection` (the Airbnb account is connected read-only), `422 seamless_entry_no_lock` (no smart lock is connected to the listing), `422 seamless_entry_backup_instruction_missing` (no backup entry instruction), `502 seamless_entry_airbnb_failed` (Airbnb did not accept the change; retry).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\nGuide: https://repull.dev/docs/channels/airbnb-seamless-entry",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Listing ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirbnbSeamlessEntryUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The listing's Seamless Entry state after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbSeamlessEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "description": "Airbnb did not accept the change (`seamless_entry_airbnb_failed`). Retry shortly."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "disable_airbnb_listing_seamless_entry",
+        "summary": "Turn Airbnb Seamless Entry off",
+        "description": "Turn Airbnb Seamless Entry off for one listing: the lock setup is removed on Airbnb and Repull stops sending stays' access windows to Airbnb. Guests keep their door codes. The same as `PUT` with `{ \"enabled\": false }`. Answers the listing's Seamless Entry state.\n\n**Airbnb must enable it first.** Airbnb enables Seamless Entry per partner app and per host. Until it has, every change answers `409 seamless_entry_not_enabled` and `status` stays `not_enabled` or `disabled` — nothing is sent to Airbnb.\n\nErrors: `404 seamless_entry_no_airbnb_link`, `409 seamless_entry_not_enabled`, `502 seamless_entry_airbnb_failed`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\nGuide: https://repull.dev/docs/channels/airbnb-seamless-entry",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Listing ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing's Seamless Entry state, now off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbSeamlessEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "description": "Airbnb did not accept the change (`seamless_entry_airbnb_failed`). Retry shortly."
           }
         }
       }
