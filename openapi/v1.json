@@ -16076,10 +16076,10 @@
               ],
               "properties": {
                 "id": {
-                  "type": "integer",
+                  "type": "string",
                   "nullable": true,
-                  "example": 7101,
-                  "description": "Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`."
+                  "example": "7101",
+                  "description": "A string, like every Repull id (a number is accepted too). Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`."
                 },
                 "roomType": {
                   "type": "string",
@@ -16648,10 +16648,10 @@
                       "description": "Provenance URL; defaults to `url`."
                     },
                     "roomId": {
-                      "type": "integer",
+                      "type": "string",
                       "nullable": true,
-                      "example": 7101,
-                      "description": "One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags."
+                      "example": "7101",
+                      "description": "A string, like every Repull id (a number is accepted too). One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags."
                     },
                     "tags": {
                       "type": "array",
@@ -17442,9 +17442,9 @@
             "description": "File size in bytes."
           },
           "roomId": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
-            "example": 7101,
+            "example": "7101",
             "description": "The listing room this photo is in, when the file is one of the listing's photos (`PUT /v1/listings/{id}/content` `photos`); else `null`."
           },
           "tags": {
@@ -17922,8 +17922,8 @@
             "nullable": true
           },
           "id": {
-            "type": "integer",
-            "example": 7101,
+            "type": "string",
+            "example": "7101",
             "description": "The room's id: what a photo's `roomId` refers to."
           },
           "number": {
@@ -18246,9 +18246,9 @@
             "type": "integer"
           },
           "roomId": {
-            "type": "integer",
+            "type": "string",
             "nullable": true,
-            "example": 7101,
+            "example": "7101",
             "description": "The listing room the photo is in (`rooms[].id`), or `null`."
           },
           "tags": {
@@ -42040,19 +42040,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/BookingPropertyListResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "importNotice": {
-                          "$ref": "#/components/schemas/ImportNotice"
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/components/schemas/BookingPropertyListResponse"
                 }
               }
             }
@@ -42582,19 +42570,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/BookingConversationListResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "importNotice": {
-                          "$ref": "#/components/schemas/ImportNotice"
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/components/schemas/BookingConversationListResponse"
                 }
               }
             }
@@ -43893,19 +43869,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/VrboListingListResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "importNotice": {
-                          "$ref": "#/components/schemas/ImportNotice"
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/components/schemas/VrboListingListResponse"
                 }
               }
             }

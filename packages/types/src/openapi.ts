@@ -17850,10 +17850,10 @@ export interface components {
              */
             rooms?: {
                 /**
-                 * @description Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`.
+                 * @description A string, like every Repull id (a number is accepted too). Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`.
                  * @example 7101
                  */
-                id?: number | null;
+                id?: string | null;
                 /**
                  * @description e.g. `bedroom`, `full_bathroom`, `half_bathroom`, `living_room`, `kitchen`. Not a closed list — Airbnb validates it at publish and its refusal comes back in the publish result.
                  * @example bedroom
@@ -18114,10 +18114,10 @@ export interface components {
                  */
                 sourceUrl?: string | null;
                 /**
-                 * @description One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
+                 * @description A string, like every Repull id (a number is accepted too). One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
                  * @example 7101
                  */
-                roomId?: number | null;
+                roomId?: string | null;
                 /**
                  * @description What the photo shows, in channel-neutral tags. `null` or omitted = none set (each channel keeps its own tags); `[]` = none. An unknown tag is refused with `422 invalid_params` naming `photos[i].tags[j]`. On publish: Booking.com gets the matching photo tag ids (sending `tags` replaces the photo's Booking.com tags); Expedia puts property-level tags (exterior, pool, view…) on the property; tiket.com picks the image category; Airbnb and Vrbo have no photo tags, which the publish result says in `warnings`. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
                  * @example [
@@ -18498,7 +18498,7 @@ export interface components {
              * @description The listing room this photo is in, when the file is one of the listing's photos (`PUT /v1/listings/{id}/content` `photos`); else `null`.
              * @example 7101
              */
-            roomId?: number | null;
+            roomId?: string | null;
             /**
              * @description The photo's channel-neutral tags, when the file is one of the listing's photos and has tags; else `null`.
              * @example [
@@ -18752,7 +18752,7 @@ export interface components {
              * @description The room's id: what a photo's `roomId` refers to.
              * @example 7101
              */
-            id?: number;
+            id?: string;
             /** @description Position among rooms of the same type (bedroom 1, 2, …). */
             number?: number | null;
             isPrivate?: boolean | null;
@@ -18887,7 +18887,7 @@ export interface components {
              * @description The listing room the photo is in (`rooms[].id`), or `null`.
              * @example 7101
              */
-            roomId?: number | null;
+            roomId?: string | null;
             /**
              * @description The photo's channel-neutral tags, or `null` when none were set.
              * @example [
@@ -29717,9 +29717,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingPropertyListResponse"] & {
-                        importNotice?: components["schemas"]["ImportNotice"];
-                    };
+                    "application/json": components["schemas"]["BookingPropertyListResponse"];
                 };
             };
         };
@@ -29919,9 +29917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingConversationListResponse"] & {
-                        importNotice?: components["schemas"]["ImportNotice"];
-                    };
+                    "application/json": components["schemas"]["BookingConversationListResponse"];
                 };
             };
             403: components["responses"]["ListingInactive"];
@@ -30673,9 +30669,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VrboListingListResponse"] & {
-                        importNotice?: components["schemas"]["ImportNotice"];
-                    };
+                    "application/json": components["schemas"]["VrboListingListResponse"];
                 };
             };
         };
