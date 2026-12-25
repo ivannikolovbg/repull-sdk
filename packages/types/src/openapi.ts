@@ -14721,19 +14721,50 @@ export interface components {
              */
             docsUrl: string;
         };
+        /** @description Whether another channel manager holds one Expedia property's Availability and Rates. Expedia reports it per property, so one property can sync with Repull while the account's other properties stay on another channel manager. Repull asks when the account connects and once a day. While `managedBy` is set, calendar sync is off for that property's units and turning it on returns `409 calendar_managed_elsewhere`; bookings and messages keep working. A property Expedia has not answered for yet (`checkedAt: null`) shows its account's state. */
+        ExpediaPropertyCalendarAccess: {
+            /**
+             * @description `integrated_software`: Expedia says another channel manager holds this property's Availability and Rates. `null`: Repull may manage them.
+             * @enum {string|null}
+             */
+            managedBy: "integrated_software" | null;
+            /**
+             * Format: date-time
+             * @description When `managedBy` was first seen. `null` when not managed.
+             */
+            detectedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When Expedia last answered for this property. `null` until the first answer; the property then shows its account's state.
+             */
+            checkedAt: string | null;
+            /** @description The channel manager Expedia named for this property, while `managedBy` is set. `null` otherwise, or when Expedia named none. */
+            provider: string | null;
+            /**
+             * Format: uri
+             * @example https://repull.dev/docs/channels/expedia/calendar-managed-elsewhere
+             */
+            docsUrl: string;
+        };
         AccountCalendarAccessChangedPayload: {
             workspaceId: number;
             /** @enum {string} */
             provider: "vrbo" | "expedia";
-            /** @description Vrbo's account number (`accounts[].externalAccountId` on `GET /v1/connect/vrbo-login`). */
+            /** @description Vrbo's account number (`accounts[].externalAccountId` on `GET /v1/connect/vrbo-login`). Expedia: the account id in the connection handle `expedia:<accountId>`. */
             accountId: string | null;
             /** @description The workspace's Vrbo connection record. */
             connectionId: number | null;
             calendar: components["schemas"]["VrboCalendarAccess"];
             /** Format: date-time */
             changedAt: string;
+            /** @description Expedia only: each property whose own state changed, with that state. Expedia reports it per property, so `calendar` is the account's summary (managed while at least one property is) and this says which properties changed. Absent for Vrbo. */
+            properties?: {
+                /** @description The Expedia property ID (`propertyId` on `GET /v1/channels/expedia/properties`). */
+                propertyId: string;
+                calendar: components["schemas"]["ExpediaPropertyCalendarAccess"];
+            }[];
         };
-        /** @description Another tool (such as a PMS) started or stopped managing a Vrbo account's calendar. Started: calendar sync is now off for every unit of the account. Stopped: nothing is switched back on; turn it on with `POST /v1/connections/{id}/mappings` (`calendarSync: true`). */
+        /** @description Another tool (such as a PMS) started or stopped managing a Vrbo account's calendar, or another channel manager started or stopped holding an Expedia property's Availability and Rates. Started: calendar sync is now off for every unit of the Vrbo account, or of that Expedia property only (`data.properties` names it). Stopped: nothing is switched back on; turn it on with `POST /v1/connections/{id}/mappings` (`calendarSync: true`). */
         AccountCalendarAccessChangedEvent: {
             /**
              * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
@@ -17328,6 +17359,7 @@ export interface components {
             syncEnabled?: boolean;
             /** Format: date-time */
             lastSyncedAt?: string | null;
+            calendar?: components["schemas"]["ExpediaPropertyCalendarAccess"];
         };
         ExpediaPropertyDetail: {
             property?: components["schemas"]["ExpediaPropertySummary"];
@@ -35631,7 +35663,7 @@ export interface operations {
                         unitId: string;
                         listingId?: number | null;
                         create?: boolean;
-                        /** @description Vrbo: push this listing's prices and availability to Vrbo. Omit to follow the connection's access type (`messaging` = off, `full_access` = on). A new listing (`create`) always follows the access type. Other channels ignore it. `true` returns `409 calendar_managed_elsewhere` while Vrbo says another tool (such as a PMS) manages the account's calendar (`calendar.managedBy` on `GET /v1/connect/vrbo-login`); see https://repull.dev/docs/channels/vrbo/calendar-managed-elsewhere. */
+                        /** @description Vrbo: push this listing's prices and availability to Vrbo. Omit to follow the connection's access type (`messaging` = off, `full_access` = on). A new listing (`create`) always follows the access type. `true` returns `409 calendar_managed_elsewhere` while Vrbo says another tool (such as a PMS) manages the account's calendar (`calendar.managedBy` on `GET /v1/connect/vrbo-login`); see https://repull.dev/docs/channels/vrbo/calendar-managed-elsewhere. Expedia: turns rates and availability sync on or off for the unit's property (every unit of one property must send the same value); `true` returns `409 calendar_managed_elsewhere` for a unit whose property Expedia says another channel manager holds (`meta.calendar.managedBy` on `GET /v1/connections/{id}/units`), while the account's other properties can be turned on; see https://repull.dev/docs/channels/expedia/calendar-managed-elsewhere. Other channels ignore it. */
                         calendarSync?: boolean;
                     }[];
                 };
@@ -35663,7 +35695,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `calendar_managed_elsewhere` (Vrbo): `calendarSync: true` was sent while Vrbo says another tool (such as a PMS) manages the account's calendar. Nothing was applied. `units` lists the units that asked for it; `docs_url` explains how to change it. */
+            /** @description `calendar_managed_elsewhere`: `calendarSync: true` was sent while Vrbo says another tool (such as a PMS) manages the account's calendar, or (Expedia) for a unit whose property Expedia says another channel manager holds. Nothing was applied. `units` lists the units it was refused for (Expedia: only those on such a property); `docs_url` explains how to change it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35777,7 +35809,7 @@ export interface operations {
                             grain?: string;
                             current_listing_id?: number | null;
                             suggested_listing_id?: number | null;
-                            /** @description Channel details that identify the unit. Booking.com Extranet: `hotel` (property name), `hotelId` (Booking.com property ID), `roomId` (Booking.com room ID), `city`. Vrbo: `headline`, `address`, `vrboStatus`, `calendarSync` (whether the unit's prices and availability are pushed to Vrbo) and, while Vrbo says another tool manages the account's calendar, `calendarSyncBlocked: "calendar_managed_elsewhere"`, and for a mapped unit `icalBackup`: `{ feedUrl, status, otherFeeds }` — the listing's Repull iCal backup feed and whether Vrbo imports it (`status` as on `GET /v1/listings/{id}/ical`: `imported`, `pending`, `failed`, `not_imported`, `off`; Repull adds it itself, so only on `failed` does the host add `feedUrl` in Vrbo → Calendar → Import calendar, named "Repull"); the Vrbo listing ID is `unit_id`. */
+                            /** @description Channel details that identify the unit. Booking.com Extranet: `hotel` (property name), `hotelId` (Booking.com property ID), `roomId` (Booking.com room ID), `city`. Vrbo: `headline`, `address`, `vrboStatus`, `calendarSync` (whether the unit's prices and availability are pushed to Vrbo) and, while Vrbo says another tool manages the account's calendar, `calendarSyncBlocked: "calendar_managed_elsewhere"`, and for a mapped unit `icalBackup`: `{ feedUrl, status, otherFeeds }` — the listing's Repull iCal backup feed and whether Vrbo imports it (`status` as on `GET /v1/listings/{id}/ical`: `imported`, `pending`, `failed`, `not_imported`, `off`; Repull adds it itself, so only on `failed` does the host add `feedUrl` in Vrbo → Calendar → Import calendar, named "Repull"); the Vrbo listing ID is `unit_id`. Expedia: `propertyId`, `property` (property name), `roomTypeId`, `city`, `calendarSync` (whether the property's rates and availability are pushed to Expedia; it is per property, so every unit of a property shows the same value), `calendar` (the property's own `ExpediaPropertyCalendarAccess`: whether another channel manager holds its Availability and Rates) and, while it does, `calendarSyncBlocked: "calendar_managed_elsewhere"` for that property's units only, and for a mapped unit `icalBackup`: `{ feedUrl, status }`; `unit_id` is `<roomTypeId>#<n>`. */
                             meta?: Record<string, never>;
                         }[];
                         listing_options?: {
