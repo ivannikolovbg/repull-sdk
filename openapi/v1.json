@@ -15660,6 +15660,12 @@
                 "roomType"
               ],
               "properties": {
+                "id": {
+                  "type": "integer",
+                  "nullable": true,
+                  "example": 7101,
+                  "description": "Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`."
+                },
                 "roomType": {
                   "type": "string",
                   "description": "e.g. `bedroom`, `full_bathroom`, `half_bathroom`, `living_room`, `kitchen`. Not a closed list — Airbnb validates it at publish and its refusal comes back in the publish result.",
@@ -16225,6 +16231,65 @@
                       "format": "uri",
                       "nullable": true,
                       "description": "Provenance URL; defaults to `url`."
+                    },
+                    "roomId": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 7101,
+                      "description": "One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags."
+                    },
+                    "tags": {
+                      "type": "array",
+                      "nullable": true,
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "exterior",
+                          "entrance",
+                          "bedroom",
+                          "bed",
+                          "bathroom",
+                          "shower",
+                          "toilet",
+                          "bath",
+                          "kitchen",
+                          "dining_area",
+                          "living_room",
+                          "seating_area",
+                          "balcony",
+                          "patio",
+                          "garden",
+                          "view",
+                          "city_view",
+                          "sea_view",
+                          "mountain_view",
+                          "lake_view",
+                          "garden_view",
+                          "pool_view",
+                          "river_view",
+                          "pool",
+                          "hot_tub",
+                          "sauna",
+                          "fitness",
+                          "bbq",
+                          "game_room",
+                          "parking",
+                          "beach",
+                          "neighborhood",
+                          "landmark",
+                          "floor_plan",
+                          "laundry",
+                          "fireplace",
+                          "tv",
+                          "coffee_tea",
+                          "other"
+                        ]
+                      },
+                      "example": [
+                        "exterior"
+                      ],
+                      "description": "What the photo shows, in channel-neutral tags. `null` or omitted = none set (each channel keeps its own tags); `[]` = none. An unknown tag is refused with `422 invalid_params` naming `photos[i].tags[j]`. On publish: Booking.com gets the matching photo tag ids (sending `tags` replaces the photo's Booking.com tags); Expedia puts property-level tags (exterior, pool, view…) on the property; tiket.com picks the image category; Airbnb and Vrbo have no photo tags, which the publish result says in `warnings`. See https://repull.dev/docs/create-a-listing#photo-rooms-tags."
                     }
                   }
                 }
@@ -16961,6 +17026,64 @@
             "type": "integer",
             "description": "File size in bytes."
           },
+          "roomId": {
+            "type": "integer",
+            "nullable": true,
+            "example": 7101,
+            "description": "The listing room this photo is in, when the file is one of the listing's photos (`PUT /v1/listings/{id}/content` `photos`); else `null`."
+          },
+          "tags": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "exterior",
+                "entrance",
+                "bedroom",
+                "bed",
+                "bathroom",
+                "shower",
+                "toilet",
+                "bath",
+                "kitchen",
+                "dining_area",
+                "living_room",
+                "seating_area",
+                "balcony",
+                "patio",
+                "garden",
+                "view",
+                "city_view",
+                "sea_view",
+                "mountain_view",
+                "lake_view",
+                "garden_view",
+                "pool_view",
+                "river_view",
+                "pool",
+                "hot_tub",
+                "sauna",
+                "fitness",
+                "bbq",
+                "game_room",
+                "parking",
+                "beach",
+                "neighborhood",
+                "landmark",
+                "floor_plan",
+                "laundry",
+                "fireplace",
+                "tv",
+                "coffee_tea",
+                "other"
+              ]
+            },
+            "example": [
+              "exterior"
+            ],
+            "description": "The photo's channel-neutral tags, when the file is one of the listing's photos and has tags; else `null`."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -17383,6 +17506,11 @@
             "type": "string",
             "nullable": true
           },
+          "id": {
+            "type": "integer",
+            "example": 7101,
+            "description": "The room's id: what a photo's `roomId` refers to."
+          },
           "number": {
             "type": "integer",
             "nullable": true,
@@ -17701,6 +17829,64 @@
           },
           "sortOrder": {
             "type": "integer"
+          },
+          "roomId": {
+            "type": "integer",
+            "nullable": true,
+            "example": 7101,
+            "description": "The listing room the photo is in (`rooms[].id`), or `null`."
+          },
+          "tags": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "exterior",
+                "entrance",
+                "bedroom",
+                "bed",
+                "bathroom",
+                "shower",
+                "toilet",
+                "bath",
+                "kitchen",
+                "dining_area",
+                "living_room",
+                "seating_area",
+                "balcony",
+                "patio",
+                "garden",
+                "view",
+                "city_view",
+                "sea_view",
+                "mountain_view",
+                "lake_view",
+                "garden_view",
+                "pool_view",
+                "river_view",
+                "pool",
+                "hot_tub",
+                "sauna",
+                "fitness",
+                "bbq",
+                "game_room",
+                "parking",
+                "beach",
+                "neighborhood",
+                "landmark",
+                "floor_plan",
+                "laundry",
+                "fireplace",
+                "tv",
+                "coffee_tea",
+                "other"
+              ]
+            },
+            "example": [
+              "exterior"
+            ],
+            "description": "The photo's channel-neutral tags, or `null` when none were set."
           }
         }
       },
@@ -26032,6 +26218,10 @@
           "uploaded": {
             "type": "integer",
             "description": "Listing photos uploaded in this publish."
+          },
+          "updated": {
+            "type": "integer",
+            "description": "Photos already on the channel whose room (Airbnb), tags (Booking.com) or caption (Airbnb) were changed in place to follow the listing — not uploaded again. A photo's room or tags a channel cannot take are listed in the publish result's `warnings`."
           },
           "deleted": {
             "type": "array",
@@ -38402,7 +38592,7 @@
       "get": {
         "operationId": "get_airbnb_listing_quality",
         "summary": "Get Airbnb listing quality",
-        "description": "Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). Returns `404` when the listing has no Airbnb connection in this workspace.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). With `type=stats` and `type=all` the answer also carries `host`: Airbnb's monthly quality statistics for the host account the listing is connected through (`airbnbHostId` + `monthly`). Returns `404` when the listing has no Airbnb connection in this workspace.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Airbnb"
         ],
@@ -38430,7 +38620,7 @@
               ],
               "default": "all"
             },
-            "description": "Which quality slice to return. `all` returns `{ standards, issues }`."
+            "description": "Which quality slice to return. `all` returns `{ standards, issues }` plus `host`; `stats` returns the listing's monthly stats plus `host`."
           }
         ],
         "responses": {
@@ -38447,6 +38637,66 @@
                   "properties": {
                     "data": {
                       "description": "Shape depends on `type`: an object `{ standards, issues }` for `all`/`standards`, or an array for `issues`/`stats`."
+                    },
+                    "host": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account.",
+                      "required": [
+                        "airbnbHostId",
+                        "monthly"
+                      ],
+                      "properties": {
+                        "airbnbHostId": {
+                          "type": "string",
+                          "example": "1234567890123456789",
+                          "description": "The Airbnb host (user) id."
+                        },
+                        "monthly": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "month": {
+                                "type": "string",
+                                "format": "date",
+                                "example": "2026-11-01",
+                                "description": "First day of the month the numbers cover."
+                              },
+                              "overallIssueTripRate": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.",
+                                "example": "0.0500"
+                              },
+                              "hostCancellationRate": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.",
+                                "example": "0.0000"
+                              },
+                              "cancellationsByHost": {
+                                "type": "integer",
+                                "nullable": true,
+                                "example": 0,
+                                "description": "Number of reservations the host cancelled that month."
+                              },
+                              "tripsCsReportHighSeverity": {
+                                "type": "integer",
+                                "nullable": true,
+                                "example": 0,
+                                "description": "Number of the host's trips with a high-severity customer-service report that month."
+                              },
+                              "syncedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true,
+                                "description": "When Repull last read this month from Airbnb."
+                              }
+                            }
+                          }
+                        }
+                      }
                     },
                     "dataFreshness": {
                       "$ref": "#/components/schemas/AirbnbDataFreshness"
@@ -40218,7 +40468,7 @@
       "put": {
         "operationId": "updateListingContent",
         "summary": "Update canonical listing content",
-        "description": "Write your PMS's canonical listing content — title, description, amenities, address, occupancy, and policies — into a Repull listing, making it the source of truth. This is the flagship \"the PMS owns listing content, Repull distributes it\" enabler.\n\n**Listings managed in a connected PMS** (Guesty, Hostaway, …): the PMS owns their content, so title, descriptions, check-in/out times, capacity, amenities, house rules, address and added photos are written to the PMS first; Repull keeps only what it accepted (refused sections are in `deferred`, its per-section outcome in `pms`). A section that PMS cannot write returns `422 pms_write_unsupported` naming it when nothing was applied (or is listed in `deferred` when other sections were); `GET /v1/listings/{id}` → `capabilities.pms.listings` says which sections it takes. A PMS whose connector writes no listing content at all (Mews, Cloudbeds, Lodgify, …) keeps today's behaviour: the content is written to Repull only. Send photos with `photosMode: \"append\"` — replacing a PMS listing's photo set needs the PMS's own photo ids. A revoked PMS connection is `403 connection_reauth_required`.\n\n**Partial update:** every field is optional. Only the fields you send are written; absent fields are left untouched. `amenities` is a FULL replacement of the amenity set (omit to leave untouched, send `[]` to clear).\n\n**Everything a publish sends is settable here:** besides title, descriptions, amenities, address, occupancy, rooms, rates and policies, that includes the other description sections (`space`, `guestAccess`, `interactionWithGuests`, `neighborhoodOverview`, `transit`, `notes`), WiFi, house manual and directions (`details`), floor area, year built and floors (`details`), max stay, booking window, preparation time and advance notice (`stayRules`), pet fee and damage deposit (`policies`), last-minute and early-bird discounts (`pricing`), the check-in guide (`checkinGuide`), permit numbers (`permits`) and whether the listing's fees are copied to Booking.com (`policies.booking.copyFees`). A wrong value is refused with `422 invalid_params` naming the field, and nothing is written.\n\n**Multilingual:** send `locale` to say which language this copy is in (`it`, `pt-BR`, …). Canonical content is stored per locale, so each language keeps its own row instead of overwriting the English one. Omit it for English.\n\n**Local write only — NOT a channel publish.** This mutates Repull's own copy of the content. It does NOT push to Airbnb, Booking.com or Vrbo; it marks the channels dirty so a later publish knows what changed. Distribution stays a separate explicit step: `POST /v1/listings/{id}/publish/airbnb`, `/publish/booking` or `/publish/vrbo` (each creates the listing on the channel, or updates the one already there). To change one channel only, use its own endpoints (`/v1/channels/airbnb/listings/{id}/…`, `/v1/channels/vrbo/listings/{id}/…`).\n\n**Photos:** `photos` is a list of hosted image URLs (or structured refs) saved to the listing in order: a full replacement by default, or added after the existing ones with `photosMode: \"append\"`. A publish sends them to the channels. An array with no valid http(s) URL is reported in `deferred` and the existing photos are left alone.\n\nCross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403. This endpoint is served even when the account is over the plan-listings cap, since editing content on a listing you already own never grows the portfolio.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Airbnb properties.** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), `appliedTo.property` names the changed sections Airbnb holds at the property level (`address`, `checkInOut`, `policies`): on Airbnb they are the same for every room of the property. `property` is `[]` for any other listing.",
+        "description": "Write your PMS's canonical listing content — title, description, amenities, address, occupancy, and policies — into a Repull listing, making it the source of truth. This is the flagship \"the PMS owns listing content, Repull distributes it\" enabler.\n\n**Listings managed in a connected PMS** (Guesty, Hostaway, …): the PMS owns their content, so title, descriptions, check-in/out times, capacity, amenities, house rules, address and added photos are written to the PMS first; Repull keeps only what it accepted (refused sections are in `deferred`, its per-section outcome in `pms`). A section that PMS cannot write returns `422 pms_write_unsupported` naming it when nothing was applied (or is listed in `deferred` when other sections were); `GET /v1/listings/{id}` → `capabilities.pms.listings` says which sections it takes. A PMS whose connector writes no listing content at all (Mews, Cloudbeds, Lodgify, …) keeps today's behaviour: the content is written to Repull only. Send photos with `photosMode: \"append\"` — replacing a PMS listing's photo set needs the PMS's own photo ids. A revoked PMS connection is `403 connection_reauth_required`.\n\n**Partial update:** every field is optional. Only the fields you send are written; absent fields are left untouched. `amenities` is a FULL replacement of the amenity set (omit to leave untouched, send `[]` to clear).\n\n**Everything a publish sends is settable here:** besides title, descriptions, amenities, address, occupancy, rooms, rates and policies, that includes the other description sections (`space`, `guestAccess`, `interactionWithGuests`, `neighborhoodOverview`, `transit`, `notes`), WiFi, house manual and directions (`details`), floor area, year built and floors (`details`), max stay, booking window, preparation time and advance notice (`stayRules`), pet fee and damage deposit (`policies`), last-minute and early-bird discounts (`pricing`), the check-in guide (`checkinGuide`), permit numbers (`permits`) and whether the listing's fees are copied to Booking.com (`policies.booking.copyFees`). A wrong value is refused with `422 invalid_params` naming the field, and nothing is written.\n\n**Multilingual:** send `locale` to say which language this copy is in (`it`, `pt-BR`, …). Canonical content is stored per locale, so each language keeps its own row instead of overwriting the English one. Omit it for English.\n\n**Local write only — NOT a channel publish.** This mutates Repull's own copy of the content. It does NOT push to Airbnb, Booking.com or Vrbo; it marks the channels dirty so a later publish knows what changed. Distribution stays a separate explicit step: `POST /v1/listings/{id}/publish/airbnb`, `/publish/booking` or `/publish/vrbo` (each creates the listing on the channel, or updates the one already there). To change one channel only, use its own endpoints (`/v1/channels/airbnb/listings/{id}/…`, `/v1/channels/vrbo/listings/{id}/…`).\n\n**Photos:** `photos` is a list of hosted image URLs (or structured refs) saved to the listing in order: a full replacement by default, or added after the existing ones with `photosMode: \"append\"`. A publish sends them to the channels. An array with no valid http(s) URL is reported in `deferred` and the existing photos are left alone. A photo ref can put the photo in one of the listing's rooms (`roomId`, a `rooms[].id`) and tag it (`tags`, channel-neutral: `exterior`, `bedroom`, `view`, …); a publish maps both to each channel — the Airbnb photo tour, Booking.com photo tags, Expedia property vs room type — and lists what a channel cannot take in its `warnings`. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.\n\nCross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403. This endpoint is served even when the account is over the plan-listings cap, since editing content on a listing you already own never grows the portfolio.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Airbnb properties.** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), `appliedTo.property` names the changed sections Airbnb holds at the property level (`address`, `checkInOut`, `policies`): on Airbnb they are the same for every room of the property. `property` is `[]` for any other listing.",
         "tags": [
           "Listings"
         ],
@@ -111933,7 +112183,7 @@
               ],
               "default": "all"
             },
-            "description": "Airbnb's slice, as on `GET /v1/channels/airbnb/listings/{id}/quality`."
+            "description": "Airbnb's slice, as on `GET /v1/channels/airbnb/listings/{id}/quality`. `stats` and `all` add the Airbnb entry's `host` (host-account monthly quality stats)."
           },
           {
             "name": "wait",
@@ -111967,7 +112217,7 @@
                       "description": "One entry per connected channel.",
                       "properties": {
                         "airbnb": {
-                          "description": "Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards and reservation issues, from Repull's copy).",
+                          "description": "Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards, reservation issues and monthly quality stats, from Repull's copy). With `type=stats|all` it carries `host`, the host account's monthly quality stats.",
                           "type": "object",
                           "properties": {
                             "status": {
@@ -111981,6 +112231,66 @@
                             },
                             "data": {
                               "description": "Shape depends on `type`, as on the Airbnb route."
+                            },
+                            "host": {
+                              "type": "object",
+                              "nullable": true,
+                              "description": "Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account.",
+                              "required": [
+                                "airbnbHostId",
+                                "monthly"
+                              ],
+                              "properties": {
+                                "airbnbHostId": {
+                                  "type": "string",
+                                  "example": "1234567890123456789",
+                                  "description": "The Airbnb host (user) id."
+                                },
+                                "monthly": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "month": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-11-01",
+                                        "description": "First day of the month the numbers cover."
+                                      },
+                                      "overallIssueTripRate": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.",
+                                        "example": "0.0500"
+                                      },
+                                      "hostCancellationRate": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.",
+                                        "example": "0.0000"
+                                      },
+                                      "cancellationsByHost": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "example": 0,
+                                        "description": "Number of reservations the host cancelled that month."
+                                      },
+                                      "tripsCsReportHighSeverity": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "example": 0,
+                                        "description": "Number of the host's trips with a high-severity customer-service report that month."
+                                      },
+                                      "syncedAt": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "nullable": true,
+                                        "description": "When Repull last read this month from Airbnb."
+                                      }
+                                    }
+                                  }
+                                }
+                              }
                             },
                             "dataFreshness": {
                               "$ref": "#/components/schemas/AirbnbDataFreshness"

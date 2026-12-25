@@ -2216,7 +2216,7 @@ export interface paths {
         };
         /**
          * Get Airbnb listing quality
-         * @description Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). With `type=stats` and `type=all` the answer also carries `host`: Airbnb's monthly quality statistics for the host account the listing is connected through (`airbnbHostId` + `monthly`). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -2438,7 +2438,7 @@ export interface paths {
          *
          *     **Local write only — NOT a channel publish.** This mutates Repull's own copy of the content. It does NOT push to Airbnb, Booking.com or Vrbo; it marks the channels dirty so a later publish knows what changed. Distribution stays a separate explicit step: `POST /v1/listings/{id}/publish/airbnb`, `/publish/booking` or `/publish/vrbo` (each creates the listing on the channel, or updates the one already there). To change one channel only, use its own endpoints (`/v1/channels/airbnb/listings/{id}/…`, `/v1/channels/vrbo/listings/{id}/…`).
          *
-         *     **Photos:** `photos` is a list of hosted image URLs (or structured refs) saved to the listing in order: a full replacement by default, or added after the existing ones with `photosMode: "append"`. A publish sends them to the channels. An array with no valid http(s) URL is reported in `deferred` and the existing photos are left alone.
+         *     **Photos:** `photos` is a list of hosted image URLs (or structured refs) saved to the listing in order: a full replacement by default, or added after the existing ones with `photosMode: "append"`. A publish sends them to the channels. An array with no valid http(s) URL is reported in `deferred` and the existing photos are left alone. A photo ref can put the photo in one of the listing's rooms (`roomId`, a `rooms[].id`) and tag it (`tags`, channel-neutral: `exterior`, `bedroom`, `view`, …); a publish maps both to each channel — the Airbnb photo tour, Booking.com photo tags, Expedia property vs room type — and lists what a channel cannot take in its `warnings`. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
          *
          *     Cross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403. This endpoint is served even when the account is over the plan-listings cap, since editing content on a listing you already own never grows the portfolio.
          *
@@ -17553,6 +17553,11 @@ export interface components {
              */
             rooms?: {
                 /**
+                 * @description Keep this existing room (`rooms[].id` from a read) and the photos assigned to it. A room sent without `id` keeps the id of an existing room with the same `roomType` and `roomNumber`; any other room is new. A room left out is deleted and its photos lose their `roomId`. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `rooms[i].id`.
+                 * @example 7101
+                 */
+                id?: number | null;
+                /**
                  * @description e.g. `bedroom`, `full_bathroom`, `half_bathroom`, `living_room`, `kitchen`. Not a closed list — Airbnb validates it at publish and its refusal comes back in the publish result.
                  * @example bedroom
                  */
@@ -17811,6 +17816,18 @@ export interface components {
                  * @description Provenance URL; defaults to `url`.
                  */
                 sourceUrl?: string | null;
+                /**
+                 * @description One of the listing's rooms (`rooms[].id` of `GET /v1/listings/{id}?include=rooms`); `null` or omitted = no room. A room this same request adds has no id yet: add it first, then assign photos. An id that is not one of the listing's rooms is refused with `422 invalid_params` naming `photos[i].roomId`. On publish: Airbnb puts the photo in that room (the photo tour); Booking.com puts it in the listing's room gallery and adds the room type's tag; Expedia puts it on the room type. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
+                 * @example 7101
+                 */
+                roomId?: number | null;
+                /**
+                 * @description What the photo shows, in channel-neutral tags. `null` or omitted = none set (each channel keeps its own tags); `[]` = none. An unknown tag is refused with `422 invalid_params` naming `photos[i].tags[j]`. On publish: Booking.com gets the matching photo tag ids (sending `tags` replaces the photo's Booking.com tags); Expedia puts property-level tags (exterior, pool, view…) on the property; tiket.com picks the image category; Airbnb and Vrbo have no photo tags, which the publish result says in `warnings`. See https://repull.dev/docs/create-a-listing#photo-rooms-tags.
+                 * @example [
+                 *       "exterior"
+                 *     ]
+                 */
+                tags?: ("exterior" | "entrance" | "bedroom" | "bed" | "bathroom" | "shower" | "toilet" | "bath" | "kitchen" | "dining_area" | "living_room" | "seating_area" | "balcony" | "patio" | "garden" | "view" | "city_view" | "sea_view" | "mountain_view" | "lake_view" | "garden_view" | "pool_view" | "river_view" | "pool" | "hot_tub" | "sauna" | "fitness" | "bbq" | "game_room" | "parking" | "beach" | "neighborhood" | "landmark" | "floor_plan" | "laundry" | "fireplace" | "tv" | "coffee_tea" | "other")[] | null;
             })[];
             /**
              * @description How `photos` is applied: `replace` (full replacement of the photo set) or `append` (add after the existing photos). Ignored when `photos` is absent.
@@ -18180,6 +18197,18 @@ export interface components {
             path?: string;
             /** @description File size in bytes. */
             size?: number;
+            /**
+             * @description The listing room this photo is in, when the file is one of the listing's photos (`PUT /v1/listings/{id}/content` `photos`); else `null`.
+             * @example 7101
+             */
+            roomId?: number | null;
+            /**
+             * @description The photo's channel-neutral tags, when the file is one of the listing's photos and has tags; else `null`.
+             * @example [
+             *       "exterior"
+             *     ]
+             */
+            tags?: ("exterior" | "entrance" | "bedroom" | "bed" | "bathroom" | "shower" | "toilet" | "bath" | "kitchen" | "dining_area" | "living_room" | "seating_area" | "balcony" | "patio" | "garden" | "view" | "city_view" | "sea_view" | "mountain_view" | "lake_view" | "garden_view" | "pool_view" | "river_view" | "pool" | "hot_tub" | "sauna" | "fitness" | "bbq" | "game_room" | "parking" | "beach" | "neighborhood" | "landmark" | "floor_plan" | "laundry" | "fireplace" | "tv" | "coffee_tea" | "other")[] | null;
             /** Format: date-time */
             createdAt?: string;
         };
@@ -18422,6 +18451,11 @@ export interface components {
              */
             type?: string;
             name?: string | null;
+            /**
+             * @description The room's id: what a photo's `roomId` refers to.
+             * @example 7101
+             */
+            id?: number;
             /** @description Position among rooms of the same type (bedroom 1, 2, …). */
             number?: number | null;
             isPrivate?: boolean | null;
@@ -18552,6 +18586,18 @@ export interface components {
             width?: number | null;
             height?: number | null;
             sortOrder?: number;
+            /**
+             * @description The listing room the photo is in (`rooms[].id`), or `null`.
+             * @example 7101
+             */
+            roomId?: number | null;
+            /**
+             * @description The photo's channel-neutral tags, or `null` when none were set.
+             * @example [
+             *       "exterior"
+             *     ]
+             */
+            tags?: ("exterior" | "entrance" | "bedroom" | "bed" | "bathroom" | "shower" | "toilet" | "bath" | "kitchen" | "dining_area" | "living_room" | "seating_area" | "balcony" | "patio" | "garden" | "view" | "city_view" | "sea_view" | "mountain_view" | "lake_view" | "garden_view" | "pool_view" | "river_view" | "pool" | "hot_tub" | "sauna" | "fitness" | "bbq" | "game_room" | "parking" | "beach" | "neighborhood" | "landmark" | "floor_plan" | "laundry" | "fireplace" | "tv" | "coffee_tea" | "other")[] | null;
         };
         /**
          * @description A vacation rental listing in your Repull workspace.
@@ -22193,6 +22239,8 @@ export interface components {
         PublishPhotoSync: {
             /** @description Listing photos uploaded in this publish. */
             uploaded: number;
+            /** @description Photos already on the channel whose room (Airbnb), tags (Booking.com) or caption (Airbnb) were changed in place to follow the listing — not uploaded again. A photo's room or tags a channel cannot take are listed in the publish result's `warnings`. */
+            updated?: number;
             /** @description Channel photo ids deleted because the listing no longer has them. */
             deleted: string[];
             /** @description True when the channel's photo order was changed to follow the listing's. */
@@ -28008,7 +28056,7 @@ export interface operations {
     get_airbnb_listing_quality: {
         parameters: {
             query?: {
-                /** @description Which quality slice to return. `all` returns `{ standards, issues }`. */
+                /** @description Which quality slice to return. `all` returns `{ standards, issues }` plus `host`; `stats` returns the listing's monthly stats plus `host`. */
                 type?: "all" | "standards" | "issues" | "stats";
             };
             header?: never;
@@ -28029,6 +28077,47 @@ export interface operations {
                     "application/json": {
                         /** @description Shape depends on `type`: an object `{ standards, issues }` for `all`/`standards`, or an array for `issues`/`stats`. */
                         data: unknown;
+                        /** @description Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account. */
+                        host?: {
+                            /**
+                             * @description The Airbnb host (user) id.
+                             * @example 1234567890123456789
+                             */
+                            airbnbHostId: string;
+                            monthly: {
+                                /**
+                                 * Format: date
+                                 * @description First day of the month the numbers cover.
+                                 * @example 2026-11-01
+                                 */
+                                month?: string;
+                                /**
+                                 * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.
+                                 * @example 0.0500
+                                 */
+                                overallIssueTripRate?: string | null;
+                                /**
+                                 * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.
+                                 * @example 0.0000
+                                 */
+                                hostCancellationRate?: string | null;
+                                /**
+                                 * @description Number of reservations the host cancelled that month.
+                                 * @example 0
+                                 */
+                                cancellationsByHost?: number | null;
+                                /**
+                                 * @description Number of the host's trips with a high-severity customer-service report that month.
+                                 * @example 0
+                                 */
+                                tripsCsReportHighSeverity?: number | null;
+                                /**
+                                 * Format: date-time
+                                 * @description When Repull last read this month from Airbnb.
+                                 */
+                                syncedAt?: string | null;
+                            }[];
+                        } | null;
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                         importNotice?: components["schemas"]["ImportNotice"];
                     };
@@ -61511,7 +61600,7 @@ export interface operations {
             query?: {
                 /** @description Booking.com hotel id, when the listing is published under more than one Booking.com property. */
                 hotel_id?: string;
-                /** @description Airbnb's slice, as on `GET /v1/channels/airbnb/listings/{id}/quality`. */
+                /** @description Airbnb's slice, as on `GET /v1/channels/airbnb/listings/{id}/quality`. `stats` and `all` add the Airbnb entry's `host` (host-account monthly quality stats). */
                 type?: "all" | "standards" | "issues" | "stats";
                 /** @description `false`: queue Expedia's Partner Central read and answer at once (its entry is then `pending`). */
                 wait?: boolean;
@@ -61536,7 +61625,7 @@ export interface operations {
                         listingId: string;
                         /** @description One entry per connected channel. */
                         channels: {
-                            /** @description Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards and reservation issues, from Repull's copy). */
+                            /** @description Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards, reservation issues and monthly quality stats, from Repull's copy). With `type=stats|all` it carries `host`, the host account's monthly quality stats. */
                             airbnb?: {
                                 /**
                                  * @description `ok`: the rest of the entry is the channel's answer. `pending`: the channel's read is still running (`jobId`, `poll`). `unavailable`: the channel could not be read; `error` says why.
@@ -61545,6 +61634,47 @@ export interface operations {
                                 status: "ok" | "pending" | "unavailable";
                                 /** @description Shape depends on `type`, as on the Airbnb route. */
                                 data?: unknown;
+                                /** @description Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account. */
+                                host?: {
+                                    /**
+                                     * @description The Airbnb host (user) id.
+                                     * @example 1234567890123456789
+                                     */
+                                    airbnbHostId: string;
+                                    monthly: {
+                                        /**
+                                         * Format: date
+                                         * @description First day of the month the numbers cover.
+                                         * @example 2026-11-01
+                                         */
+                                        month?: string;
+                                        /**
+                                         * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.
+                                         * @example 0.0500
+                                         */
+                                        overallIssueTripRate?: string | null;
+                                        /**
+                                         * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.
+                                         * @example 0.0000
+                                         */
+                                        hostCancellationRate?: string | null;
+                                        /**
+                                         * @description Number of reservations the host cancelled that month.
+                                         * @example 0
+                                         */
+                                        cancellationsByHost?: number | null;
+                                        /**
+                                         * @description Number of the host's trips with a high-severity customer-service report that month.
+                                         * @example 0
+                                         */
+                                        tripsCsReportHighSeverity?: number | null;
+                                        /**
+                                         * Format: date-time
+                                         * @description When Repull last read this month from Airbnb.
+                                         */
+                                        syncedAt?: string | null;
+                                    }[];
+                                } | null;
                                 dataFreshness?: components["schemas"]["AirbnbDataFreshness"];
                                 /**
                                  * @description `unavailable` only: the status the channel's own route answered with.
