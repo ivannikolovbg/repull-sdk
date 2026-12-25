@@ -405,6 +405,49 @@
                 "available": false
               }
             ]
+          },
+          "channelClosures": {
+            "type": "array",
+            "description": "Only on nights closed on some channels while staying open on others: one entry per channel the night is closed on. Today: the night is held for Airbnb by Optimize for Airbnb (`reason: airbnb_exclusive`) — it sells on Airbnb only, and is closed on every other connected channel until `until`, the last day of the booking period. After that the night reopens there if it is still free. Absent on every other night. See https://repull.dev/docs/channels/airbnb-optimize.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelClosure"
+            },
+            "example": [
+              {
+                "channel": "booking",
+                "reason": "airbnb_exclusive",
+                "until": "2026-09-30"
+              }
+            ]
+          }
+        }
+      },
+      "ChannelClosure": {
+        "type": "object",
+        "description": "A night closed on one channel while it stays open on another.",
+        "required": [
+          "channel",
+          "reason",
+          "until"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "The channel the night is closed on, as `source` names channels.",
+            "example": "booking"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "airbnb_exclusive"
+            ],
+            "description": "`airbnb_exclusive`: held for Airbnb by Optimize for Airbnb."
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day the night stays closed on this channel (the last day of the booking period).",
+            "example": "2026-09-30"
           }
         }
       },
@@ -1863,6 +1906,29 @@
             "type": "string",
             "description": "Airbnb reservations only, when Airbnb sends it: the door code Airbnb suggests — the last 4 digits of the booker's verified phone number, or random digits when there is none. Use it instead of deriving a code from the guest's phone, which Airbnb no longer shares. Omitted on every other reservation.",
             "example": "5446"
+          },
+          "channelDetails": {
+            "type": "object",
+            "description": "Airbnb reservations only: what Airbnb-specific programs applied to the booking. Omitted on every other reservation.",
+            "properties": {
+              "airbnb": {
+                "type": "object",
+                "properties": {
+                  "exclusiveForAirbnb": {
+                    "type": "boolean",
+                    "nullable": true,
+                    "description": "`true` when the booked nights were held for Airbnb by Optimize for Airbnb when the booking arrived (closed on every other channel), `false` when they were not, `null` when not known (bookings made before Repull recorded it). See https://repull.dev/docs/channels/airbnb-optimize.",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "exclusiveForAirbnb"
+                ]
+              }
+            },
+            "required": [
+              "airbnb"
+            ]
           },
           "primaryGuest": {
             "allOf": [
@@ -4677,6 +4743,9 @@
           "listing.ical_feed_changed",
           "listing.content_review.status_changed",
           "listing.contract.status_changed",
+          "airbnb.optimize.opportunities_refreshed",
+          "airbnb.optimize.window_started",
+          "airbnb.optimize.window_ended",
           "account.created",
           "connect.session.completed",
           "connect.session.abandoned",
@@ -8346,6 +8415,340 @@
         },
         "description": "A rental agreement file on an Airbnb listing became active, failed Airbnb's check, timed out, or was deleted."
       },
+      "AirbnbOptimizeWindowObject": {
+        "type": "object",
+        "description": "The hold an Optimize for Airbnb window event is about: nights kept for Airbnb during a booking period. Read the listing's holds with `GET /v1/channels/airbnb/listings/{id}/optimize`.",
+        "required": [
+          "id",
+          "listingId",
+          "opportunityId",
+          "channel",
+          "nights",
+          "bookingPeriod"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The hold id (`holds[].id`).",
+            "example": "812"
+          },
+          "listingId": {
+            "type": "string",
+            "example": "4118"
+          },
+          "opportunityId": {
+            "type": "string",
+            "nullable": true
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "airbnb"
+            ],
+            "description": "The channel the nights sell on during the window."
+          },
+          "nights": {
+            "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+          },
+          "bookingPeriod": {
+            "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+          }
+        }
+      },
+      "AirbnbOptimizeOpportunitiesRefreshedPayload": {
+        "type": "object",
+        "description": "Payload for `airbnb.optimize.opportunities_refreshed`: Airbnb added, changed or withdrew Optimize for Airbnb opportunities for a listing. `opportunities` are the listing's current ones; read their state and decisions with `GET /v1/channels/airbnb/listings/{id}/optimize`. Guide: https://repull.dev/docs/channels/airbnb-optimize.",
+        "required": [
+          "object",
+          "counts",
+          "opportunities",
+          "removedOpportunityIds",
+          "refreshedAt"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ListingWebhookObject"
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "added",
+              "changed",
+              "removed"
+            ],
+            "properties": {
+              "added": {
+                "type": "integer"
+              },
+              "changed": {
+                "type": "integer"
+              },
+              "removed": {
+                "type": "integer"
+              }
+            }
+          },
+          "opportunities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "bookingPeriod",
+                "stayPeriod",
+                "updatedAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "bookingPeriod": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "stayPeriod": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "removedOpportunityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Opportunities Airbnb withdrew in this refresh. Holds of a withdrawn opportunity are released and its free nights reopen."
+          },
+          "refreshedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirbnbOptimizeOpportunitiesRefreshedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "airbnb.optimize.opportunities_refreshed"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AirbnbOptimizeOpportunitiesRefreshedPayload"
+          }
+        },
+        "description": "Airbnb added, changed or withdrew Optimize for Airbnb opportunities for a listing."
+      },
+      "AirbnbOptimizeWindowStartedPayload": {
+        "type": "object",
+        "description": "Payload for `airbnb.optimize.window_started`: an opted-in hold came into force — its nights now sell on Airbnb only, and Repull is closing them on every other connected channel until `object.bookingPeriod.end`. `channels` says what each channel did with that push: `closed`, or `failed` (Repull retries every hour; `GET /v1/channels/airbnb/listings/{id}/optimize` shows the current state). Sent once per hold: when the booking period begins, or at the opt-in when it is already running.",
+        "required": [
+          "object",
+          "channels",
+          "startedAt"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowObject"
+          },
+          "channels": {
+            "type": "array",
+            "description": "Each other connected channel and what it did with the push that closes the nights.",
+            "items": {
+              "type": "object",
+              "required": [
+                "channel",
+                "state"
+              ],
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "example": "booking",
+                  "description": "The channel, as `source` names channels."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "closed",
+                    "failed"
+                  ],
+                  "description": "`closed`: the channel has the nights closed. `failed`: it refused; Repull retries every hour."
+                }
+              }
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirbnbOptimizeWindowStartedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "airbnb.optimize.window_started"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowStartedPayload"
+          }
+        },
+        "description": "Nights kept for Airbnb started selling on Airbnb only."
+      },
+      "AirbnbOptimizeWindowEndedPayload": {
+        "type": "object",
+        "description": "Payload for `airbnb.optimize.window_ended`: a hold whose window had started ended — the free nights reopen on the other channels (booked or blocked nights stay closed). Sent once per hold.",
+        "required": [
+          "object",
+          "reason",
+          "endedAt"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowObject"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "booking_period_over",
+              "opted_out",
+              "opportunity_gone",
+              "opportunity_changed",
+              "redecided",
+              "rolled_back",
+              "other"
+            ],
+            "description": "`booking_period_over`: the booking period ended. `opted_out`: the host opted out. `opportunity_gone`: Airbnb withdrew the opportunity. `opportunity_changed` / `redecided`: replaced by a new hold (a `window_started` for it follows when it is in force). `rolled_back`: the opt-in was withdrawn."
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AirbnbOptimizeWindowEndedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "airbnb.optimize.window_ended"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowEndedPayload"
+          }
+        },
+        "description": "Nights kept for Airbnb went back on sale on the other channels."
+      },
       "ListingIcalFeedChangedPayload": {
         "type": "object",
         "description": "Payload for `listing.ical_feed_changed`: Repull changed a Vrbo unit's imported calendars, or could not. Repull imports the listing's Repull iCal backup feed into every calendar-synced Vrbo unit, and removes other tools' imported feeds while Repull is the unit's master calendar.",
@@ -10225,6 +10628,15 @@
             "$ref": "#/components/schemas/ListingContractStatusChangedEvent"
           },
           {
+            "$ref": "#/components/schemas/AirbnbOptimizeOpportunitiesRefreshedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowStartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AirbnbOptimizeWindowEndedEvent"
+          },
+          {
             "$ref": "#/components/schemas/AccountCreatedEvent"
           },
           {
@@ -10319,6 +10731,9 @@
             "listing.ical_feed_changed": "#/components/schemas/ListingIcalFeedChangedEvent",
             "listing.content_review.status_changed": "#/components/schemas/ListingContentReviewStatusChangedEvent",
             "listing.contract.status_changed": "#/components/schemas/ListingContractStatusChangedEvent",
+            "airbnb.optimize.opportunities_refreshed": "#/components/schemas/AirbnbOptimizeOpportunitiesRefreshedEvent",
+            "airbnb.optimize.window_started": "#/components/schemas/AirbnbOptimizeWindowStartedEvent",
+            "airbnb.optimize.window_ended": "#/components/schemas/AirbnbOptimizeWindowEndedEvent",
             "account.created": "#/components/schemas/AccountCreatedEvent",
             "connect.session.completed": "#/components/schemas/ConnectSessionCompletedEvent",
             "connect.session.abandoned": "#/components/schemas/ConnectSessionAbandonedEvent",
@@ -19488,6 +19903,683 @@
           }
         }
       },
+      "AirbnbOptimizePeriod": {
+        "type": "object",
+        "description": "A range of dates, both ends included.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-09-01"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-09-30"
+          }
+        }
+      },
+      "AirbnbOptimizeFeature": {
+        "type": "object",
+        "description": "Whether Airbnb has switched Optimize for Airbnb on. Airbnb enables it per Airbnb account; until then there are no opportunities and opting in answers `409 optimize_not_enabled`.",
+        "required": [
+          "state",
+          "checkedAt"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "enabled",
+              "not_enabled"
+            ],
+            "description": "`enabled`: Airbnb sends opportunities for this account. `not_enabled`: Airbnb has not switched it on yet (checked again daily). `unknown`: not checked yet."
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Repull last asked Airbnb."
+          },
+          "enabledAccounts": {
+            "type": "integer",
+            "description": "Workspace list only: connected Airbnb accounts Airbnb has enabled."
+          },
+          "notEnabledAccounts": {
+            "type": "integer",
+            "description": "Workspace list only: connected Airbnb accounts Airbnb has not enabled yet."
+          }
+        }
+      },
+      "AirbnbOptimizeDecision": {
+        "type": "object",
+        "description": "The latest opt-in or opt-out for an opportunity.",
+        "required": [
+          "activated",
+          "heldNights",
+          "excludedNights",
+          "decidedAt",
+          "airbnbStatus",
+          "airbnbError"
+        ],
+        "properties": {
+          "activated": {
+            "type": "boolean",
+            "description": "`true`: opted in. `false`: opted out."
+          },
+          "heldNights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+            },
+            "description": "On an opt-in: the nights kept for Airbnb (sent to Airbnb, closed on the other channels during the booking period)."
+          },
+          "excludedNights": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Nights you asked to keep open on the other channels."
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "airbnbStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "retrying",
+              "rolled_back",
+              "failed",
+              "not_enabled"
+            ],
+            "description": "Whether Airbnb has the decision. `confirmed`: Airbnb has it. `retrying`: Airbnb could not be reached; Repull retries every hour. `rolled_back`: the opt-in was withdrawn because the nights could not be closed elsewhere. `failed` / `not_enabled`: Airbnb refused it."
+          },
+          "airbnbError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why, when `airbnbStatus` is not `confirmed`."
+          }
+        }
+      },
+      "AirbnbOptimizeOpportunity": {
+        "type": "object",
+        "description": "Nights Airbnb expects to sell well for this listing. Opting in keeps the stay nights for Airbnb only while the booking period runs. Airbnb's demand insight is not a guarantee of bookings.",
+        "required": [
+          "id",
+          "listingId",
+          "airbnbListingId",
+          "state",
+          "bookingPeriod",
+          "stayPeriod",
+          "updatedAt",
+          "goneAt",
+          "decision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Airbnb's id for the opportunity. Pass it as `{opportunityId}`.",
+            "example": "f7d9c2a4-5b1e-4f0a-9c3d-2e8b6a1f4d70"
+          },
+          "listingId": {
+            "type": "string",
+            "example": "4118"
+          },
+          "airbnbListingId": {
+            "type": "string",
+            "example": "1234567890123456789"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "opted_in",
+              "opted_out",
+              "expired",
+              "gone"
+            ],
+            "description": "`open`: no decision yet. `opted_in` / `opted_out`: the latest decision. `expired`: the booking period is over. `gone`: Airbnb withdrew it."
+          },
+          "bookingPeriod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+              }
+            ],
+            "nullable": true,
+            "description": "When guests book: while today is inside it, the held stay nights sell on Airbnb only."
+          },
+          "stayPeriod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+              }
+            ],
+            "nullable": true,
+            "description": "The nights Airbnb offers to optimize."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Airbnb last changed the opportunity."
+          },
+          "goneAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Airbnb withdrew it."
+          },
+          "decision": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AirbnbOptimizeDecision"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "AirbnbOptimizeHoldChannel": {
+        "type": "object",
+        "description": "What one other channel is doing for a hold.",
+        "required": [
+          "channel",
+          "externalId",
+          "state",
+          "error",
+          "updatedAt"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "example": "booking",
+            "description": "The channel, as `source` names channels."
+          },
+          "externalId": {
+            "type": "string",
+            "description": "The channel's id for the listing (room, unit or property).",
+            "example": "123456701"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "pending",
+              "closed",
+              "failed",
+              "reopened"
+            ],
+            "description": "`scheduled`: the booking period has not started. `pending`: being closed now. `closed`: the channel has the nights closed. `failed`: the channel refused; Repull retries every hour. `reopened`: the hold ended and the free nights were reopened."
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the last push failed."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Repull last pushed this hold to the channel."
+          }
+        }
+      },
+      "AirbnbOptimizeHold": {
+        "type": "object",
+        "description": "Nights kept for Airbnb by an opt-in: closed on every other channel while the booking period runs.",
+        "required": [
+          "id",
+          "listingId",
+          "opportunityId",
+          "exclusiveChannel",
+          "nights",
+          "bookingPeriod",
+          "status",
+          "inForce",
+          "releaseReason",
+          "channels"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "812"
+          },
+          "listingId": {
+            "type": "string",
+            "example": "4118"
+          },
+          "opportunityId": {
+            "type": "string",
+            "nullable": true
+          },
+          "exclusiveChannel": {
+            "type": "string",
+            "enum": [
+              "airbnb"
+            ]
+          },
+          "nights": {
+            "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+          },
+          "bookingPeriod": {
+            "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "released"
+            ]
+          },
+          "inForce": {
+            "type": "boolean",
+            "description": "Today (in the listing's timezone) is inside the booking period: the nights are closed on the other channels now."
+          },
+          "releaseReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "booking_period_over",
+              "opted_out",
+              "opportunity_gone",
+              "opportunity_changed",
+              "redecided",
+              "rolled_back",
+              "other",
+              null
+            ],
+            "description": "Why the hold ended. Null while active."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizeHoldChannel"
+            }
+          }
+        }
+      },
+      "AirbnbOptimizeDeclinedNight": {
+        "type": "object",
+        "description": "A stay night that was not kept for Airbnb.",
+        "required": [
+          "night",
+          "status",
+          "reason",
+          "message"
+        ],
+        "properties": {
+          "night": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ALREADY_BOOKED",
+              "NOT_AVAILABLE",
+              "NOT_ALLOWED"
+            ],
+            "description": "`ALREADY_BOOKED`: a reservation holds it. `NOT_AVAILABLE`: it is blocked. `NOT_ALLOWED`: it cannot be held on this listing (for example a multi-unit listing, or a listing whose calendar a PMS publishes)."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "reservation"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "A sentence you can show the host."
+          }
+        }
+      },
+      "AirbnbOptimizeListingResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "listingId",
+              "airbnbListingId",
+              "feature",
+              "opportunities",
+              "holds"
+            ],
+            "properties": {
+              "listingId": {
+                "type": "string",
+                "example": "4118"
+              },
+              "airbnbListingId": {
+                "type": "string",
+                "nullable": true,
+                "example": "1234567890123456789"
+              },
+              "feature": {
+                "$ref": "#/components/schemas/AirbnbOptimizeFeature"
+              },
+              "opportunities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeOpportunity"
+                }
+              },
+              "holds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeHold"
+                },
+                "description": "The listing's active holds."
+              }
+            }
+          },
+          "importNotice": {
+            "$ref": "#/components/schemas/ImportNotice"
+          }
+        }
+      },
+      "AirbnbOptimizeDecisionRequest": {
+        "type": "object",
+        "required": [
+          "activated"
+        ],
+        "properties": {
+          "activated": {
+            "type": "boolean",
+            "description": "`true` to opt in, `false` to opt out."
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+            },
+            "description": "Opt-in only: stay nights to keep open on your other channels. Each range must be inside the opportunity's `stayPeriod`."
+          }
+        },
+        "example": {
+          "activated": true,
+          "exclusions": [
+            {
+              "start": "2026-09-12",
+              "end": "2026-09-13"
+            }
+          ]
+        }
+      },
+      "AirbnbOptimizeDecisionResult": {
+        "type": "object",
+        "required": [
+          "listingId",
+          "opportunityId",
+          "activated",
+          "decision",
+          "heldNights",
+          "excludedNights",
+          "declinedNights",
+          "airbnbStatus",
+          "airbnbError",
+          "holds"
+        ],
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "example": "4118"
+          },
+          "opportunityId": {
+            "type": "string"
+          },
+          "activated": {
+            "type": "boolean"
+          },
+          "decision": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AirbnbOptimizeDecision"
+              }
+            ],
+            "nullable": true
+          },
+          "heldNights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+            },
+            "description": "The nights kept for Airbnb."
+          },
+          "excludedNights": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "declinedNights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizeDeclinedNight"
+            },
+            "description": "Stay nights not kept for Airbnb, and why."
+          },
+          "airbnbStatus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "pending",
+              "confirmed",
+              "retrying",
+              "rolled_back",
+              "failed",
+              "not_enabled",
+              null
+            ]
+          },
+          "airbnbError": {
+            "type": "string",
+            "nullable": true
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirbnbOptimizeHold"
+            },
+            "description": "The listing's active holds after the decision."
+          }
+        }
+      },
+      "AirbnbOptimizeDecisionResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AirbnbOptimizeDecisionResult"
+          },
+          "warning": {
+            "type": "string",
+            "description": "Only on `202`: Airbnb has the opt-in, but the nights are not closed on every other channel yet. Repull keeps trying every hour."
+          }
+        }
+      },
+      "AirbnbOptimizeWorkspaceResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "listingId",
+                "listingName",
+                "airbnbListingId",
+                "opportunities"
+              ],
+              "properties": {
+                "listingId": {
+                  "type": "string",
+                  "example": "4118"
+                },
+                "listingName": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "airbnbListingId": {
+                  "type": "string"
+                },
+                "opportunities": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AirbnbOptimizeOpportunity"
+                  }
+                }
+              }
+            }
+          },
+          "feature": {
+            "$ref": "#/components/schemas/AirbnbOptimizeFeature"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        }
+      },
+      "AirbnbOptimizeBulkRequest": {
+        "type": "object",
+        "required": [
+          "activated",
+          "items"
+        ],
+        "properties": {
+          "activated": {
+            "type": "boolean",
+            "description": "`true` to opt every item in, `false` to opt every item out."
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "listingId",
+                "opportunityId"
+              ],
+              "properties": {
+                "listingId": {
+                  "type": "integer",
+                  "example": 4118
+                },
+                "opportunityId": {
+                  "type": "string"
+                },
+                "exclusions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AirbnbOptimizeBulkResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "listingId",
+                "opportunityId",
+                "ok",
+                "status",
+                "error",
+                "heldNights",
+                "declinedNights",
+                "airbnbStatus"
+              ],
+              "properties": {
+                "listingId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "opportunityId": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "The status the single route would answer: `200`, `202` (Airbnb has the opt-in, the nights are still being closed elsewhere), or the error status."
+                },
+                "error": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "example": "optimize_opportunity_gone"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "heldNights": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AirbnbOptimizePeriod"
+                  }
+                },
+                "declinedNights": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AirbnbOptimizeDeclinedNight"
+                  }
+                },
+                "airbnbStatus": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    "pending",
+                    "confirmed",
+                    "retrying",
+                    "rolled_back",
+                    "failed",
+                    "not_enabled",
+                    null
+                  ]
+                }
+              }
+            }
+          },
+          "deferred": {
+            "type": "array",
+            "description": "Items not reached within the call (or skipped after Airbnb refused the feature for the whole app). Send them again.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "listingId": {
+                  "type": "string"
+                },
+                "opportunityId": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "PromotionListResponse": {
         "type": "object",
         "properties": {
@@ -25385,7 +26477,7 @@
       },
       "KeptClosedNight": {
         "type": "object",
-        "description": "A night an availability write asked to open that Repull's calendar keeps closed, because a reservation holds it — opening it could let a second guest book the same night. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
+        "description": "A night a write asked to open that stays closed. `reservation_holds_night`: Repull's calendar keeps it closed because a reservation holds it — opening it could let a second guest book the same night. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking). `airbnb_exclusive`: the night opened in Repull's calendar and on Airbnb, but it is held for Airbnb by Optimize for Airbnb, so it was sent closed to `channel` until the booking period ends (https://repull.dev/docs/channels/airbnb-optimize). `channel_close_out`: the night opened, but `channel` keeps it closed by a close-out set for that channel.",
         "properties": {
           "listingId": {
             "type": "string",
@@ -25398,9 +26490,16 @@
           "reason": {
             "type": "string",
             "enum": [
-              "reservation_holds_night"
+              "reservation_holds_night",
+              "airbnb_exclusive",
+              "channel_close_out"
             ],
-            "description": "`reservation_holds_night`: a reservation sits on this night (its check-out day is not held)."
+            "description": "`reservation_holds_night`: a reservation sits on this night (its check-out day is not held). `airbnb_exclusive`: held for Airbnb by Optimize for Airbnb, so closed on `channel`. `channel_close_out`: closed on `channel` by a close-out for that channel."
+          },
+          "channel": {
+            "type": "string",
+            "description": "On `airbnb_exclusive` and `channel_close_out`: the channel the night was sent closed to. Absent on `reservation_holds_night` (closed everywhere).",
+            "example": "booking"
           },
           "reservation": {
             "type": "object",
@@ -112864,6 +113963,284 @@
           },
           "403": {
             "$ref": "#/components/responses/ListingInactive"
+          }
+        }
+      }
+    },
+    "/v1/channels/airbnb/listings/{id}/optimize": {
+      "get": {
+        "operationId": "get_airbnb_listing_optimize",
+        "summary": "Get Optimize for Airbnb for a listing",
+        "description": "Optimize for Airbnb for one listing: whether Airbnb has switched it on for the listing's Airbnb account (`feature`), the opportunities Airbnb offers (nights it expects to sell well — a `stayPeriod`, offered during a `bookingPeriod`), the latest decision on each, and the listing's holds with what each other channel is doing.\n\nOpt in or out with `POST /v1/channels/airbnb/listings/{id}/optimize/{opportunityId}`. While a hold is in force its nights sell on Airbnb only: Repull closes them on every other connected channel and reopens the free ones when the booking period ends. Airbnb's demand insight is not a guarantee of bookings.\n\nOpportunities are refreshed when Airbnb announces a change and at least daily; `airbnb.optimize.opportunities_refreshed` fires when something new arrives.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\nGuide: https://repull.dev/docs/channels/airbnb-optimize",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Listing ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listing's opportunities, holds and feature state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeListingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "Optimize for Airbnb could not be read right now. Retry shortly."
+          }
+        }
+      }
+    },
+    "/v1/channels/airbnb/listings/{id}/optimize/{opportunityId}": {
+      "post": {
+        "operationId": "decide_airbnb_optimize_opportunity",
+        "summary": "Opt in or out of an Optimize for Airbnb opportunity",
+        "description": "Opt one Optimize for Airbnb opportunity in (`activated: true`) or out (`activated: false`).\n\n**Opt-in:** Repull checks every stay night. Nights that are free are sent to Airbnb and held for Airbnb: while the booking period runs they are closed on every other connected channel, and when it ends the ones still free reopen. Booked, blocked or excluded nights are not held and come back in `declinedNights` with a reason. Pass `exclusions` (date ranges inside `stayPeriod`) to keep some nights open on your other channels.\n\n**Opt-out:** possible at any time; the holds are released and the free nights reopen at once.\n\nAnswers `202` with a `warning` when Airbnb has the opt-in but the nights are not closed on every other channel yet — Repull keeps trying every hour (see `holds[].channels[].state`).\n\nErrors: `404 optimize_opportunity_not_found`, `404 optimize_no_airbnb_link`, `409 optimize_opportunity_gone`, `409 optimize_booking_period_over`, `409 optimize_not_enabled` (Airbnb has not switched the feature on for this Airbnb account yet), `409 optimize_read_only_connection`, `422 optimize_invalid_exclusions`, `422 optimize_no_candidate_nights` (with `error.declinedNights`), `502 optimize_airbnb_failed`, `502 optimize_holds_failed` (the opt-in was withdrawn on Airbnb; retry).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\nGuide: https://repull.dev/docs/channels/airbnb-optimize",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Listing ID"
+          },
+          {
+            "name": "opportunityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The opportunity's `id` from `GET /v1/channels/airbnb/listings/{id}/optimize`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirbnbOptimizeDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision, the nights held and declined, and the listing's holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeDecisionResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Airbnb has the opt-in; closing the nights on every other channel is still being retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "description": "Airbnb did not accept the decision, or the nights could not be closed on the other channels (`optimize_airbnb_failed`, `optimize_holds_failed`). Retry shortly."
+          }
+        }
+      }
+    },
+    "/v1/channels/airbnb/optimize": {
+      "get": {
+        "operationId": "list_airbnb_optimize_opportunities",
+        "summary": "List Optimize for Airbnb opportunities across the workspace",
+        "description": "Every listing with Optimize for Airbnb opportunities Airbnb still offers (withdrawn ones are left out), with each opportunity's state and latest decision, plus `feature`: how many of the workspace's Airbnb accounts Airbnb has switched the feature on for. Inactive listings are left out.\n\nOpt several in or out at once with `POST /v1/channels/airbnb/optimize/bulk`. Airbnb's demand insight is not a guarantee of bookings.\n\nGuide: https://repull.dev/docs/channels/airbnb-optimize",
+        "tags": [
+          "Airbnb"
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "opted_in",
+                "opted_out",
+                "expired"
+              ]
+            },
+            "description": "Only opportunities in this state; listings left with none are left out."
+          },
+          {
+            "name": "listing_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Only this listing."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 100
+            },
+            "description": "Listings per page."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "`pagination.nextCursor` from the previous page."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Alternative to `cursor`: listings to skip."
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Include `pagination.total`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listings with opportunities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "description": "Optimize for Airbnb could not be read right now. Retry shortly."
+          }
+        }
+      }
+    },
+    "/v1/channels/airbnb/optimize/bulk": {
+      "post": {
+        "operationId": "bulk_decide_airbnb_optimize_opportunities",
+        "summary": "Opt in or out of many Optimize for Airbnb opportunities",
+        "description": "Opt up to 100 opportunities in (`activated: true`) or out (`activated: false`) in one call. Each item works like `POST /v1/channels/airbnb/listings/{id}/optimize/{opportunityId}` and gets its own result — `ok`, the `status` the single call would answer and, on failure, `error.code` (the same `optimize_*` codes) — so one refusal doesn't stop the rest. An item with `status: 202` was accepted by Airbnb while its nights are still being closed on the other channels.\n\nItems not reached within the call, or skipped after Airbnb refused the feature for the whole app, come back in `deferred`: send them again. Any inactive listing refuses the whole request with `403 listing_inactive`, naming every one.\n\nGuide: https://repull.dev/docs/channels/airbnb-optimize",
+        "tags": [
+          "Airbnb"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AirbnbOptimizeBulkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A result per item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirbnbOptimizeBulkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "description": "The decisions could not be sent right now. Retry shortly."
           }
         }
       }
