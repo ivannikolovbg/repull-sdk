@@ -188,6 +188,13 @@ import type {
   TiketSetupResponse,
   TiketSyncResponse,
   ListingPublishTiketResponse,
+  AirbnbOptimizeListingResponse,
+  AirbnbOptimizeDecisionRequest,
+  AirbnbOptimizeDecisionResponse,
+  AirbnbOptimizeWorkspaceResponse,
+  AirbnbOptimizeListQuery,
+  AirbnbOptimizeBulkRequest,
+  AirbnbOptimizeBulkResponse,
   operations,
 } from '@repull/types';
 import { RepullError } from './errors.js';
@@ -1864,12 +1871,15 @@ class AirbnbChannelNamespace {
   readonly offers: AirbnbOffersNamespace;
   /** Airbnb multi-unit properties: read, update, photos. New in v0.2.86. */
   readonly properties: AirbnbPropertiesNamespace;
+  /** Optimize for Airbnb opportunities: read, opt in/out, bulk. New in v0.2.112. */
+  readonly optimize: AirbnbOptimizeNamespace;
 
   constructor(private readonly client: Repull) {
     this.listings = new AirbnbListingsNamespace(client);
     this.alterations = new AirbnbAlterationsNamespace(client);
     this.offers = new AirbnbOffersNamespace(client);
     this.properties = new AirbnbPropertiesNamespace(client);
+    this.optimize = new AirbnbOptimizeNamespace(client);
   }
 
   /**
@@ -1934,6 +1944,53 @@ class AirbnbPropertyPhotosNamespace {
 
   delete(id: string, photoId: string): Promise<AirbnbPropertyPhotoList> {
     return this.client.request<AirbnbPropertyPhotoList>('DELETE', airbnbPropertyPath(id, '/photos'), { query: { photo_id: photoId } });
+  }
+}
+
+/**
+ * Optimize for Airbnb — opportunities Airbnb offers on nights it expects to
+ * sell well (a `stayPeriod`, offered during a `bookingPeriod`). While an
+ * opted-in hold is in force its nights sell on Airbnb only: Repull closes them
+ * on every other connected channel and reopens the free ones when the booking
+ * period ends. Guide: https://repull.dev/docs/channels/airbnb-optimize.
+ * New in v0.2.112.
+ */
+class AirbnbOptimizeNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /** GET /v1/channels/airbnb/listings/{id}/optimize — one listing's opportunities, decisions and holds. */
+  get(listingId: string | number): Promise<AirbnbOptimizeListingResponse> {
+    return this.client.request<AirbnbOptimizeListingResponse>(
+      'GET',
+      airbnbListingPath(listingId, '/optimize'),
+    );
+  }
+
+  /** POST /v1/channels/airbnb/listings/{id}/optimize/{opportunityId} — opt in or out of one opportunity. */
+  decide(
+    listingId: string | number,
+    opportunityId: string,
+    body: AirbnbOptimizeDecisionRequest,
+  ): Promise<AirbnbOptimizeDecisionResponse> {
+    return this.client.request<AirbnbOptimizeDecisionResponse>(
+      'POST',
+      airbnbListingPath(listingId, `/optimize/${encodeURIComponent(opportunityId)}`),
+      { body },
+    );
+  }
+
+  /** GET /v1/channels/airbnb/optimize — opportunities across the workspace (filter by state / listing). */
+  list(query: AirbnbOptimizeListQuery = {}): Promise<AirbnbOptimizeWorkspaceResponse> {
+    return this.client.request<AirbnbOptimizeWorkspaceResponse>('GET', '/v1/channels/airbnb/optimize', {
+      query,
+    });
+  }
+
+  /** POST /v1/channels/airbnb/optimize/bulk — opt in or out of many opportunities at once. */
+  bulkDecide(body: AirbnbOptimizeBulkRequest): Promise<AirbnbOptimizeBulkResponse> {
+    return this.client.request<AirbnbOptimizeBulkResponse>('POST', '/v1/channels/airbnb/optimize/bulk', {
+      body,
+    });
   }
 }
 

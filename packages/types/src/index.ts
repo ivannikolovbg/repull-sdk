@@ -841,5 +841,17 @@ export type AirbnbListingContractUploadRequest = JsonBody<operations['upload_air
 export type AirbnbListingContractUploadAccepted = operations['upload_airbnb_listing_contract']['responses'][202]['content']['application/json'];
 export type AirbnbListingContractDeleteResult = operations['delete_airbnb_listing_contract']['responses'][200]['content']['application/json'];
 
+// Optimize for Airbnb (/v1/channels/airbnb/listings/{id}/optimize, /v1/channels/airbnb/optimize). New in v0.2.112.
+export type AirbnbOptimizeListingResponse = components['schemas']['AirbnbOptimizeListingResponse'];
+export type AirbnbOptimizeOpportunity = components['schemas']['AirbnbOptimizeOpportunity'];
+export type AirbnbOptimizeDecisionRequest = components['schemas']['AirbnbOptimizeDecisionRequest'];
+export type AirbnbOptimizeDecisionResponse = components['schemas']['AirbnbOptimizeDecisionResponse'];
+export type AirbnbOptimizeWorkspaceResponse = components['schemas']['AirbnbOptimizeWorkspaceResponse'];
+export type AirbnbOptimizeListQuery = NonNullable<operations['list_airbnb_optimize_opportunities']['parameters']['query']>;
+export type AirbnbOptimizeBulkRequest = components['schemas']['AirbnbOptimizeBulkRequest'];
+export type AirbnbOptimizeBulkResponse = components['schemas']['AirbnbOptimizeBulkResponse'];
+/** A night held for one channel while open on others (`channelClosures` on an availability day). New in v0.2.112. */
+export type ChannelClosure = components['schemas']['ChannelClosure'];
+
 // Force types-only namespace
 export type Paths = paths;
