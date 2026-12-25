@@ -9925,6 +9925,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/listings/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a listing's booking settings
+         * @description A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in and check-out.
+         *
+         *     `settings` holds the listing's own values. `channels.<channel>` gives, per setting, the value the channel has (`value`), whether this endpoint can change it there (`supported`), and where it comes from (`source`): `listing` (the listing's own value), `channel` (a value set for that channel only) or `channel_default` (nothing set — the channel keeps its own, for example what was set in the Booking.com Extranet).
+         *
+         *     Values are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast and never waits on a channel. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.
+         *
+         *     Returns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.
+         */
+        get: operations["get_listing_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a listing's booking settings
+         * @description Change any of a listing's booking settings on its channels **without publishing the listing**: nothing else is sent — no title, description, photos, amenities, rooms or rate plans.
+         *
+         *     **Unified, with per-channel overrides.** A top-level setting goes to every connected channel that has it. `channels.<channel>.<setting>` sets it for one channel and wins over the top-level value there. Example: `{"advanceNotice": {"hours": 48}, "channels": {"booking": {"advanceNotice": {"hours": 24}}}}` gives Airbnb 48 hours and Booking.com 24.
+         *
+         *     **Each channel gets only what you sent, right away, through its own narrow call:**
+         *     - **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.
+         *     - **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.
+         *     - **Vrbo and Expedia** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`, `/v1/channels/expedia/listings/{id}/booking-settings`).
+         *
+         *     **Nothing is dropped silently.** A setting a channel does not have (Instant Book or preparation time on Booking.com), or a value it cannot hold (36 hours of advance notice on Airbnb, more than 360 days on Booking.com), is listed under `channels.<channel>.rejected` with the reason and a `fix`, and the other settings and channels still apply. The answer is `200` when anything was applied, with `status` per channel (`applied`, `partially_applied`, `rejected`); when nothing was applied it is `422 settings_not_applied` with the same `channels` detail.
+         *
+         *     Top-level `advanceNotice`, `bookingWindow` and `preparationTime` also update the listing's own values (`listing.updated`) when every connected channel that has the setting took them, so a later publish sends the same values. An Airbnb stay rule always updates them: a publish sends the listing's values to Airbnb.
+         *
+         *     Returns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.
+         */
+        patch: operations["update_listing_settings"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -18188,7 +18231,7 @@ export interface components {
                      * @example false
                      */
                     allowsPets?: boolean | null;
-                    /** @description How far ahead guests can book on Booking.com. `minHours`: at least this many hours before arrival (0 to 8640). `maxDays`: at most this many days ahead (1 to 360, Booking.com's limit). A field you leave out keeps its value; `null` in a field clears it; `advanceBooking: null` clears both, so Booking.com follows the listing's Airbnb settings again. Sent by the next `POST /v1/listings/{id}/publish/booking` and kept by every calendar push after it. */
+                    /** @description How far ahead guests can book on Booking.com. `minHours`: at least this many hours before arrival (0 to 8640). `maxDays`: at most this many days ahead (1 to 360, Booking.com's limit). A field you leave out keeps its value; `null` in a field clears it; `advanceBooking: null` clears both, so Booking.com follows the listing's Airbnb settings again. Sent by the next `POST /v1/listings/{id}/publish/booking` and kept by every calendar push after it. To change it on Booking.com right away without a publish, use `PATCH /v1/listings/{id}/settings` with `channels.booking.advanceNotice` / `bookingWindow`: same stored value, pushed on its own. */
                     advanceBooking?: {
                         /** @example 24 */
                         minHours?: number | null;
@@ -62937,6 +62980,1330 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_listing_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Repull listing id (numeric string).
+                 * @example 4118
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listing's settings, per channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 4118 */
+                        listingId: string;
+                        connectedChannels: ("airbnb" | "booking" | "vrbo" | "expedia")[];
+                        /** @description The listing's own values — what a publish sends, and what a channel follows unless it has its own value. */
+                        settings: {
+                            advanceNotice?: {
+                                hours?: number | null;
+                            };
+                            bookingWindow?: {
+                                days?: number | null;
+                                unlimited?: boolean | null;
+                            };
+                            preparationTime?: {
+                                nights?: number | null;
+                            };
+                        };
+                        /** @description One entry per connected channel: each setting's effective value and where it comes from. */
+                        channels: {
+                            airbnb?: {
+                                advanceNotice?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        hours?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                bookingWindow?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        days?: number | null;
+                                        unlimited?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                instantBook?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        enabled?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                preparationTime?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        nights?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkIn?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        start?: (number | "FLEXIBLE") | null;
+                                        end?: (number | "FLEXIBLE") | null;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkOut?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                 */
+                                lastPushedAt?: string | null;
+                                /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                lastPushError?: string | null;
+                            };
+                            booking?: {
+                                advanceNotice?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        hours?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                bookingWindow?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        days?: number | null;
+                                        unlimited?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                instantBook?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        enabled?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                preparationTime?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        nights?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkIn?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        start?: (number | "FLEXIBLE") | null;
+                                        end?: (number | "FLEXIBLE") | null;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkOut?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                 */
+                                lastPushedAt?: string | null;
+                                /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                lastPushError?: string | null;
+                            };
+                            vrbo?: {
+                                advanceNotice?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        hours?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                bookingWindow?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        days?: number | null;
+                                        unlimited?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                instantBook?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        enabled?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                preparationTime?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        nights?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkIn?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        start?: (number | "FLEXIBLE") | null;
+                                        end?: (number | "FLEXIBLE") | null;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkOut?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                 */
+                                lastPushedAt?: string | null;
+                                /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                lastPushError?: string | null;
+                            };
+                            expedia?: {
+                                advanceNotice?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        hours?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                bookingWindow?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        days?: number | null;
+                                        unlimited?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                instantBook?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        enabled?: boolean;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                preparationTime?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        nights?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkIn?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        start?: (number | "FLEXIBLE") | null;
+                                        end?: (number | "FLEXIBLE") | null;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                checkOut?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                 */
+                                lastPushedAt?: string | null;
+                                /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                lastPushError?: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    update_listing_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Repull listing id (numeric string).
+                 * @example 4118
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description How much notice a booking needs. Airbnb: its advance notice (0-24, 48, 72 or 168 hours, counted back from 11:59 PM on the check-in day). Booking.com: the minimum advance reservation (0-8640 hours). */
+                    advanceNotice?: {
+                        /** @example 24 */
+                        hours: number;
+                    };
+                    /** @description How far ahead guests may book. Send `days`, or `unlimited: true` (Airbnb only). Airbnb: 0-1125 days. Booking.com: the maximum advance reservation, 1-360 days. */
+                    bookingWindow?: {
+                        /** @example 365 */
+                        days?: number;
+                        unlimited?: boolean;
+                    };
+                    /** @description Airbnb only. `true` turns Instant Book on for every guest, `false` makes the listing request-to-book. To limit Instant Book to guests with a good track record, use `PUT /v1/channels/airbnb/listings/{id}/booking-settings`. Every Booking.com booking is instant. */
+                    instantBook?: {
+                        enabled: boolean;
+                    };
+                    /** @description Airbnb only: nights blocked between two stays (0, 1 or 2). */
+                    preparationTime?: {
+                        nights: number;
+                    };
+                    /** @description Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`. */
+                    checkIn?: {
+                        start?: number | "FLEXIBLE";
+                        end?: number | "FLEXIBLE";
+                    };
+                    /** @description Airbnb only: the check-out time, an hour of the day (0-23). */
+                    checkOut?: {
+                        time: number;
+                    };
+                    channels?: {
+                        /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
+                        airbnb?: {
+                            /** @description How much notice a booking needs. Airbnb: its advance notice (0-24, 48, 72 or 168 hours, counted back from 11:59 PM on the check-in day). Booking.com: the minimum advance reservation (0-8640 hours). */
+                            advanceNotice?: {
+                                /** @example 24 */
+                                hours: number;
+                            } | null;
+                            /** @description How far ahead guests may book. Send `days`, or `unlimited: true` (Airbnb only). Airbnb: 0-1125 days. Booking.com: the maximum advance reservation, 1-360 days. */
+                            bookingWindow?: {
+                                /** @example 365 */
+                                days?: number;
+                                unlimited?: boolean;
+                            } | null;
+                            /** @description Airbnb only. `true` turns Instant Book on for every guest, `false` makes the listing request-to-book. To limit Instant Book to guests with a good track record, use `PUT /v1/channels/airbnb/listings/{id}/booking-settings`. Every Booking.com booking is instant. */
+                            instantBook?: {
+                                enabled: boolean;
+                            } | null;
+                            /** @description Airbnb only: nights blocked between two stays (0, 1 or 2). */
+                            preparationTime?: {
+                                nights: number;
+                            } | null;
+                            /** @description Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`. */
+                            checkIn?: {
+                                start?: number | "FLEXIBLE";
+                                end?: number | "FLEXIBLE";
+                            } | null;
+                            /** @description Airbnb only: the check-out time, an hour of the day (0-23). */
+                            checkOut?: {
+                                time: number;
+                            } | null;
+                        };
+                        /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
+                        booking?: {
+                            /** @description How much notice a booking needs. Airbnb: its advance notice (0-24, 48, 72 or 168 hours, counted back from 11:59 PM on the check-in day). Booking.com: the minimum advance reservation (0-8640 hours). */
+                            advanceNotice?: {
+                                /** @example 24 */
+                                hours: number;
+                            } | null;
+                            /** @description How far ahead guests may book. Send `days`, or `unlimited: true` (Airbnb only). Airbnb: 0-1125 days. Booking.com: the maximum advance reservation, 1-360 days. */
+                            bookingWindow?: {
+                                /** @example 365 */
+                                days?: number;
+                                unlimited?: boolean;
+                            } | null;
+                            /** @description Airbnb only. `true` turns Instant Book on for every guest, `false` makes the listing request-to-book. To limit Instant Book to guests with a good track record, use `PUT /v1/channels/airbnb/listings/{id}/booking-settings`. Every Booking.com booking is instant. */
+                            instantBook?: {
+                                enabled: boolean;
+                            } | null;
+                            /** @description Airbnb only: nights blocked between two stays (0, 1 or 2). */
+                            preparationTime?: {
+                                nights: number;
+                            } | null;
+                            /** @description Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`. */
+                            checkIn?: {
+                                start?: number | "FLEXIBLE";
+                                end?: number | "FLEXIBLE";
+                            } | null;
+                            /** @description Airbnb only: the check-out time, an hour of the day (0-23). */
+                            checkOut?: {
+                                time: number;
+                            } | null;
+                        };
+                        /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
+                        vrbo?: {
+                            /** @description How much notice a booking needs. Airbnb: its advance notice (0-24, 48, 72 or 168 hours, counted back from 11:59 PM on the check-in day). Booking.com: the minimum advance reservation (0-8640 hours). */
+                            advanceNotice?: {
+                                /** @example 24 */
+                                hours: number;
+                            } | null;
+                            /** @description How far ahead guests may book. Send `days`, or `unlimited: true` (Airbnb only). Airbnb: 0-1125 days. Booking.com: the maximum advance reservation, 1-360 days. */
+                            bookingWindow?: {
+                                /** @example 365 */
+                                days?: number;
+                                unlimited?: boolean;
+                            } | null;
+                            /** @description Airbnb only. `true` turns Instant Book on for every guest, `false` makes the listing request-to-book. To limit Instant Book to guests with a good track record, use `PUT /v1/channels/airbnb/listings/{id}/booking-settings`. Every Booking.com booking is instant. */
+                            instantBook?: {
+                                enabled: boolean;
+                            } | null;
+                            /** @description Airbnb only: nights blocked between two stays (0, 1 or 2). */
+                            preparationTime?: {
+                                nights: number;
+                            } | null;
+                            /** @description Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`. */
+                            checkIn?: {
+                                start?: number | "FLEXIBLE";
+                                end?: number | "FLEXIBLE";
+                            } | null;
+                            /** @description Airbnb only: the check-out time, an hour of the day (0-23). */
+                            checkOut?: {
+                                time: number;
+                            } | null;
+                        };
+                        /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
+                        expedia?: {
+                            /** @description How much notice a booking needs. Airbnb: its advance notice (0-24, 48, 72 or 168 hours, counted back from 11:59 PM on the check-in day). Booking.com: the minimum advance reservation (0-8640 hours). */
+                            advanceNotice?: {
+                                /** @example 24 */
+                                hours: number;
+                            } | null;
+                            /** @description How far ahead guests may book. Send `days`, or `unlimited: true` (Airbnb only). Airbnb: 0-1125 days. Booking.com: the maximum advance reservation, 1-360 days. */
+                            bookingWindow?: {
+                                /** @example 365 */
+                                days?: number;
+                                unlimited?: boolean;
+                            } | null;
+                            /** @description Airbnb only. `true` turns Instant Book on for every guest, `false` makes the listing request-to-book. To limit Instant Book to guests with a good track record, use `PUT /v1/channels/airbnb/listings/{id}/booking-settings`. Every Booking.com booking is instant. */
+                            instantBook?: {
+                                enabled: boolean;
+                            } | null;
+                            /** @description Airbnb only: nights blocked between two stays (0, 1 or 2). */
+                            preparationTime?: {
+                                nights: number;
+                            } | null;
+                            /** @description Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`. */
+                            checkIn?: {
+                                start?: number | "FLEXIBLE";
+                                end?: number | "FLEXIBLE";
+                            } | null;
+                            /** @description Airbnb only: the check-out time, an hour of the day (0-23). */
+                            checkOut?: {
+                                time: number;
+                            } | null;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Per channel, what was applied and what was rejected; and the settings after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 43939 */
+                        listingId: string;
+                        /** @description One entry per channel the change was meant for. */
+                        channels: {
+                            airbnb?: {
+                                /** @enum {string} */
+                                status: "applied" | "partially_applied" | "rejected";
+                                /** @description Settings the channel now holds. */
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
+                                rejected: {
+                                    /** @enum {string} */
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    /**
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @example setting_not_supported
+                                     */
+                                    code: string;
+                                    message: string;
+                                    fix: string;
+                                }[];
+                                /** @description What this channel was sent: the top-level values with this channel's overrides on top. */
+                                sent: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). */
+                                detail?: {
+                                    [key: string]: unknown;
+                                };
+                            };
+                            booking?: {
+                                /** @enum {string} */
+                                status: "applied" | "partially_applied" | "rejected";
+                                /** @description Settings the channel now holds. */
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
+                                rejected: {
+                                    /** @enum {string} */
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    /**
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @example setting_not_supported
+                                     */
+                                    code: string;
+                                    message: string;
+                                    fix: string;
+                                }[];
+                                /** @description What this channel was sent: the top-level values with this channel's overrides on top. */
+                                sent: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). */
+                                detail?: {
+                                    [key: string]: unknown;
+                                };
+                            };
+                            vrbo?: {
+                                /** @enum {string} */
+                                status: "applied" | "partially_applied" | "rejected";
+                                /** @description Settings the channel now holds. */
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
+                                rejected: {
+                                    /** @enum {string} */
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    /**
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @example setting_not_supported
+                                     */
+                                    code: string;
+                                    message: string;
+                                    fix: string;
+                                }[];
+                                /** @description What this channel was sent: the top-level values with this channel's overrides on top. */
+                                sent: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). */
+                                detail?: {
+                                    [key: string]: unknown;
+                                };
+                            };
+                            expedia?: {
+                                /** @enum {string} */
+                                status: "applied" | "partially_applied" | "rejected";
+                                /** @description Settings the channel now holds. */
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
+                                rejected: {
+                                    /** @enum {string} */
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    /**
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @example setting_not_supported
+                                     */
+                                    code: string;
+                                    message: string;
+                                    fix: string;
+                                }[];
+                                /** @description What this channel was sent: the top-level values with this channel's overrides on top. */
+                                sent: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). */
+                                detail?: {
+                                    [key: string]: unknown;
+                                };
+                            };
+                        };
+                        listing: {
+                            /** @description The listing's own values that changed. */
+                            updated?: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                        };
+                        /**
+                         * @description The settings after the change, as `GET` returns them.
+                         * @example {
+                         *       "listingId": "43939",
+                         *       "connectedChannels": [
+                         *         "booking"
+                         *       ],
+                         *       "settings": {
+                         *         "advanceNotice": {
+                         *           "hours": 13
+                         *         },
+                         *         "bookingWindow": {
+                         *           "days": null,
+                         *           "unlimited": null
+                         *         },
+                         *         "preparationTime": {
+                         *           "nights": null
+                         *         }
+                         *       },
+                         *       "channels": {
+                         *         "booking": {
+                         *           "advanceNotice": {
+                         *             "supported": true,
+                         *             "value": {
+                         *               "hours": 24
+                         *             },
+                         *             "source": "channel"
+                         *           },
+                         *           "bookingWindow": {
+                         *             "supported": true,
+                         *             "value": null,
+                         *             "source": "channel_default"
+                         *           },
+                         *           "instantBook": {
+                         *             "supported": false,
+                         *             "value": null,
+                         *             "source": null,
+                         *             "reason": "Booking.com has no request-to-book mode: every Booking.com booking is instant.",
+                         *             "fix": "Leave `instantBook` out for Booking.com, or send it as `channels.airbnb.instantBook` to change Airbnb only."
+                         *           },
+                         *           "lastPushedAt": "2026-12-25T17:02:11.000Z",
+                         *           "lastPushError": null
+                         *         }
+                         *       }
+                         *     }
+                         */
+                        settings?: {
+                            /** @example 4118 */
+                            listingId: string;
+                            connectedChannels: ("airbnb" | "booking" | "vrbo" | "expedia")[];
+                            /** @description The listing's own values — what a publish sends, and what a channel follows unless it has its own value. */
+                            settings: {
+                                advanceNotice?: {
+                                    hours?: number | null;
+                                };
+                                bookingWindow?: {
+                                    days?: number | null;
+                                    unlimited?: boolean | null;
+                                };
+                                preparationTime?: {
+                                    nights?: number | null;
+                                };
+                            };
+                            /** @description One entry per connected channel: each setting's effective value and where it comes from. */
+                            channels: {
+                                airbnb?: {
+                                    advanceNotice?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            hours?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    bookingWindow?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            days?: number | null;
+                                            unlimited?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    instantBook?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            enabled?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    preparationTime?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            nights?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkIn?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            start?: (number | "FLEXIBLE") | null;
+                                            end?: (number | "FLEXIBLE") | null;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkOut?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    /**
+                                     * Format: date-time
+                                     * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                     */
+                                    lastPushedAt?: string | null;
+                                    /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                    lastPushError?: string | null;
+                                };
+                                booking?: {
+                                    advanceNotice?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            hours?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    bookingWindow?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            days?: number | null;
+                                            unlimited?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    instantBook?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            enabled?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    preparationTime?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            nights?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkIn?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            start?: (number | "FLEXIBLE") | null;
+                                            end?: (number | "FLEXIBLE") | null;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkOut?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    /**
+                                     * Format: date-time
+                                     * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                     */
+                                    lastPushedAt?: string | null;
+                                    /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                    lastPushError?: string | null;
+                                };
+                                vrbo?: {
+                                    advanceNotice?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            hours?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    bookingWindow?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            days?: number | null;
+                                            unlimited?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    instantBook?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            enabled?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    preparationTime?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            nights?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkIn?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            start?: (number | "FLEXIBLE") | null;
+                                            end?: (number | "FLEXIBLE") | null;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkOut?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    /**
+                                     * Format: date-time
+                                     * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                     */
+                                    lastPushedAt?: string | null;
+                                    /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                    lastPushError?: string | null;
+                                };
+                                expedia?: {
+                                    advanceNotice?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            hours?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    bookingWindow?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            days?: number | null;
+                                            unlimited?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    instantBook?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            enabled?: boolean;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    preparationTime?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            nights?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkIn?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            start?: (number | "FLEXIBLE") | null;
+                                            end?: (number | "FLEXIBLE") | null;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    checkOut?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    /**
+                                     * Format: date-time
+                                     * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
+                                     */
+                                    lastPushedAt?: string | null;
+                                    /** @description Booking.com only: why the last push did not reach every room, in Booking.com's words. */
+                                    lastPushError?: string | null;
+                                };
+                            };
+                        } | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            /** @description `invalid_params` — the body is wrong (`field` names it) and nothing was sent. `settings_not_applied` — every setting was rejected by the channels it was meant for; `channels` says why. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: {
+                            /** @enum {string} */
+                            code: "settings_not_applied" | "invalid_params";
+                            message: string;
+                            fix: string;
+                            docs_url: string;
+                            request_id: string;
+                            /** @description `invalid_params` only: the field that is wrong. */
+                            field?: string;
+                            /** @description `settings_not_applied` only: per channel, what was rejected and why. */
+                            channels?: {
+                                [key: string]: {
+                                    /** @enum {string} */
+                                    status: "applied" | "partially_applied" | "rejected";
+                                    /** @description Settings the channel now holds. */
+                                    applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                    /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
+                                    rejected: {
+                                        /** @enum {string} */
+                                        field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                        /**
+                                         * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                         * @example setting_not_supported
+                                         */
+                                        code: string;
+                                        message: string;
+                                        fix: string;
+                                    }[];
+                                    /** @description What this channel was sent: the top-level values with this channel's overrides on top. */
+                                    sent: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). */
+                                    detail?: {
+                                        [key: string]: unknown;
+                                    };
+                                };
+                            };
+                        };
+                    };
+                };
             };
         };
     };

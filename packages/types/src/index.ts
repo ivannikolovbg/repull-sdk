@@ -857,5 +857,14 @@ export type ChannelClosure = components['schemas']['ChannelClosure'];
 export type AirbnbSeamlessEntryResponse = components['schemas']['AirbnbSeamlessEntryResponse'];
 export type AirbnbSeamlessEntryUpdateRequest = components['schemas']['AirbnbSeamlessEntryUpdateRequest'];
 
+// Listing booking settings (/v1/listings/{id}/settings). Inline shapes in the
+// spec, derived from the generated `operations` map. New in v0.2.114.
+/** `GET /v1/listings/{id}/settings` — the listing's values and each channel's. */
+export type ListingSettingsResponse = OperationResponse<'get_listing_settings'>;
+/** `PATCH /v1/listings/{id}/settings` request body — top-level settings plus `channels.<channel>` overrides. */
+export type ListingSettingsUpdateRequest = OperationRequestBody<'update_listing_settings'>;
+/** `PATCH /v1/listings/{id}/settings` — what each channel was sent and the settings after the change. */
+export type ListingSettingsUpdateResponse = OperationResponse<'update_listing_settings'>;
+
 // Force types-only namespace
 export type Paths = paths;

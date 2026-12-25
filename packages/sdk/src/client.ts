@@ -197,6 +197,9 @@ import type {
   AirbnbOptimizeBulkResponse,
   AirbnbSeamlessEntryResponse,
   AirbnbSeamlessEntryUpdateRequest,
+  ListingSettingsResponse,
+  ListingSettingsUpdateRequest,
+  ListingSettingsUpdateResponse,
   operations,
 } from '@repull/types';
 import { RepullError } from './errors.js';
@@ -3117,10 +3120,13 @@ class ListingsNamespace {
   readonly pricing: ListingsPricingNamespace;
   /** Airbnb + Booking.com promotions on a listing. New in v0.2.36. */
   readonly promotions: ListingsPromotionsNamespace;
+  /** Booking settings on every connected channel: read and change without publishing. New in v0.2.114. */
+  readonly settings: ListingsSettingsNamespace;
 
   constructor(private readonly client: Repull) {
     this.pricing = new ListingsPricingNamespace(client);
     this.promotions = new ListingsPromotionsNamespace(client);
+    this.settings = new ListingsSettingsNamespace(client);
   }
 
   /**
@@ -3392,6 +3398,34 @@ class ListingsNamespace {
  * the channel, the field and the fix. Guide: https://repull.dev/docs/promotions
  * New in v0.2.36.
  */
+/**
+ * A listing's booking settings on every channel it is connected to: advance
+ * notice, booking window, Instant Book, preparation time, check-in and
+ * check-out. A top-level setting goes to every connected channel that has it;
+ * `channels.<channel>.<setting>` overrides it for one channel. Changes are
+ * sent without publishing the listing. New in v0.2.114.
+ */
+class ListingsSettingsNamespace {
+  constructor(private readonly client: Repull) {}
+
+  /** GET /v1/listings/{id}/settings — the listing's own values plus, per channel, `value`, `supported` and `source`. */
+  get(id: string | number): Promise<ListingSettingsResponse> {
+    return this.client.request<ListingSettingsResponse>(
+      'GET',
+      `/v1/listings/${encodeURIComponent(String(id))}/settings`,
+    );
+  }
+
+  /** PATCH /v1/listings/{id}/settings — each channel gets only what you sent; per-channel result in `channels`. */
+  update(id: string | number, body: ListingSettingsUpdateRequest): Promise<ListingSettingsUpdateResponse> {
+    return this.client.request<ListingSettingsUpdateResponse>(
+      'PATCH',
+      `/v1/listings/${encodeURIComponent(String(id))}/settings`,
+      { body },
+    );
+  }
+}
+
 class ListingsPromotionsNamespace {
   constructor(private readonly client: Repull) {}
 
