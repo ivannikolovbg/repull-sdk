@@ -2216,7 +2216,7 @@ export interface paths {
         };
         /**
          * Get Airbnb listing quality
-         * @description Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). With `type=stats` and `type=all` the answer also carries `host`: Airbnb's monthly quality statistics for the host account the listing is connected through (`airbnbHostId` + `monthly`). Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). With `type=stats` and `type=all` the answer also carries `host`: monthly quality statistics for the Airbnb host account the listing is connected through (`airbnbHostId`, `source`, `monthly`): Airbnb's own host numbers when Repull has them (`source: "airbnb"`), otherwise the counts summed from that host's listings in your workspace with the rates `null` (`source: "listings_aggregate"`). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -28815,13 +28815,19 @@ export interface operations {
                     "application/json": {
                         /** @description Shape depends on `type`: an object `{ standards, issues }` for `all`/`standards`, or an array for `issues`/`stats`. */
                         data: unknown;
-                        /** @description Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account. */
+                        /** @description Quality statistics for the Airbnb HOST ACCOUNT the listing is connected through, month by month, newest first. Returned with `type=stats` and `type=all`. `source` says where the months come from: `airbnb` = Airbnb's own numbers for the host account (used whenever Repull has them); `listings_aggregate` = summed by Repull from the stats of that host's listings in your workspace that your API key can read (inactive listings and listings in other workspaces are left out). Airbnb's quality statistics API currently returns listing rows only, so `listings_aggregate` is what you get today: the two counts are summed, the two rates are `null`, and `listingsCovered` gives the basis of each month. `monthly` is empty when no month is stored yet; `host` is `null` when the listing's Airbnb connection has no host account. */
                         host?: {
                             /**
                              * @description The Airbnb host (user) id.
                              * @example 1234567890123456789
                              */
                             airbnbHostId: string;
+                            /**
+                             * @description `airbnb`: Airbnb's own host-account numbers. `listings_aggregate`: summed by Repull from the host's listings in your workspace (counts summed, rates `null`).
+                             * @example listings_aggregate
+                             * @enum {string}
+                             */
+                            source: "airbnb" | "listings_aggregate";
                             monthly: {
                                 /**
                                  * Format: date
@@ -28830,28 +28836,33 @@ export interface operations {
                                  */
                                 month?: string;
                                 /**
-                                 * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.
-                                 * @example 0.0500
+                                 * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string. Always `null` when `source` is `listings_aggregate`: rates cannot be combined across listings without each listing's trip count, which Airbnb does not return.
+                                 * @example null
                                  */
                                 overallIssueTripRate?: string | null;
                                 /**
-                                 * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.
-                                 * @example 0.0000
+                                 * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string. Always `null` when `source` is `listings_aggregate`, for the same reason.
+                                 * @example null
                                  */
                                 hostCancellationRate?: string | null;
                                 /**
-                                 * @description Number of reservations the host cancelled that month.
-                                 * @example 0
+                                 * @description Number of reservations the host cancelled that month. With `listings_aggregate`, the sum over the covered listings; `null` when none of them has a count that month.
+                                 * @example 1
                                  */
                                 cancellationsByHost?: number | null;
                                 /**
-                                 * @description Number of the host's trips with a high-severity customer-service report that month.
+                                 * @description Number of the host's trips with a high-severity customer-service report that month. With `listings_aggregate`, the sum over the covered listings; `null` when none of them has a count that month.
                                  * @example 0
                                  */
                                 tripsCsReportHighSeverity?: number | null;
                                 /**
+                                 * @description With `listings_aggregate`: how many of the host's listings in your workspace had stats for that month (the basis of the sums). `null` when `source` is `airbnb`.
+                                 * @example 12
+                                 */
+                                listingsCovered?: number | null;
+                                /**
                                  * Format: date-time
-                                 * @description When Repull last read this month from Airbnb.
+                                 * @description When Repull last read this month from Airbnb (with `listings_aggregate`, the newest read among the covered listings).
                                  */
                                 syncedAt?: string | null;
                             }[];
@@ -62357,7 +62368,7 @@ export interface operations {
                         listingId: string;
                         /** @description One entry per connected channel. */
                         channels: {
-                            /** @description Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards, reservation issues and monthly quality stats, from Repull's copy). With `type=stats|all` it carries `host`, the host account's monthly quality stats. */
+                            /** @description Airbnb: the answer of `GET /v1/channels/airbnb/listings/{id}/quality` (quality standards, reservation issues and monthly quality stats, from Repull's copy). With `type=stats|all` it carries `host`, the host account's monthly quality stats (`source` says whether they are Airbnb's own numbers or summed from the host's listings in your workspace). */
                             airbnb?: {
                                 /**
                                  * @description `ok`: the rest of the entry is the channel's answer. `pending`: the channel's read is still running (`jobId`, `poll`). `unavailable`: the channel could not be read; `error` says why.
@@ -62366,13 +62377,19 @@ export interface operations {
                                 status: "ok" | "pending" | "unavailable";
                                 /** @description Shape depends on `type`, as on the Airbnb route. */
                                 data?: unknown;
-                                /** @description Airbnb's quality statistics for the HOST ACCOUNT the listing is connected through (across all of that host's listings), month by month for up to the last 12 months, newest first. Returned with `type=stats` and `type=all`. `monthly` is empty until Repull's monthly sync has read the host; `host` is `null` when the listing's Airbnb connection has no host account. */
+                                /** @description Quality statistics for the Airbnb HOST ACCOUNT the listing is connected through, month by month, newest first. Returned with `type=stats` and `type=all`. `source` says where the months come from: `airbnb` = Airbnb's own numbers for the host account (used whenever Repull has them); `listings_aggregate` = summed by Repull from the stats of that host's listings in your workspace that your API key can read (inactive listings and listings in other workspaces are left out). Airbnb's quality statistics API currently returns listing rows only, so `listings_aggregate` is what you get today: the two counts are summed, the two rates are `null`, and `listingsCovered` gives the basis of each month. `monthly` is empty when no month is stored yet; `host` is `null` when the listing's Airbnb connection has no host account. */
                                 host?: {
                                     /**
                                      * @description The Airbnb host (user) id.
                                      * @example 1234567890123456789
                                      */
                                     airbnbHostId: string;
+                                    /**
+                                     * @description `airbnb`: Airbnb's own host-account numbers. `listings_aggregate`: summed by Repull from the host's listings in your workspace (counts summed, rates `null`).
+                                     * @example listings_aggregate
+                                     * @enum {string}
+                                     */
+                                    source: "airbnb" | "listings_aggregate";
                                     monthly: {
                                         /**
                                          * Format: date
@@ -62381,28 +62398,33 @@ export interface operations {
                                          */
                                         month?: string;
                                         /**
-                                         * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string.
-                                         * @example 0.0500
+                                         * @description Share of the host's trips that had an issue (reservation issue, low rating or customer-service report) that month. Fraction 0–1 as a decimal string. Always `null` when `source` is `listings_aggregate`: rates cannot be combined across listings without each listing's trip count, which Airbnb does not return.
+                                         * @example null
                                          */
                                         overallIssueTripRate?: string | null;
                                         /**
-                                         * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string.
-                                         * @example 0.0000
+                                         * @description Share of the host's reservations the host cancelled that month. Fraction 0–1 as a decimal string. Always `null` when `source` is `listings_aggregate`, for the same reason.
+                                         * @example null
                                          */
                                         hostCancellationRate?: string | null;
                                         /**
-                                         * @description Number of reservations the host cancelled that month.
-                                         * @example 0
+                                         * @description Number of reservations the host cancelled that month. With `listings_aggregate`, the sum over the covered listings; `null` when none of them has a count that month.
+                                         * @example 1
                                          */
                                         cancellationsByHost?: number | null;
                                         /**
-                                         * @description Number of the host's trips with a high-severity customer-service report that month.
+                                         * @description Number of the host's trips with a high-severity customer-service report that month. With `listings_aggregate`, the sum over the covered listings; `null` when none of them has a count that month.
                                          * @example 0
                                          */
                                         tripsCsReportHighSeverity?: number | null;
                                         /**
+                                         * @description With `listings_aggregate`: how many of the host's listings in your workspace had stats for that month (the basis of the sums). `null` when `source` is `airbnb`.
+                                         * @example 12
+                                         */
+                                        listingsCovered?: number | null;
+                                        /**
                                          * Format: date-time
-                                         * @description When Repull last read this month from Airbnb.
+                                         * @description When Repull last read this month from Airbnb (with `listings_aggregate`, the newest read among the covered listings).
                                          */
                                         syncedAt?: string | null;
                                     }[];
