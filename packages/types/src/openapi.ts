@@ -2540,6 +2540,10 @@ export interface paths {
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     A listing with no Booking.com room linked is refused with `409 listing_not_on_booking` and the next step, rather than answered with `published: false`.
+         *
+         *     **Long publishes answer 202.** The publish runs in the background, one at a time per listing, with a time limit. This call waits up to about 12 seconds: a publish that finishes in that time answers `200` with the full result, exactly as before (plus `publishId`). One that is still running answers **`202`** with `publishId`, `status: "running"` and `statusUrl` — the publish carries on, and its result appears on `GET /v1/listings/{id}/publish-status` as the booking channel's `lastPublish` (match it by `publishId`; `pushStatus` stays `pushing` until it is there). Send `wait: false` (or `?wait=false`) to get the `202` at once. Calling again while a publish runs does not start a second one: it answers with the running publish's `publishId` and `alreadyRunning: true`. A section the publish did not reach before its time limit is listed in `errors` — publish again to send it.
+         *
+         *     **What a publish will not overwrite.** A publish fills what Booking.com is missing and sends what you changed since the last publish (through `PUT /v1/listings/{id}/content`); it does not replace what the host set in the Extranet with an older copy. A property description Booking.com already holds is kept unless you changed the listing's description; the short summary is never sent in place of the description. Facilities Booking.com already holds are kept (none are unticked) unless you changed the listing's amenities; parking is only sent then. Photos already on the property are recognised and never uploaded again. A derived rate plan keeps its own cancellation policy, and a rate plan's open or closed nights are never changed. Each section left alone is listed in `result.skipped` with the reason.
          */
         post: operations["publishListingToBooking"];
         delete?: never;
@@ -18720,6 +18724,11 @@ export interface components {
         ListingPublishBookingRequest: {
             /** @description Booking.com property to publish into. Required when this listing is mapped to more than one — without it the push is refused with `409 ambiguous_booking_mapping` rather than written into a property chosen for you. `GET /v1/channels/booking/properties` lists every property in the workspace with the listings mapped under it. `?hotel_id=` in the query string is accepted as well and means the same thing; the body wins if you send both. */
             hotelId?: string;
+            /**
+             * @description `false` answers `202` with `publishId` as soon as the publish has started. By default the call waits about 12 seconds and answers `200` with the result when the publish finished by then, `202` otherwise.
+             * @default true
+             */
+            wait: boolean;
         };
         /** @description Optional. Omit the body entirely to pull through the listing's primary Airbnb connection. */
         ListingPullAirbnbRequest: {
@@ -18786,6 +18795,15 @@ export interface components {
             lastPulledAt?: string | null;
             dirtyFields?: string[];
             platformHasChanges?: boolean;
+            /** @description Booking.com only: the publish running now (while `pushStatus` is `pushing`) or run last. */
+            publishId?: string | null;
+            /**
+             * Format: date-time
+             * @description Booking.com only: when that publish started.
+             */
+            publishStartedAt?: string | null;
+            /** @description Booking.com only: the last publish section by section. Null before the first publish that recorded one. A publish that did not finish within its time limit shows `pushStatus: "error"` with a `pushError` saying so. */
+            lastPublish?: components["schemas"]["BookingLastPublish"] | null;
         };
         /** @description Per-channel connection state. Distinct from `channels` (sync activity) — a listing can be connected here yet have empty `channels` if it has never been pushed. */
         ListingPublishStatusConnection: {
@@ -23127,12 +23145,51 @@ export interface components {
             /** @description Steps that did not fail the publish but need your attention — e.g. photos Booking.com is still processing: their position and the main photo follow on the next publish. */
             warnings?: string[];
             photos?: components["schemas"]["PublishPhotoSync"];
+            /** @description Sections the publish deliberately left as Booking.com has them, with the reason — neither landed nor failed. E.g. a property description the host set in the Extranet, kept because the listing's description was not changed since the last publish; the facilities Booking.com holds, kept because the listing's amenities were not changed; a derived rate plan's cancellation policy. Change the content through `PUT /v1/listings/{id}/content` and publish again to send it. Empty when nothing was left alone. */
+            skipped?: {
+                /** @example description */
+                section: string;
+                /** @example description: kept the description Booking.com holds — the listing's description was not changed since the last publish. */
+                message: string;
+            }[];
         };
         ListingPublishBookingResponse: {
             listingId?: string;
             /** @enum {string} */
             channel?: "booking";
+            /**
+             * @description This publish's id — the same id `GET /v1/listings/{id}/publish-status` shows on the booking channel's `lastPublish`.
+             * @example bp_3f2a9c0e1b7d4a6f8e5c2b1a0d9f8e7c
+             */
+            publishId?: string;
             result?: components["schemas"]["BookingPublishResult"];
+        };
+        /** @description The publish is running in the background. Its result appears on `GET /v1/listings/{id}/publish-status` → booking channel → `lastPublish`, with this `publishId`. */
+        ListingPublishBookingAccepted: {
+            listingId: string;
+            /** @enum {string} */
+            channel: "booking";
+            /** @example bp_3f2a9c0e1b7d4a6f8e5c2b1a0d9f8e7c */
+            publishId: string;
+            /** @enum {string} */
+            status: "running";
+            /** @description True when a publish of this listing was already running: this is its id, and no second publish was started. */
+            alreadyRunning?: boolean;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** @description The Booking.com property being published into. */
+            hotelId?: string | null;
+            /** @example /v1/listings/43939/publish-status */
+            statusUrl: string;
+        };
+        /** @description The last Booking.com publish, section by section: what landed (`sections`), what failed and Booking.com's reason (`errors`), what was left alone and why (`skipped`), plus photos and warnings — the same shape the publish call returns. */
+        BookingLastPublish: components["schemas"]["BookingPublishResult"] & {
+            /** @description The publish this result belongs to — the `publishId` the publish call returned. */
+            publishId?: string | null;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
         };
         /** @description Optional. Send no body at all unless this listing is mapped to more than one Booking.com property. */
         ListingMarketStateRequest: {
@@ -29833,6 +29890,8 @@ export interface operations {
             query?: {
                 /** @description Booking.com property to publish into, for a listing mapped to more than one. The query-string spelling of the body's `hotelId`, accepted so this route reads the same as every other Booking listing-addressed route. The body wins when both are sent. */
                 hotel_id?: string;
+                /** @description `false` answers `202` as soon as the publish has started, without waiting for it. Same as `wait: false` in the body. */
+                wait?: boolean;
             };
             header?: never;
             path: {
@@ -29854,6 +29913,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListingPublishBookingResponse"];
+                };
+            };
+            /** @description The publish is still running after the wait (or `wait: false` was sent). Poll `GET /v1/listings/{id}/publish-status` until the booking channel's `lastPublish.publishId` equals `publishId`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPublishBookingAccepted"];
                 };
             };
             400: components["responses"]["BadRequest"];
