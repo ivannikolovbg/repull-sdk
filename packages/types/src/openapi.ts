@@ -43,7 +43,7 @@ export interface paths {
          *
          *     **Incremental sync (only changes since last poll):** pass `?updated_since=<ISO8601>` to receive only properties changed at or after that instant. Each property carries `updatedAt` — the last row of the final page is your next watermark. `updated_since` changes the page ordering to `updatedAt ASC, id ASC` (and the cursor with it); see the parameter description. `GET /v1/listings` does NOT yet accept `updated_since` — use this endpoint for property-side incremental sync.
          *
-         *     **Inactive properties:** an inactive property keeps syncing, but cannot be read or changed through the API until it is activated. They are only listed when `status` asks for them, and then with `id`, `name`, `status`, `lifecycleStatus`, `channels` and `updatedAt` only — enough to choose what to activate with `PATCH /v1/listings/{id}`.
+         *     **Inactive properties:** an inactive property's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar. They are only listed when `status` asks for them, and then with `id`, `name`, `status`, `lifecycleStatus`, `channels` and `updatedAt` only — enough to choose what to activate with `PATCH /v1/listings/{id}`.
          */
         get: operations["list_properties"];
         put?: never;
@@ -69,7 +69,7 @@ export interface paths {
          *
          *     **Optional expansions:** Pass `?include=amenities` to enrich the response with the property's amenities (sourced from the unified `listings_amenities` table). Returns `[]` when the property has no amenity rows. The default response stays lean; consumers must opt in.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_property"];
         put?: never;
@@ -95,9 +95,9 @@ export interface paths {
          *
          *     **`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.
          *
-         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
+         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced; `stale: true` with `reason: never_synced` and `lastSyncedAt: null` when the listing's calendar was never imported from Airbnb, for example because it was connected while unlisted). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     **`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes: one Booking.com call for up to 31 days, and for a longer window (up to 366 days) consecutive 31-day calls merged into one calendar, since Booking.com answers at most 31 days per read. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call per 31 days) use `GET /v1/availability?listing_ids=…`.
          *
@@ -110,7 +110,7 @@ export interface paths {
          *
          *     The fields apply to every date in `dates`; to give nights different values, send one request per group of nights. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com and Vrbo. `maxNights` reaches Airbnb and Booking.com; Vrbo has no per-date maximum stay.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          *
@@ -229,7 +229,7 @@ export interface paths {
          * Get reservation details
          * @description Returns the full record for a single reservation, scoped to the authenticated workspace. Response shape is identical to a single row in `GET /v1/reservations` so SDK consumers can use the same type for both, plus `capabilities`: which reservation actions (accept, decline, cancel, report a no-show or an invalid card, change the stay, report misconduct) work on it right now, and the channel's time window for the window-bound ones. Returns **404** if the id does not exist OR belongs to a different workspace — the API never differentiates the two so caller can't enumerate other workspaces' ids.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_reservation"];
         put?: never;
@@ -1026,7 +1026,7 @@ export interface paths {
          *
          *     `pricingSource` says what the price is based on. `website`: the workspace has a booking website, and the quote is what a guest is charged there, with the site's markup, custom fees and tax overrides. `listing`: the workspace has no booking website (and no `website_id` was sent), so the quote is the host's own price for the listing: its nightly rates, length-of-stay discount, cleaning, pet and other fees, and its taxes. A listing-based quote does not include the guest fees a channel adds on its own side, such as Airbnb's or Booking.com's service fees, so it can be lower than the price a guest sees there. `pms`: the listing is managed in a PMS that quotes its own stays (Streamline VRS), so the quote is the PMS's live price, and `provider` names the PMS.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getQuote"];
         put?: never;
@@ -1424,7 +1424,7 @@ export interface paths {
          *
          *     Each row carries `syncCategory` — Airbnb's own per-listing API sync decision (`sync_all`, `sync_rates_and_availability`, or `none`) — and `writable`, which is `false` exactly when that category is `none`, meaning Airbnb refuses every write to the listing and Repull returns `403 listing_not_api_connected` without sending anything. `GET /v1/channels/airbnb/listings` reports both fields for the whole portfolio in one call.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_listing"];
         put?: never;
@@ -1442,7 +1442,7 @@ export interface paths {
          *     | Billing and plan limits | No longer billed, no longer counts toward the cap | Unchanged |
          *     | API access to the listing | `403 listing_inactive` until reactivated | Unchanged — you can still read and write it |
          *     | Reverse it with | `PATCH /v1/listings/{id}` `{ "active": true }` | `action: "relist"` |
-         *     | Data kept | Yes, and it keeps syncing | Yes |
+         *     | Data kept | Yes; activating imports anything missing, including the calendar | Yes |
          *
          *     Neither one deletes anything on Airbnb. **There is no endpoint on this API that deletes an Airbnb listing** — the word `delete` on this route means "deactivate the Repull record" and nothing else.
          *
@@ -1504,7 +1504,7 @@ export interface paths {
          *
          *     `model` is the listing's Airbnb pricing-and-availability model: `{ modelType, inModelTransition, updatedAt }`, where `modelType` is `STANDARD`, `LOS_RECORD` or `RATE_PLAN` (null when Airbnb has none set) and `inModelTransition` is true while Airbnb moves the listing between models. It is kept current by `PUT .../pricing` `type: "model"`, by `POST /v1/listings/{id}/pull/airbnb` and by the Airbnb import. When Repull has not stored it yet, a Full access connection reads it from Airbnb once; `model` is `null` when the model is not known.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_listing_pricing"];
         /**
@@ -1545,11 +1545,11 @@ export interface paths {
          *
          *     `model` is the listing's Airbnb pricing-and-availability model as Repull last stored it: `{ modelType, inModelTransition, updatedAt }`, or `null` when none is stored yet (`GET .../pricing` reads it from Airbnb on a Full access connection).
          *
-         *     The calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: "calendar"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`).
+         *     The calendar is served from Repull's stored copy, refreshed by the periodic sync. A successful calendar write through `PUT .../availability` or `PUT .../pricing` (`type: "calendar"`) updates the stored days immediately, so reading back right after a write returns the values you published. Changes made directly on Airbnb appear after the next sync (`dataFreshness.lastSyncedAt`). When the listing's calendar was never imported from Airbnb (for example, it was connected while unlisted), `dataFreshness` reads `stale: true`, `reason: never_synced`, `lastSyncedAt: null`; activating the listing, or `POST /v1/connections/{id}/imports` with `scope: "listings"`, imports the missing nights.
          *
          *     **Coverage:** with `start_date` + `end_date`, `data.coverage` gives `{ from, to }`, the first and last stored date for the listing (the sync keeps about 12 months ahead). A date outside that window is not stored, so a missing date there means "not covered", not "nothing set". Request it again once `coverage.to` reaches it.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_listing_availability"];
         /**
@@ -1588,7 +1588,7 @@ export interface paths {
          * List Airbnb photos
          * @description List photos attached to an Airbnb listing in display order. Returns the public CDN URL plus Airbnb-side metadata (id, caption, room).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_airbnb_listing_photos"];
         put?: never;
@@ -1600,7 +1600,7 @@ export interface paths {
          *
          *     Airbnb assigns the photo id and CDN urls, so the newly uploaded photos appear in `GET /photos` after the next sync. Caption, order and room assignment can be set straight away with `PATCH /photos`, `PUT /photos/order` and `PUT /photos/cover`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["upload_airbnb_listing_photos"];
         /**
@@ -1609,7 +1609,7 @@ export interface paths {
          *
          *     The photo is proven to belong to the listing named in the path first; a photo from another listing returns `404`. Airbnb refuses to delete a listing's last photo. Both stored copies drop the photo on success — `stored` reports whether that succeeded.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         delete: operations["delete_airbnb_listing_photo"];
         options?: never;
@@ -1624,7 +1624,7 @@ export interface paths {
          *
          *     To move several photos at once use `PUT /photos/order`: it is one call instead of N, it validates the whole order before writing anything, and it reports exactly what landed if Airbnb refuses part-way.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         patch: operations["update_airbnb_listing_photo"];
         trace?: never;
@@ -1666,7 +1666,7 @@ export interface paths {
          *
          *     Each row carries `attachments` — photos and other files on that message, inbound or outbound — in the same shape as the unified endpoint.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_airbnb_thread_messages"];
         put?: never;
@@ -1682,7 +1682,7 @@ export interface paths {
          *
          *     The `{threadId}` is the Airbnb thread id — the `externalThreadId` field on a unified `Conversation` (`GET /v1/conversations`).
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["send_airbnb_message"];
         delete?: never;
@@ -1742,7 +1742,7 @@ export interface paths {
          *
          *     Fetch a single Airbnb reservation by Airbnb confirmation code (e.g. `HMABCDEF12`).
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_reservation"];
         put?: never;
@@ -1758,7 +1758,7 @@ export interface paths {
          *
          *     Airbnb refusals are mapped rather than returned as a 500: a request that already moved on is `409 request_no_longer_pending` (do not retry), an expired one `409 request_expired`, any other refusal `422 airbnb_rejected` with Airbnb's reason.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     Send `Idempotency-Key` to make a retry safe.
          */
@@ -1793,7 +1793,7 @@ export interface paths {
          * @deprecated
          * @description Legacy action-based shape. Body `{ action: "respond"|"submit", reviewId, response?, review? }`. Kept for backwards compatibility — prefer `POST /v1/reviews/{id}/guest-review` (review a guest) and `POST /v1/reviews/{id}/reply` (reply) for new integrations.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["respond_airbnb_review_legacy"];
         delete?: never;
@@ -1853,7 +1853,7 @@ export interface paths {
          *
          *     Post a public host response to a guest review. Airbnb allows one response per review — repeated POSTs return 409. Response text is capped at 1000 characters.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["respond_airbnb_review"];
         delete?: never;
@@ -1891,7 +1891,7 @@ export interface paths {
          *
          *     **Listing transfer.** `listing_id` moves the reservation to another listing in your workspace. Send the **Repull** listing id (the `id` from `GET /v1/properties`); Repull checks you own it, that it is active and connected to Airbnb, translates it to the Airbnb listing id and sends it upstream. Callers who hold the Airbnb-side id instead may send `airbnb_listing_id`. **Airbnb decides** whether to honour a listing change on an alteration — Repull sends it and reports Airbnb’s answer; a refusal comes back as `422 airbnb_rejected` carrying Airbnb’s own message.
          *
-         *     Returns `403 listing_inactive` when the reservation’s listing, or the listing it is being moved to, is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the reservation’s listing, or the listing it is being moved to, is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["create_airbnb_alteration"];
         delete?: never;
@@ -1911,7 +1911,7 @@ export interface paths {
          * Get Airbnb alteration
          * @description Fetch a single Airbnb reservation alteration by its Airbnb alteration id. **Pure DB read**, workspace-scoped via the reservations join. Returns `404 not_found` when no alteration matches the id in your workspace.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_alteration"];
         put?: never;
@@ -1935,7 +1935,7 @@ export interface paths {
          * Accept Airbnb alteration
          * @description Accept a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to approve the proposed date / guest-count / price change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["accept_airbnb_alteration"];
         delete?: never;
@@ -1957,7 +1957,7 @@ export interface paths {
          * Decline Airbnb alteration
          * @description Decline a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to reject the proposed change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["decline_airbnb_alteration"];
         delete?: never;
@@ -2019,7 +2019,7 @@ export interface paths {
          * Get Airbnb thread
          * @description Fetch a single Airbnb message thread by its Airbnb thread id. **Pure DB read** from the local `message_threads` mirror, workspace-scoped. Returns `404 not_found` when no thread matches. For the messages within a thread use `GET /v1/channels/airbnb/messaging/{threadId}/messages`.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_thread"];
         put?: never;
@@ -2056,7 +2056,7 @@ export interface paths {
          *
          *     Requires a connected Airbnb host, else `404 no_connection`.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         patch: operations["update_airbnb_message"];
         trace?: never;
@@ -2072,7 +2072,7 @@ export interface paths {
          * List Airbnb amenities
          * @description List an Airbnb listing's amenities. **Pure DB read** from the local `listings_airbnb_amenities` cache — never calls Airbnb upstream. The response splits amenities into `amenities` (regular) and `accessibility_amenities` (step-free access, wide doorways, grab rails, disabled parking, wheelchair, accessible-height fixtures, hoists, etc). Both are arrays (`[]` when none). Consult `dataFreshness` to disambiguate "never synced" from "fresh and genuinely empty". Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_airbnb_listing_amenities"];
         /**
@@ -2085,7 +2085,7 @@ export interface paths {
          *
          *     Our Airbnb copy is updated on success so a read straight after this write returns the new values. The platform-neutral copy behind `GET /v1/listings/{id}?include=amenities` uses a different amenity vocabulary and is refreshed by the next sync, except where an id happens to be identical in both.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_airbnb_listing_amenities"];
         post?: never;
@@ -2106,7 +2106,7 @@ export interface paths {
          * Get Airbnb check-in guide
          * @description Return every published locale variant of an Airbnb listing's check-in guide. **Pure DB read** from `listings_airbnb_check_in_guides`. Pass `?locale=en` to filter to one locale (prefix match). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_checkin_guide"];
         /**
@@ -2119,7 +2119,7 @@ export interface paths {
          *
          *     Text steps only. Steps with photos need Airbnb's media upload and are not supported here yet. For the other arrival details use `PUT /v1/channels/airbnb/listings/{id}/details`: `check_in_option.instruction` (arrival instructions), `house_manual`, `directions`, `wifi_network`, `wifi_password`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_airbnb_checkin_guide"];
         post?: never;
@@ -2144,7 +2144,7 @@ export interface paths {
          *
          *     `contentReview` is Airbnb's review of the checkout additional requests: what it flagged and how to fix it (`null` until Airbnb reviews them; full detail at `GET …/content-reviews`).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_checkout_guide"];
         /**
@@ -2178,7 +2178,7 @@ export interface paths {
          * List Airbnb descriptions
          * @description List an Airbnb listing's per-locale content (name, summary, house rules, etc). **Pure DB read** from `listings_airbnb_descriptions`. Filter to one locale with `?locale=en` (the legacy `?country=` param is accepted as a soft alias). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_airbnb_listing_descriptions"];
         /**
@@ -2218,7 +2218,7 @@ export interface paths {
          * Get Airbnb listing quality
          * @description Return an Airbnb listing's quality signals — standards, reservation issues, and monthly quality stats. **Pure DB read** from the local quality mirrors. Scope the response with `?type=all|standards|issues|stats` (default `all`, which returns `{ standards, issues }`). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_listing_quality"];
         put?: never;
@@ -2240,7 +2240,7 @@ export interface paths {
          * List Airbnb rooms
          * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds`. **Pure DB read** from `listings_airbnb_rooms` + `listings_airbnb_beds`. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_airbnb_listing_rooms"];
         /**
@@ -2253,7 +2253,7 @@ export interface paths {
          *
          *     On success both stored copies are rebuilt to match, so a read straight after this write returns the new arrangement. `stored` says whether that succeeded.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_airbnb_listing_room"];
         /**
@@ -2262,7 +2262,7 @@ export interface paths {
          *
          *     The response is the room object as Airbnb returned it. The new room is also seeded into our own copy, so the very next `GET /rooms` shows it rather than waiting for the sync.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["create_airbnb_listing_room"];
         /**
@@ -2271,7 +2271,7 @@ export interface paths {
          *
          *     The room is proven to belong to the listing named in the path first; a room from another listing returns `404`. Both stored copies drop the room on success — `stored` reports whether that succeeded.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         delete: operations["delete_airbnb_listing_room"];
         options?: never;
@@ -2290,7 +2290,7 @@ export interface paths {
          * Get Airbnb listing settings
          * @description Return an Airbnb listing's host roles, published locales, and regulatory permits. **Pure DB read** — host roles from `listings_airbnb_details.host_roles`, locales from distinct `listings_airbnb_descriptions.locale`, permits from `listings_airbnb_permits`. Scope with `?type=all|hosts|permits|locales` (default `all`, which returns `{ hosts, locales }`). Returns `404` when the listing has no Airbnb connection in this workspace.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_airbnb_listing_settings"];
         put?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
          *
          *     Airbnb refusals are mapped rather than returned as a 500: `409 inquiry_no_longer_open` / `inquiry_expired` when the inquiry moved on, `422 airbnb_rejected` with Airbnb’s reason otherwise, `403 connection_reauth_required` when the grant does not allow it.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     Send `Idempotency-Key`: a repeat with the same key replays the first response instead of acting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx, a `429 airbnb_rate_limited` or a `403 connection_reauth_required` is not stored — nothing was done — so retrying with the same key reaches Airbnb again.
          */
@@ -2353,7 +2353,7 @@ export interface paths {
          *
          *     **Optional expansions:** Pass `?include=content` to enrich each row with the rich content slab (summary, description, space, house rules, etc. — sourced from `listings_descriptions` for the `en` locale). Pass `?include=details` for the structural slab (bedrooms, bathrooms, person capacity, check-in window, wifi, house manual, etc.). Both default to `null` per row when the underlying `listings_descriptions` / `listings_details` row is missing — distinct from the field being absent (which signals the expansion was not requested). Pass `?include=thumbnail` to guarantee `thumbnailUrl` on every returned row — including the reduced inactive ones. Pass `rooms`, `policies`, `rules`, `pricing`, `fees`, `taxes` or `photos` for the same sections as `GET /v1/listings/{id}`, loaded for the whole page in one go. Combine comma-separated, e.g. `?include=content,thumbnail`. The default response stays lean; consumers must opt in.
          *
-         *     **Inactive listings:** by default only active listings are returned. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated, so when `status` asks for inactive ones they carry only `id`, `name`, `status` and `channels` — enough to choose what to activate with `PATCH /v1/listings/{id}`. The `content` and `details` expansions are not applied to them. `?include=thumbnail` is the one exception: it adds `thumbnailUrl` to an inactive row so a single request can render an active/inactive selection screen with pictures, instead of one follow-up call per listing (which an inactive listing would answer with `403 listing_inactive` anyway).
+         *     **Inactive listings:** by default only active listings are returned. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated (activating it imports anything it is missing, including its calendar), so when `status` asks for inactive ones they carry only `id`, `name`, `status` and `channels` — enough to choose what to activate with `PATCH /v1/listings/{id}`. The `content` and `details` expansions are not applied to them. `?include=thumbnail` is the one exception: it adds `thumbnailUrl` to an inactive row so a single request can render an active/inactive selection screen with pictures, instead of one follow-up call per listing (which an inactive listing would answer with `403 listing_inactive` anyway).
          */
         get: operations["listListings"];
         put?: never;
@@ -2381,7 +2381,7 @@ export interface paths {
          *
          *     **Optional expansions:** Pass `?include=amenities` to enrich the response with the listing's amenity rows (`[]` when the listing has none). Pass `?include=content` for the rich content slab (summary, description, space, house rules, etc. — sourced from `listings_descriptions` for the `en` locale; `null` when no row is stored). Pass `?include=details` for the structural slab (bedrooms, bathrooms, person capacity, check-in window, wifi, house manual, etc.; `null` when no row is stored). Pass `?include=rooms` for rooms and beds, `policies` for cancellation, house rules, check-in/out and guest rules, `rules` for stay rules (min/max nights, booking window, notice, preparation time), `pricing` for standing prices and discounts, `fees` and `taxes` for every fee and tax in one shape whatever channel or PMS the listing comes from, and `photos`. Combine comma-separated, e.g. `?include=content,details,rooms,policies,pricing,fees,taxes`. The default response stays lean; consumers must opt in.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getListing"];
         put?: never;
@@ -2442,7 +2442,7 @@ export interface paths {
          *
          *     Cross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403. This endpoint is served even when the account is over the plan-listings cap, since editing content on a listing you already own never grows the portfolio.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     **Airbnb properties.** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), `appliedTo.property` names the changed sections Airbnb holds at the property level (`address`, `checkInOut`, `policies`): on Airbnb they are the same for every room of the property. `property` is `[]` for any other listing.
          */
@@ -2467,7 +2467,7 @@ export interface paths {
          * AI-generate listing content
          * @description Generate guest-facing copy (title, summary, description, amenities, etc.) for a listing using Repull AI. When `photos` are provided the vision model is used for photo-grounded copy. Persists into the listing by default.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["generateListingContent"];
         delete?: never;
@@ -2505,7 +2505,7 @@ export interface paths {
          *
          *     Send `Idempotency-Key` to make a retry safe: a timeout on a publish otherwise leaves you unable to tell whether it ran.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["publishListingToAirbnb"];
         delete?: never;
@@ -2537,7 +2537,7 @@ export interface paths {
          *
          *     A listing with no Booking.com property mapped at all is not an error: the call returns `result.published: false` with `result.reason` and `result.hotelId: null`, and nothing is pushed.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     A listing with no Booking.com room linked is refused with `409 listing_not_on_booking` and the next step, rather than answered with `published: false`.
          */
@@ -2563,7 +2563,7 @@ export interface paths {
          *
          *     **It also says what you will not be allowed to change.** The `airbnb` entry in `connections` carries `lockedFields` — attributes Airbnb has locked on this listing. Airbnb does not refuse a write to one: it answers 200, reports the field as locked, and applies nothing, so a locked write is indistinguishable from a successful one unless you looked first. Read it before you let someone edit. Airbnb-only; no other channel has the concept, and no other entry carries the field.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getListingPublishStatus"];
         put?: never;
@@ -2589,7 +2589,7 @@ export interface paths {
          *
          *     Flow: (1) POST here with `fileName`, `fileType` and `fileSize` (bytes) to get `{ uploadUrl, token, path, publicUrl, expiresIn }`; (2) PUT the raw file bytes to `uploadUrl` from the client; (3) **attach it** — uploading does not put the photo on the listing: send `publicUrl` in `photos` on `PUT /v1/listings/{id}/content` (with `photosMode: "append"` to keep existing photos). The response's `nextStep` says the same.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["createListingPhotoUploadUrl"];
         delete?: never;
@@ -2609,7 +2609,7 @@ export interface paths {
          * List a listing's stored photos
          * @description Returns the photo set currently stored for this listing.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["listListingPhotos"];
         put?: never;
@@ -2618,7 +2618,7 @@ export interface paths {
          * Delete a stored listing photo
          * @description Deletes a single stored photo by its storage `path` (as returned by `GET /v1/listings/{id}/photos` or `POST /v1/listings/{id}/photos/upload-url`).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         delete: operations["deleteListingPhoto"];
         options?: never;
@@ -2672,7 +2672,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_booking_availability"];
         /**
@@ -2706,7 +2706,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_booking_availability"];
         post?: never;
@@ -2744,7 +2744,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_booking_content"];
         put?: never;
@@ -2780,7 +2780,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["update_booking_content"];
         delete?: never;
@@ -2804,7 +2804,7 @@ export interface paths {
          *
          *     Scoped to this workspace. With `property_id`, the property must be connected to this workspace — any other id returns `404 not_found`. Without it, only messages for this workspace's own Booking.com properties are returned.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_booking_conversations"];
         put?: never;
@@ -2818,7 +2818,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["send_booking_message"];
         delete?: never;
@@ -2842,7 +2842,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_booking_reviews"];
         put?: never;
@@ -2856,7 +2856,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["reply_booking_review"];
         delete?: never;
@@ -2880,7 +2880,7 @@ export interface paths {
          *
          *     A listing can be published under several Booking.com properties. GET uses the oldest and reports the rest in `otherHotelIds`; PUT refuses with `409 ambiguous_booking_mapping` rather than push rates into a property it guessed at. `?hotel_id=` names the property explicitly for either.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getBookingListingPricing"];
         /**
@@ -2897,7 +2897,7 @@ export interface paths {
          *
          *     `id` is a Repull listing id. When it is published under several Booking.com properties this returns `409 ambiguous_booking_mapping` and pushes nothing — name the property with `?hotel_id=` instead.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["updateBookingListingPricing"];
         post?: never;
@@ -2922,7 +2922,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_booking_charges"];
         /**
@@ -2945,7 +2945,7 @@ export interface paths {
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_booking_charges"];
         post?: never;
@@ -2974,7 +2974,7 @@ export interface paths {
          *
          *     Each rate plan carries `maxPersons` — the party size that rate plan prices, which is the `occupancy` a rate amount must be written at. Each room carries `maxAdults`, Booking.com's capacity for the room, which is what a rate write falls back to when the rate plan states no `maxPersons`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_booking_property_rooms"];
         put?: never;
@@ -3000,7 +3000,7 @@ export interface paths {
          *
          *     An ARRAY, because one listing can be published under several Booking.com properties at once; `mappedVia` says which record carries each mapping. A listing with no Booking.com mapping returns 404, and the message says which id space the path takes.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_booking_property"];
         put?: never;
@@ -3020,7 +3020,7 @@ export interface paths {
          *
          *     Any other action returns a structured `422` naming the ones that are supported. To push content use `POST /v1/listings/{id}/publish/booking`; to map rooms use `POST /v1/connect/booking/map-rooms`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["booking_property_action"];
         delete?: never;
@@ -3054,7 +3054,7 @@ export interface paths {
          *
          *     Scoped to this workspace. `hotel_id` (or its alias `property_id`) must be a property connected to this workspace; any other id returns `404 not_found`, the same as an id that does not exist. Without a hotel, `new`/`modified` cover every Booking.com property this workspace holds (and return `404 not_found` if it holds none). A `reservation_id` that belongs to another workspace returns `404 not_found`.
          *
-         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_booking_reservations"];
         put?: never;
@@ -3138,7 +3138,7 @@ export interface paths {
          *
          *     `create-property` is subject to the same published-listing gate as the dashboard: no plan, or the plan's listing limit reached, returns `403 billing_error` with `used` and `limit`, and nothing is created.
          *
-         *     Returns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing — or any listing mapped to the Booking.com property — is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
          *     If a property is created and a later step fails, the response is `422 booking_create_partial` carrying `property_id`. The property EXISTS. Do not retry `create-property`, which would open a second one — continue with `add-room` and `advance`.
          */
@@ -3238,7 +3238,7 @@ export interface paths {
          * Get pricing recommendations
          * @description Returns date-by-date pricing recommendations for a listing's upcoming calendar window, plus the listing's base-price context and a 5km comp summary. Recommendations come from the Atlas pricing model — pre-computed nightly and stored in `pricing_recommendations`. Use POST to apply or decline pending recommendations.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_pricing"];
         put?: never;
@@ -3246,7 +3246,7 @@ export interface paths {
          * Apply or decline pricing recommendations
          * @description Apply: writes the recommended price to the listing's calendar for the given dates and triggers the platform fan-out (Airbnb / Booking.com / VRBO). Decline: marks the recommendation as `declined` so it stops surfacing — the model can re-recommend on the next training cycle.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["apply_listing_pricing"];
         delete?: never;
@@ -3266,14 +3266,14 @@ export interface paths {
          * Get pricing strategy
          * @description Returns the strategy that constrains how the Atlas pricing model behaves for this listing. If no strategy row exists yet, returns sane defaults flagged with `isDefault: true`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_pricing_strategy"];
         /**
          * Update pricing strategy
          * @description Upserts the strategy on `(listing_id, customer_id)` — repeated PUTs are idempotent. Send only the fields you want to change; omitted fields take server-side defaults.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["update_listing_pricing_strategy"];
         post?: never;
@@ -3326,7 +3326,7 @@ export interface paths {
          *
          *     `?offset=` is also accepted as a first-class alias for shallow paging (0..10000) — see the `offset` parameter below. Mutually exclusive with `cursor`.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getListingPricingHistory"];
         put?: never;
@@ -3350,7 +3350,7 @@ export interface paths {
          *
          *     Powered by Atlas. Comps with no coordinates are excluded — there's no way to rank them by distance. Listings without coordinates return `data: []` and a `warning` field.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["listListingComps"];
         put?: never;
@@ -3377,7 +3377,7 @@ export interface paths {
          *
          *     DNA coverage is still ramping — segments are scored asynchronously. Cities and radii without scored comps return `totalCompsAnalyzed: 0` plus a `low_dna_coverage` recommendation rather than fabricated data.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["getListingSegments"];
         put?: never;
@@ -3677,7 +3677,7 @@ export interface paths {
          * Activate or deactivate listings in bulk
          * @description Sets up to 500 listings active or inactive in one call. Send `{ "listingIds": ["4118", "4119"], "active": false }` to deactivate them, or `"active": true` to activate them.
          *
-         *     An inactive listing is not counted toward your plan's listing limit or billed. It is NOT deleted and nothing is pushed to the upstream channel (Airbnb / Booking.com / your PMS) — its data keeps syncing, so it is complete the moment you activate it again. Until then it cannot be read, changed, or receive webhooks.
+         *     An inactive listing is not counted toward your plan's listing limit or billed. It is NOT deleted and nothing is pushed to the upstream channel (Airbnb / Booking.com / your PMS) — its data is kept, and activating it imports anything it is missing, including its calendar. Until then it cannot be read, changed, or receive webhooks.
          *
          *     **Activating opens the listing's Booking.com property.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. `bookingProperties` in the response says, per property, whether it was opened or what Booking.com said is missing. Sending `active: true` again for a listing that is already active retries the open. Deactivating never closes a property that is already open — use the `close` action on `POST /v1/channels/booking/properties/{id}`.
          *
@@ -3715,7 +3715,7 @@ export interface paths {
          *
          *     Airbnb decides whether an alteration can still be withdrawn — one that has already been accepted or declined is refused upstream, and Airbnb's own reason comes back in `message`.
          *
-         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["cancel_airbnb_alteration"];
         delete?: never;
@@ -3747,7 +3747,7 @@ export interface paths {
          *
          *     **One pull per listing per 15 minutes.** A pull is roughly a dozen Airbnb calls; a second call inside the window returns `429 rate_limit_exceeded` with `Retry-After` and `nextPullAvailableAt`, and makes no Airbnb calls. Two simultaneous calls cannot both run.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["pullListingFromAirbnb"];
         delete?: never;
@@ -3771,7 +3771,7 @@ export interface paths {
          *
          *     **Not exposed by Airbnb.** The pre-reservation message and automatic stay extension have no field on Airbnb's `booking_settings` resource, so neither can be read or written here; set the pre-reservation message in the Airbnb host dashboard, and handle extensions through `/v1/channels/airbnb/alterations`. The same-day cutoff is Airbnb's advance-notice hours counted back from 11:59 PM on the check-in day: read it as `advanceNotice.sameDayCutoff` (e.g. `23:00`) or `advanceNotice.hours` (e.g. `1`), and write either one.
          *
-         *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive — an inactive listing keeps syncing but cannot be read or changed through the API until it is activated.
+         *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive — an inactive listing's data is kept, but it cannot be read or changed through the API until it is activated, and activating it imports anything it is missing, including its calendar.
          *
          *     **Grouped listings (Airbnb properties).** For a listing Airbnb has grouped into a property (`airbnbPropertyId`), check-in/out, Instant Book and the cancellation settings (policies and the non-refundable option) are read live from the property — what guests actually see — and listed in `propertyFields`; everything else is Repull's stored copy.
          */
@@ -3820,7 +3820,7 @@ export interface paths {
          *
          *     The photo must already be in our cached copy of the tour; one uploaded since the last sync returns `404`, and `PATCH /photos` can set its position in the meantime.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["set_airbnb_listing_cover_photo"];
         post?: never;
@@ -3853,7 +3853,7 @@ export interface paths {
          *
          *     Validation is against our cached copy of the tour, so a listing whose photos have never synced returns `404` — use `PATCH /photos` (which needs no cache) until the first sync lands.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         put: operations["reorder_airbnb_listing_photos"];
         post?: never;
@@ -4188,7 +4188,7 @@ export interface paths {
          *     | Billing and plan limits | Unchanged | No longer billed, no longer counts toward the cap |
          *     | API access to the listing | Unchanged — you can still read and write it | `403 listing_inactive` until reactivated |
          *     | Reverse it with | `POST /v1/listings/{id}/online` | `PATCH /v1/listings/{id}` `{"active": true}` |
-         *     | Data kept | Yes | Yes, and it keeps syncing |
+         *     | Data kept | Yes | Yes; activating imports anything missing, including the calendar |
          *
          *     Neither one deletes anything, on either side.
          *
@@ -4196,7 +4196,7 @@ export interface paths {
          *
          *     **Booking.com ambiguity is reported, not fanned out.** A listing mapped to more than one active Booking.com property comes back with that item refused (`ambiguous_booking_mapping`) while the Airbnb items still run: closing the wrong property's availability takes real inventory off sale, and taking a listing off Airbnb is not less urgent because its Booking.com mapping is untidy. Name the property with `hotelId` and send it again.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["takeListingOffline"];
         delete?: never;
@@ -4222,7 +4222,7 @@ export interface paths {
          *
          *     **One asymmetry worth planning for.** Taking a listing down passes no billing gate; putting it back up goes through the channel-publish gate. So on a workspace whose subscription has lapsed, `offline` still works and this endpoint answers `402 payment_required` — a listing can be left off the market until billing is sorted out. That refusal is reported as a billing refusal with the action that fixes it, never as a channel error: retrying, or reconnecting the channel, does nothing for it.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["takeListingOnline"];
         delete?: never;
@@ -4662,6 +4662,8 @@ export interface paths {
          *     **VRBO** pushes run through a paced queue — VRBO accepts about 90 calendar writes a minute per account, and only what differs on VRBO is sent — so the `vrbo` entry adds `queue`: whether a push is waiting or running now, and what the last one did (prices and minimum stays changed, blocks, calls, nights still differing).
          *
          *     Future nights only. `problems` lists up to 100 nights per channel; `nightsWithProblems` is always the full count.
+         *
+         *     An Airbnb listing whose calendar was never imported from Airbnb (for example, it was connected while unlisted on Airbnb) reads `never_synced` with `lastSyncAt: null` — never `in_sync`, because nights Repull does not hold cannot be in sync. Activating the listing imports its calendar; so does `POST /v1/connections/{id}/imports` with `scope: "listings"`.
          *
          *     Returns `403 listing_inactive` for an inactive listing.
          */
@@ -5290,11 +5292,11 @@ export interface paths {
          *
          *     **`full`** — the import that runs when an account is first connected, again. Airbnb: listings with their calendars (pricing and availability), reservations, then payouts, reviews and conversations. PMS: listings, reservations and calendars. For an account that has never fully imported, e.g. a first import that never started or stalled. Returns `409 conflict` once the account has been fully imported (everything keeps syncing on its own after that).
          *
-         *     **`listings`** — picks up listings you've added on Airbnb or in your PMS since you connected. Re-reads the connected account's listings now: a new property comes in as a new listing, together with its calendar (pricing and availability), and existing listings are refreshed. On an Airbnb full-access connection Repull is the source of your calendars, so the calendars of listings already in Repull are not re-read from Airbnb; on read-only and messaging connections they are. On a PMS connection, when new properties come in, their reservations are imported too. Nothing else is re-imported. The same import runs on its own once a day for every connected Airbnb and PMS account (on a PMS, new properties only), and when an Airbnb host reconnects. A booking on a PMS property Repull has not imported yet also brings that property in at once.
+         *     **`listings`** — picks up listings you've added on Airbnb or in your PMS since you connected. Re-reads the connected account's listings now: a new property comes in as a new listing, together with its calendar (pricing and availability), and existing listings are refreshed. On an Airbnb full-access connection Repull is the source of your calendars, so for listings already in Repull the nights Repull holds are kept as they are and only the nights it is missing are filled in from Airbnb (for example, the calendar of a listing that was connected while unlisted on Airbnb); on read-only and messaging connections calendars are re-read from Airbnb. On a PMS connection, when new properties come in, their reservations are imported too. Nothing else is re-imported. The same import runs on its own once a day for every connected Airbnb and PMS account (on a PMS, new properties only), and when an Airbnb host reconnects. A booking on a PMS property Repull has not imported yet also brings that property in at once.
          *
          *     With no body, Repull chooses: `full` for an account that has never fully imported, `listings` otherwise.
          *
-         *     New listings obey your plan's active-listing limit: past it they arrive inactive (not billed) and you can activate them with `PATCH /v1/listings/{id}`; on Airbnb an unlisted property also arrives inactive. Existing listings keep their status.
+         *     New listings obey your plan's active-listing limit: past it they arrive inactive (not billed) and you can activate them with `PATCH /v1/listings/{id}`; on Airbnb an unlisted property also arrives inactive. Activating a listing imports anything it is missing, including its calendar. Existing listings keep their status.
          *
          *     Every scope runs in the background (`202`) and is recorded like any other import: follow it on `GET /v1/connections/{id}/imports` (`importId`, when returned, is its id there) or wait for `account.import.completed`. An import no worker picks up within 10 minutes ends `failed` with reason `did_not_start` (and `account.import.failed`); call this again. A new request also replaces such an import itself (`replacedImportId`).
          *
@@ -5349,7 +5351,7 @@ export interface paths {
          *
          *     Pass `refresh=true` to re-read the channels first; otherwise the stored copy is returned (kept current by Airbnb's notifications and a sync every 30 minutes).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["list_listing_promotions"];
         put?: never;
@@ -5361,7 +5363,7 @@ export interface paths {
          *
          *     A request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["create_listing_promotion"];
         delete?: never;
@@ -5383,7 +5385,7 @@ export interface paths {
          *
          *     Airbnb asks partners to show newly available discounts with a “New” badge and to grey out fields a discount does not support rather than hide them; `isNew` and `fields` carry what that needs.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_promotion_catalog"];
         put?: never;
@@ -5407,7 +5409,7 @@ export interface paths {
          * Re-read a listing's promotions now
          * @description Reads the listing's promotions from Airbnb and Booking.com and returns them. Booking.com promotions belong to the property, so the property's other listings are refreshed too. `errors` lists any channel that could not be read.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         post: operations["refresh_listing_promotions"];
         delete?: never;
@@ -5427,7 +5429,7 @@ export interface paths {
          * Get one promotion
          * @description One promotion on the listing.
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_promotion"];
         put?: never;
@@ -5438,7 +5440,7 @@ export interface paths {
          *
          *     A request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         delete: operations["delete_listing_promotion"];
         options?: never;
@@ -5451,7 +5453,7 @@ export interface paths {
          *
          *     A request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).
          *
-         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing keeps syncing, but cannot be read or changed through the API until it is activated.
+         *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         patch: operations["update_listing_promotion"];
         trace?: never;
@@ -9996,7 +9998,7 @@ export interface components {
                  */
                 to?: string | null;
             };
-            /** @description How recently the Airbnb calendar was synced into Repull's copy, as on every Airbnb read. `null` when the property is not on Airbnb. */
+            /** @description How recently the Airbnb calendar was synced into Repull's copy, as on every Airbnb read. `null` when the property is not on Airbnb. When this listing's calendar was never imported from Airbnb (for example, it was connected while unlisted on Airbnb), it reads `stale: true`, `reason: 'never_synced'` and `lastSyncedAt: null` whatever the account's own last sync — Repull holds only the nights written since. Activating the listing, or `POST /v1/connections/{id}/imports` with `scope: "listings"`, imports the missing nights. */
             dataFreshness?: components["schemas"]["AirbnbDataFreshness"] | null;
         };
         /** @description `GET /v1/availability/{propertyId}?source=channel`: the calendar Booking.com holds right now for the listing's room, read live (one Booking.com call per 31 days of the window — Booking.com answers at most 31 days per read). Each day has the same fields as the stored calendar, plus `roomsToSell`, `booked` and one entry per rate plan in `rates`. */
@@ -23202,7 +23204,7 @@ export interface components {
             };
         };
         /**
-         * @description The listing this request addresses — directly, by a channel id, or through data that belongs to it (a reservation, a thread, a review) — is inactive (`error.code = "listing_inactive"`). An inactive listing keeps syncing, so nothing is lost, but it cannot be read, changed, or receive webhooks through the API until it is activated. `listing_ids` names every inactive listing involved; when a request names several listings and any is inactive, nothing is written.
+         * @description The listing this request addresses — directly, by a channel id, or through data that belongs to it (a reservation, a thread, a review) — is inactive (`error.code = "listing_inactive"`). An inactive listing's data is kept, but it cannot be read, changed, or receive webhooks through the API until it is activated. Activating it imports anything it is missing, including its calendar. `listing_ids` names every inactive listing involved; when a request names several listings and any is inactive, nothing is written.
          *
          *     Activate with `PATCH /v1/listings/{id}` and body `{"active": true}`, or several at once with `POST /v1/listings/status`. Active listings count toward the plan's listing limit. Checked after the not-found check, so an id outside this workspace is still a 404.
          */
@@ -23255,7 +23257,7 @@ export interface components {
          *
          *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. There is no setting for this in Airbnb: Repull switches sync on through Airbnb's API, which needs a Full access connection. If the account is connected Read only or with Messaging & reviews, reconnect it with Full access; the import that follows switches every listing on. On a Full access account, `POST /v1/channels/airbnb/listings/{id}` with `{"action": "relist", "airbnbConnectionId": <id>}` switches one listing on. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
          *     - `connection_reauth_required` — Airbnb no longer accepts this connection at all: the host's authorization expired or was revoked, or a token refresh was refused. Reconnect Airbnb at https://repull.dev/dashboard/connections (or `POST /v1/connect/airbnb`), then retry.
-         *     - `listing_inactive` — the listing is inactive. It keeps syncing, but cannot be read or changed through the API until it is activated with `PATCH /v1/listings/{id}` `{"active": true}`.
+         *     - `listing_inactive` — the listing is inactive. Its data is kept, but it cannot be read or changed through the API until it is activated (which imports anything it is missing, including its calendar) with `PATCH /v1/listings/{id}` `{"active": true}`.
          */
         AirbnbWriteForbidden: {
             headers: {
@@ -34510,10 +34512,10 @@ export interface operations {
                             /** @description Calendar pushes to this channel are on. */
                             syncEnabled: boolean;
                             /**
-                             * @description `in_sync` — no future night has a problem; `problems` — see `problems`; `off` — calendar sync is off for this channel.
+                             * @description `in_sync` — no future night has a problem; `problems` — see `problems`; `off` — calendar sync is off for this channel; `never_synced` — Airbnb only: this listing's calendar was never imported from Airbnb (for example, it was connected while unlisted on Airbnb), so Repull holds only the nights written since and `lastSyncAt` is null. Activating the listing, or `POST /v1/connections/{id}/imports` with `scope: "listings"`, imports the missing nights.
                              * @enum {string}
                              */
-                            status: "in_sync" | "problems" | "off";
+                            status: "in_sync" | "problems" | "off" | "never_synced";
                             /**
                              * @description Vrbo only, when Repull turned calendar sync off: Vrbo says another tool (such as a PMS) manages the account's calendar. Absent when the host turned it off.
                              * @enum {string}
