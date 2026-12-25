@@ -3,6 +3,15 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.114 — 2026-12-25
+
+- New: `GET /v1/listings/{id}/settings`
+- New: `PATCH /v1/listings/{id}/settings`
+- `repull.listings.settings`: `get(listingId)`, `update(listingId, body)` for a listing's booking settings on every connected channel (advance notice, booking window, Instant Book, preparation time, check-in, check-out), changed without publishing. New `@repull/types` aliases `ListingSettingsResponse`, `ListingSettingsUpdateRequest`, `ListingSettingsUpdateResponse`.
+- Expedia: `calendar` on Expedia property summaries (`ExpediaPropertyCalendarAccess`) and per-property `properties` on the `account.calendar_access_changed` payload.
+- Updated description of `policies.booking.advanceBooking` on `PUT /v1/listings/{id}/content`.
+- Regenerated from the live spec.
+
 ## 0.2.113 — 2026-12-25
 
 - New: `DELETE /v1/channels/airbnb/listings/{id}/seamless-entry`
