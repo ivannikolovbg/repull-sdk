@@ -106,7 +106,7 @@ export interface paths {
         get: operations["get_availability"];
         /**
          * Set prices, block or unblock dates
-         * @description Writes the calendar for one property AND pushes to every connected channel in the same step. A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.
+         * @description Writes the calendar for one property AND pushes to every connected channel whose sync is on, in the same step. A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.
          *
          *     The fields apply to every date in `dates`; to give nights different values, send one request per group of nights. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com and Vrbo. `maxNights` reaches Airbnb and Booking.com; Vrbo has no per-date maximum stay.
          *
@@ -1000,7 +1000,7 @@ export interface paths {
         head?: never;
         /**
          * Update availability across many properties
-         * @description Applies ONE settings object across up to 500 properties and pushes the result to every connected channel.
+         * @description Applies ONE settings object across up to 500 properties and pushes the result to every connected channel whose sync is on.
          *
          *     Ownership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.
          *
@@ -9972,6 +9972,30 @@ export interface paths {
         patch: operations["update_listing_settings"];
         trace?: never;
     };
+    "/v1/reservations/{id}/virtual-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a reservation's virtual card
+         * @description The one-off virtual card a channel issued to pay for this booking — full number, expiry, security code, holder, the day it can be charged from and the amount — so you can charge it. For bookings the channel collects and pays by virtual card, such as **Expedia Collect**; also Booking.com bookings whose card is stored.
+         *
+         *     `paymentCollection.virtualCard.detailsAvailable` on `GET /v1/reservations/{id}` says beforehand whether a card is here, and `detailsUrl` is this path. The card is read-only and is never sent in webhooks or kept in your request logs.
+         *
+         *     Card details are delivered only to workspaces with **Card access** on (dashboard → Settings → Security; every member needs two-factor authentication): `403 card_access_disabled` otherwise. Returns **404** `not_found` when the reservation is not in this workspace, and **404** `virtual_card_not_found` when it has no card with its full details stored. `403 listing_inactive` when the reservation is on an inactive listing.
+         */
+        get: operations["get_reservation_virtual_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10777,7 +10801,7 @@ export interface components {
                 currency: string | null;
             } | null;
         };
-        /** @description Summary of the virtual card the channel issued to pay the property. The full card number and security code are never returned. A field is `null` when the channel did not share it — a card can be known to exist while its details are not. */
+        /** @description Summary of the virtual card the channel issued to pay the property. The reservation never carries the full card number or security code: when Repull holds them, `detailsAvailable` is `true` and `GET /v1/reservations/{id}/virtual-card` (`detailsUrl`) returns the full card. A field is `null` when the channel did not share it — a card can be known to exist while its details are not. */
         ReservationVirtualCard: {
             /**
              * @description Last 4 digits of the card number.
@@ -10801,6 +10825,16 @@ export interface components {
              * @example 2027-02-28
              */
             expiresOn: string | null;
+            /**
+             * @description `true` when the full card (number, expiry, security code) can be read with `GET /v1/reservations/{id}/virtual-card`.
+             * @example true
+             */
+            detailsAvailable: boolean;
+            /**
+             * @description The path that returns the full card, when `detailsAvailable`. `null` otherwise.
+             * @example /v1/reservations/700501/virtual-card
+             */
+            detailsUrl: string | null;
         };
         /** @description Who collects the guest's payment for this booking. */
         ReservationPaymentCollection: {
@@ -11014,7 +11048,7 @@ export interface components {
              *     ]
              */
             specialRequests?: string[];
-            /** @description Who collects the guest's payment, and the virtual card the channel pays with. Filled for Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; Booking.com does not share the card's details, so a virtual card's fields are `null`). `null` when the channel did not state it. */
+            /** @description Who collects the guest's payment, and the virtual card the channel pays with. Filled for Expedia reservations paid by an Expedia virtual card (Expedia Collect → `channel` with the card's summary; the full card is at `virtualCard.detailsUrl`) and Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; a virtual card's fields are `null` when Booking.com did not share its details). `null` when the channel did not state it. */
             paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
             /** @description Only on `GET /v1/reservations/{id}` (absent on list rows and webhooks): which reservation actions work on it right now, and when the window-bound ones open and close. */
             capabilities?: components["schemas"]["ReservationActionCapabilities"];
@@ -22656,14 +22690,14 @@ export interface components {
             listingIds?: string[];
             /** @description How many dates were written. */
             dates?: number;
-            /** @description Per-channel push outcome. A partial failure is surfaced, not swallowed: "saved locally but the channel rejected it" is precisely the state a caller must know about. */
+            /** @description Per-channel push outcome, always present. The counts cover only the channels the write was sent to. A partial failure is surfaced, not swallowed: "saved locally but the channel rejected it" is precisely the state a caller must know about. A channel with sync off is not listed; `attempted: 0` with an empty `channels` list means the change was saved in Repull but not sent to any channel. */
             synced?: {
                 attempted?: number;
                 succeeded?: number;
                 failed?: number;
                 /** @description Channels whose token has expired — these need reconnecting, not retrying. */
                 authErrors?: number;
-                /** @description One entry per listing per connected channel: which channel took the write and which refused it. */
+                /** @description One entry per listing per channel the write was sent to: which channel took the write and which refused it. A channel whose sync is off is not listed, and neither is an Expedia property whose availability and rates another channel manager holds. */
                 channels?: {
                     listingId?: string;
                     /**
@@ -22674,7 +22708,7 @@ export interface components {
                     /** @description The channel's own id for the listing or room. */
                     channelListingId?: string | null;
                     /**
-                     * @description `accepted`: the channel took the write in this request. `queued` (Vrbo): sent within minutes and read back; `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused it; see `error`.
+                     * @description `accepted`: the channel took the write in this request. `queued` (Vrbo and Expedia): the change is on its way and is read back or pushed shortly after; for Vrbo, `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused the push; see `error`.
                      * @enum {string}
                      */
                     status?: "accepted" | "queued" | "failed";
@@ -64373,6 +64407,139 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    get_reservation_virtual_card: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide. */
+                "X-Account-Id"?: string;
+            };
+            path: {
+                /** @description The Repull reservation id (`id` from `GET /v1/reservations`). */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The virtual card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "reservationId": "700501",
+                     *       "channel": "expedia",
+                     *       "cardNumber": "5555555555554444",
+                     *       "expiry": "03/2027",
+                     *       "cvc": "737",
+                     *       "holder": "Expedia VirtualCard",
+                     *       "brand": "mastercard",
+                     *       "last4": "4444",
+                     *       "activatesOn": "2027-01-10",
+                     *       "expiresOn": "2027-03-31",
+                     *       "amount": 812.4,
+                     *       "currency": "USD",
+                     *       "source": "email"
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The Repull reservation id.
+                         * @example 700501
+                         */
+                        reservationId: string;
+                        /**
+                         * @description The channel that issued the card (e.g. `expedia`).
+                         * @example expedia
+                         */
+                        channel: string | null;
+                        /**
+                         * @description The full card number, digits only.
+                         * @example 5555555555554444
+                         */
+                        cardNumber: string;
+                        /**
+                         * @description Expiry as `MM/YYYY`.
+                         * @example 03/2027
+                         */
+                        expiry: string | null;
+                        /**
+                         * @description The security code. `null` when the channel did not give one.
+                         * @example 737
+                         */
+                        cvc: string | null;
+                        /**
+                         * @description Name on the card, as the channel gives it.
+                         * @example Expedia VirtualCard
+                         */
+                        holder: string | null;
+                        /**
+                         * @description Card brand (e.g. `mastercard`, `visa`).
+                         * @example mastercard
+                         */
+                        brand: string | null;
+                        /**
+                         * @description Last 4 digits of the card number.
+                         * @example 4444
+                         */
+                        last4: string;
+                        /**
+                         * Format: date
+                         * @description First day the card can be charged (YYYY-MM-DD). For Expedia, usually the check-in day.
+                         * @example 2027-01-10
+                         */
+                        activatesOn: string | null;
+                        /**
+                         * Format: date
+                         * @description Last day of the card's expiry month (YYYY-MM-DD).
+                         * @example 2027-03-31
+                         */
+                        expiresOn: string | null;
+                        /**
+                         * @description What the card can be charged for, when known: the balance the channel states, else the booking's payout.
+                         * @example 812.4
+                         */
+                        amount: number | null;
+                        /**
+                         * @description ISO 4217 currency of `amount`.
+                         * @example USD
+                         */
+                        currency: string | null;
+                        /**
+                         * @description Where Repull got the card: `email` (Expedia's booking email), `partner_central` (Expedia Partner Central), `channel` (the channel's booking data).
+                         * @example email
+                         * @enum {string}
+                         */
+                        source: "email" | "partner_central" | "channel";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_access_disabled` — Card access is off for this workspace, so card details are not delivered. `listing_inactive` — the reservation is on an inactive listing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — the reservation is not in this workspace (or not in the `X-Account-Id` account). `virtual_card_not_found` — the reservation has no virtual card with its full details stored. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
         };
     };
 }

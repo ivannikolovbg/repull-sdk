@@ -1627,12 +1627,14 @@
       },
       "ReservationVirtualCard": {
         "type": "object",
-        "description": "Summary of the virtual card the channel issued to pay the property. The full card number and security code are never returned. A field is `null` when the channel did not share it — a card can be known to exist while its details are not.",
+        "description": "Summary of the virtual card the channel issued to pay the property. The reservation never carries the full card number or security code: when Repull holds them, `detailsAvailable` is `true` and `GET /v1/reservations/{id}/virtual-card` (`detailsUrl`) returns the full card. A field is `null` when the channel did not share it — a card can be known to exist while its details are not.",
         "required": [
           "last4",
           "brand",
           "activatesOn",
-          "expiresOn"
+          "expiresOn",
+          "detailsAvailable",
+          "detailsUrl"
         ],
         "properties": {
           "last4": {
@@ -1660,6 +1662,17 @@
             "nullable": true,
             "description": "Last day the card can be charged (YYYY-MM-DD).",
             "example": "2027-02-28"
+          },
+          "detailsAvailable": {
+            "type": "boolean",
+            "description": "`true` when the full card (number, expiry, security code) can be read with `GET /v1/reservations/{id}/virtual-card`.",
+            "example": true
+          },
+          "detailsUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The path that returns the full card, when `detailsAvailable`. `null` otherwise.",
+            "example": "/v1/reservations/700501/virtual-card"
           }
         }
       },
@@ -2055,7 +2068,7 @@
               }
             ],
             "nullable": true,
-            "description": "Who collects the guest's payment, and the virtual card the channel pays with. Filled for Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; Booking.com does not share the card's details, so a virtual card's fields are `null`). `null` when the channel did not state it."
+            "description": "Who collects the guest's payment, and the virtual card the channel pays with. Filled for Expedia reservations paid by an Expedia virtual card (Expedia Collect → `channel` with the card's summary; the full card is at `virtualCard.detailsUrl`) and Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; a virtual card's fields are `null` when Booking.com did not share its details). `null` when the channel did not state it."
           },
           "capabilities": {
             "allOf": [
@@ -26744,7 +26757,7 @@
           },
           "synced": {
             "type": "object",
-            "description": "Per-channel push outcome. A partial failure is surfaced, not swallowed: \"saved locally but the channel rejected it\" is precisely the state a caller must know about.",
+            "description": "Per-channel push outcome, always present. The counts cover only the channels the write was sent to. A partial failure is surfaced, not swallowed: \"saved locally but the channel rejected it\" is precisely the state a caller must know about. A channel with sync off is not listed; `attempted: 0` with an empty `channels` list means the change was saved in Repull but not sent to any channel.",
             "properties": {
               "attempted": {
                 "type": "integer"
@@ -26761,7 +26774,7 @@
               },
               "channels": {
                 "type": "array",
-                "description": "One entry per listing per connected channel: which channel took the write and which refused it.",
+                "description": "One entry per listing per channel the write was sent to: which channel took the write and which refused it. A channel whose sync is off is not listed, and neither is an Expedia property whose availability and rates another channel manager holds.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -26785,7 +26798,7 @@
                         "queued",
                         "failed"
                       ],
-                      "description": "`accepted`: the channel took the write in this request. `queued` (Vrbo): sent within minutes and read back; `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused it; see `error`."
+                      "description": "`accepted`: the channel took the write in this request. `queued` (Vrbo and Expedia): the change is on its way and is read back or pushed shortly after; for Vrbo, `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused the push; see `error`."
                     },
                     "error": {
                       "type": "string",
@@ -31254,7 +31267,7 @@
       "put": {
         "operationId": "updateAvailability",
         "summary": "Set prices, block or unblock dates",
-        "description": "Writes the calendar for one property AND pushes to every connected channel in the same step. A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\nThe fields apply to every date in `dates`; to give nights different values, send one request per group of nights. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com and Vrbo. `maxNights` reaches Airbnb and Booking.com; Vrbo has no per-date maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Airbnb only (`channels: [\"airbnb\"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model), retries once, and answers with `pricingModelSet: \"STANDARD\"` and a `warning`; otherwise the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).\n\n**Vrbo only (`channels: [\"vrbo\"]`).** Queues the change on Vrbo alone — the write `PUT /v1/channels/vrbo/listings/{id}/availability` makes, with the same Vrbo calendar job: `operations[]` (or one change at the top level), each with `dates` or `startDate` + `endDate` and any of `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. Answers `202` with the `jobId` and a `Location` header: `GET /v1/availability/{propertyId}/jobs/{jobId}`. Repull's calendar is not changed, and its next push for those nights sends its own values again. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.",
+        "description": "Writes the calendar for one property AND pushes to every connected channel whose sync is on, in the same step. A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\nThe fields apply to every date in `dates`; to give nights different values, send one request per group of nights. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com and Vrbo. `maxNights` reaches Airbnb and Booking.com; Vrbo has no per-date maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Airbnb only (`channels: [\"airbnb\"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model), retries once, and answers with `pricingModelSet: \"STANDARD\"` and a `warning`; otherwise the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).\n\n**Vrbo only (`channels: [\"vrbo\"]`).** Queues the change on Vrbo alone — the write `PUT /v1/channels/vrbo/listings/{id}/availability` makes, with the same Vrbo calendar job: `operations[]` (or one change at the top level), each with `dates` or `startDate` + `endDate` and any of `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. Answers `202` with the `jobId` and a `Location` header: `GET /v1/availability/{propertyId}/jobs/{jobId}`. Repull's calendar is not changed, and its next push for those nights sends its own values again. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.",
         "tags": [
           "Availability"
         ],
@@ -35374,7 +35387,7 @@
       "patch": {
         "operationId": "batchUpdateAvailability",
         "summary": "Update availability across many properties",
-        "description": "Applies ONE settings object across up to 500 properties and pushes the result to every connected channel.\n\nOwnership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.\n\n**Booking.com rate plans, different values per listing: `items[]`.** Instead of `propertyIds`, send `items: [{ propertyId, ratePlanId, dates, … }]` — each item is the body of `PUT /v1/availability/{propertyId}` with `ratePlanId` — plus an optional top-level `verify`. Items are grouped by Booking.com property and each property gets ONE price write and ONE rooms-to-sell/restrictions write, the same Booking.com requests `PUT /v1/channels/booking/availability` sends for the same updates. Every item is checked and resolved before anything is sent; one bad item refuses the batch, named as `items[i]…`. The answer lists each item (`hotelId`, `roomId`, `applied`, and its positions in that property's `rates` / `availability` reports) and each property's reports under `hotels`.\n\nReturns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
+        "description": "Applies ONE settings object across up to 500 properties and pushes the result to every connected channel whose sync is on.\n\nOwnership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.\n\n**Booking.com rate plans, different values per listing: `items[]`.** Instead of `propertyIds`, send `items: [{ propertyId, ratePlanId, dates, … }]` — each item is the body of `PUT /v1/availability/{propertyId}` with `ratePlanId` — plus an optional top-level `verify`. Items are grouped by Booking.com property and each property gets ONE price write and ONE rooms-to-sell/restrictions write, the same Booking.com requests `PUT /v1/channels/booking/availability` sends for the same updates. Every item is checked and resolved before anything is sent; one bad item refuses the batch, named as `items[i]…`. The answer lists each item (`hotelId`, `roomId`, `applied`, and its positions in that property's `rates` / `availability` reports) and each property's reports under `hotels`.\n\nReturns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
         "tags": [
           "Availability"
         ],
@@ -118758,6 +118771,227 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/reservations/{id}/virtual-card": {
+      "get": {
+        "operationId": "get_reservation_virtual_card",
+        "summary": "Get a reservation's virtual card",
+        "description": "The one-off virtual card a channel issued to pay for this booking — full number, expiry, security code, holder, the day it can be charged from and the amount — so you can charge it. For bookings the channel collects and pays by virtual card, such as **Expedia Collect**; also Booking.com bookings whose card is stored.\n\n`paymentCollection.virtualCard.detailsAvailable` on `GET /v1/reservations/{id}` says beforehand whether a card is here, and `detailsUrl` is this path. The card is read-only and is never sent in webhooks or kept in your request logs.\n\nCard details are delivered only to workspaces with **Card access** on (dashboard → Settings → Security; every member needs two-factor authentication): `403 card_access_disabled` otherwise. Returns **404** `not_found` when the reservation is not in this workspace, and **404** `virtual_card_not_found` when it has no card with its full details stored. `403 listing_inactive` when the reservation is on an inactive listing.",
+        "tags": [
+          "Reservations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The Repull reservation id (`id` from `GET /v1/reservations`)."
+          },
+          {
+            "name": "X-Account-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "126"
+            },
+            "description": "Restrict the request to one connected account (a Repull connection id, `GET /v1/connect` → `id`). A listing or reservation outside that account answers `404 not_found`. Omit it to act workspace-wide."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The virtual card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "The channel's one-off virtual card for this reservation, in full.",
+                  "required": [
+                    "reservationId",
+                    "channel",
+                    "cardNumber",
+                    "expiry",
+                    "cvc",
+                    "holder",
+                    "brand",
+                    "last4",
+                    "activatesOn",
+                    "expiresOn",
+                    "amount",
+                    "currency",
+                    "source"
+                  ],
+                  "properties": {
+                    "reservationId": {
+                      "type": "string",
+                      "description": "The Repull reservation id.",
+                      "example": "700501"
+                    },
+                    "channel": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The channel that issued the card (e.g. `expedia`).",
+                      "example": "expedia"
+                    },
+                    "cardNumber": {
+                      "type": "string",
+                      "description": "The full card number, digits only.",
+                      "example": "5555555555554444"
+                    },
+                    "expiry": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Expiry as `MM/YYYY`.",
+                      "example": "03/2027"
+                    },
+                    "cvc": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The security code. `null` when the channel did not give one.",
+                      "example": "737"
+                    },
+                    "holder": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Name on the card, as the channel gives it.",
+                      "example": "Expedia VirtualCard"
+                    },
+                    "brand": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Card brand (e.g. `mastercard`, `visa`).",
+                      "example": "mastercard"
+                    },
+                    "last4": {
+                      "type": "string",
+                      "description": "Last 4 digits of the card number.",
+                      "example": "4444"
+                    },
+                    "activatesOn": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true,
+                      "description": "First day the card can be charged (YYYY-MM-DD). For Expedia, usually the check-in day.",
+                      "example": "2027-01-10"
+                    },
+                    "expiresOn": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true,
+                      "description": "Last day of the card's expiry month (YYYY-MM-DD).",
+                      "example": "2027-03-31"
+                    },
+                    "amount": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "What the card can be charged for, when known: the balance the channel states, else the booking's payout.",
+                      "example": 812.4
+                    },
+                    "currency": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "ISO 4217 currency of `amount`.",
+                      "example": "USD"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "email",
+                        "partner_central",
+                        "channel"
+                      ],
+                      "description": "Where Repull got the card: `email` (Expedia's booking email), `partner_central` (Expedia Partner Central), `channel` (the channel's booking data).",
+                      "example": "email"
+                    }
+                  }
+                },
+                "example": {
+                  "reservationId": "700501",
+                  "channel": "expedia",
+                  "cardNumber": "5555555555554444",
+                  "expiry": "03/2027",
+                  "cvc": "737",
+                  "holder": "Expedia VirtualCard",
+                  "brand": "mastercard",
+                  "last4": "4444",
+                  "activatesOn": "2027-01-10",
+                  "expiresOn": "2027-03-31",
+                  "amount": 812.4,
+                  "currency": "USD",
+                  "source": "email"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`card_access_disabled` — Card access is off for this workspace, so card details are not delivered. `listing_inactive` — the reservation is on an inactive listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardAccessDisabled": {
+                    "summary": "Card access is off",
+                    "value": {
+                      "error": {
+                        "code": "card_access_disabled",
+                        "message": "Card access is off for this workspace, so card details are not delivered.",
+                        "fix": "Turn on Card access in the dashboard under Settings → Security → Card access (every member of the workspace needs two-factor authentication first), then retry.",
+                        "docs_url": "https://repull.dev/docs/errors/card_access_disabled"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` — the reservation is not in this workspace (or not in the `X-Account-Id` account). `virtual_card_not_found` — the reservation has no virtual card with its full details stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "notFound": {
+                    "summary": "Reservation not in this workspace",
+                    "value": {
+                      "error": {
+                        "code": "not_found",
+                        "message": "Reservation 700501 not found."
+                      }
+                    }
+                  },
+                  "noCard": {
+                    "summary": "No virtual card on the reservation",
+                    "value": {
+                      "error": {
+                        "code": "virtual_card_not_found",
+                        "message": "Reservation 700501 has no virtual card with its full details stored.",
+                        "fix": "Only bookings the channel pays with a virtual card have one (for example Expedia Collect). `paymentCollection.virtualCard.detailsAvailable` on `GET /v1/reservations/{id}` says beforehand. An Expedia card usually arrives with the booking email or shortly after; read again later.",
+                        "docs_url": "https://repull.dev/docs/reservations/virtual-cards"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
