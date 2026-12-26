@@ -3,6 +3,11 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.116 — 2026-12-26
+
+- New: `GET /v1/reservations/{id}/virtual-card`
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.115 — 2026-12-26
 
 - Regenerated from the live spec (automated spec refresh).
