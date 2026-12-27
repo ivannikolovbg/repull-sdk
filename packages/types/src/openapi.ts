@@ -22695,9 +22695,11 @@ export interface components {
                 attempted?: number;
                 succeeded?: number;
                 failed?: number;
+                /** @description Connected PMSs the write was not sent to (listed in `channels` with `status: "skipped"` and the reason). */
+                skipped?: number;
                 /** @description Channels whose token has expired — these need reconnecting, not retrying. */
                 authErrors?: number;
-                /** @description One entry per listing per channel the write was sent to: which channel took the write and which refused it. A channel whose sync is off is not listed, and neither is an Expedia property whose availability and rates another channel manager holds. */
+                /** @description One entry per listing per channel the write was sent to: which channel took the write and which refused it — plus each connected PMS the write was not sent to, as `skipped` with the reason. A channel whose sync is off is not listed, and neither is an Expedia property whose availability and rates another channel manager holds. */
                 channels?: {
                     listingId?: string;
                     /**
@@ -22708,13 +22710,18 @@ export interface components {
                     /** @description The channel's own id for the listing or room. */
                     channelListingId?: string | null;
                     /**
-                     * @description `accepted`: the channel took the write in this request. `queued` (Vrbo and Expedia): the change is on its way and is read back or pushed shortly after; for Vrbo, `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused the push; see `error`.
+                     * @description `accepted`: the channel took the write in this request. `queued` (Vrbo and Expedia): the change is on its way and is read back or pushed shortly after; for Vrbo, `GET /v1/listings/{id}/calendar-sync` shows the outcome. `failed`: the channel refused the push; see `error`. `skipped`: a connected PMS (Guesty, Hostaway, …) the write was not sent to; `skipReason` and `error` say why. Not counted in `attempted` or `failed`.
                      * @enum {string}
                      */
-                    status?: "accepted" | "queued" | "failed";
+                    status?: "accepted" | "queued" | "failed" | "skipped";
                     error?: string | null;
                     /** @description True when the channel's authorization has expired: reconnect, don't retry. */
                     authError?: boolean;
+                    /**
+                     * @description `skipped` only. `pms_write_policy_off`: the PMS connection's calendar write policy is off for what the write set (turn it on with `PATCH /v1/connect/{provider}/write-policy`). `pms_calendar_write_unsupported`: the PMS's API takes no calendar changes. `pms_link_inactive`: the listing is inactive (archived or unlisted) in the PMS.
+                     * @enum {string}
+                     */
+                    skipReason?: "pms_write_policy_off" | "pms_calendar_write_unsupported" | "pms_link_inactive";
                     /**
                      * @description FX conversion on: the channel's currency the price was sent in. Absent when no conversion happened.
                      * @example EUR
@@ -35526,10 +35533,10 @@ export interface operations {
                              */
                             status: "in_sync" | "problems" | "off" | "never_synced";
                             /**
-                             * @description Vrbo only, when Repull turned calendar sync off: Vrbo says another tool (such as a PMS) manages the account's calendar. Absent when the host turned it off.
+                             * @description Why the channel is `off` when the host did not switch it off. `calendar_managed_elsewhere` (Vrbo): Vrbo says another tool (such as a PMS) manages the account's calendar. For a connected PMS (Guesty, Hostaway, …), Repull sends it no calendar changes: `pms_write_policy_off` — every calendar switch of the connection's write policy is off (turn them on with `PATCH /v1/connect/{provider}/write-policy`); `pms_calendar_write_unsupported` — the PMS's API takes no calendar changes; `pms_link_inactive` — the listing is inactive (archived or unlisted) in the PMS. Absent when the host turned sync off.
                              * @enum {string}
                              */
-                            offReason?: "calendar_managed_elsewhere";
+                            offReason?: "calendar_managed_elsewhere" | "pms_write_policy_off" | "pms_calendar_write_unsupported" | "pms_link_inactive";
                             /**
                              * Format: uri
                              * @description Explains `offReason` and how to turn calendar sync back on.
