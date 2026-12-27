@@ -3268,14 +3268,14 @@ export interface paths {
         };
         /**
          * Get pricing strategy
-         * @description Returns the strategy that constrains how the Atlas pricing model behaves for this listing. If no strategy row exists yet, returns sane defaults flagged with `isDefault: true`.
+         * @description Returns the strategy that constrains how the Atlas pricing model behaves for this listing. If no strategy is saved yet, returns `200` with the defaults flagged `isDefault: true` — a listing without a strategy is never a 404. Returns `404 not_found` only when the listing does not exist or is not yours.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_pricing_strategy"];
         /**
          * Update pricing strategy
-         * @description Upserts the strategy on `(listing_id, customer_id)` — repeated PUTs are idempotent. Send only the fields you want to change; omitted fields take server-side defaults.
+         * @description Saves the strategy for this listing — repeated PUTs are idempotent. Send only the fields you want to change; fields you leave out keep their saved value (or the default, on the first save). Returns `422 invalid_params` when a value is outside the schema (for example a `mode` other than `recommend` or `auto`), and nothing is saved. Returns `404 not_found` when the listing does not exist or is not yours.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -31184,6 +31184,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
         };
     };
     update_listing_pricing_strategy: {
@@ -31212,7 +31213,10 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     bulkApplyPricing: {

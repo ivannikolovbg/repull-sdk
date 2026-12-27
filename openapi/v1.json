@@ -44605,7 +44605,7 @@
       "get": {
         "operationId": "get_listing_pricing_strategy",
         "summary": "Get pricing strategy",
-        "description": "Returns the strategy that constrains how the Atlas pricing model behaves for this listing. If no strategy row exists yet, returns sane defaults flagged with `isDefault: true`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Returns the strategy that constrains how the Atlas pricing model behaves for this listing. If no strategy is saved yet, returns `200` with the defaults flagged `isDefault: true` — a listing without a strategy is never a 404. Returns `404 not_found` only when the listing does not exist or is not yours.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Pricing"
         ],
@@ -44635,13 +44635,16 @@
           },
           "403": {
             "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       },
       "put": {
         "operationId": "update_listing_pricing_strategy",
         "summary": "Update pricing strategy",
-        "description": "Upserts the strategy on `(listing_id, customer_id)` — repeated PUTs are idempotent. Send only the fields you want to change; omitted fields take server-side defaults.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Saves the strategy for this listing — repeated PUTs are idempotent. Send only the fields you want to change; fields you leave out keep their saved value (or the default, on the first save). Returns `422 invalid_params` when a value is outside the schema (for example a `mode` other than `recommend` or `auto`), and nothing is saved. Returns `404 not_found` when the listing does not exist or is not yours.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Pricing"
         ],
@@ -44681,8 +44684,17 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "403": {
             "$ref": "#/components/responses/ListingInactive"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
