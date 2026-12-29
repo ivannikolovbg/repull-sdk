@@ -1433,7 +1433,7 @@ export interface paths {
         get: operations["get_airbnb_listing"];
         put?: never;
         /**
-         * Listing action (delete/push/publish/unlist/relist)
+         * Listing action (delete/push/publish/unlist/relist/set_sync_category)
          * @description Apply a state action to a listing by id. The path `id` is the canonical Repull listing id.
          *
          *     **`delete` here never touches Airbnb. Read this before you call it.**
@@ -1458,9 +1458,11 @@ export interface paths {
          *
          *     `push` / `publish` push the listing's content to Airbnb via the same host-side sync orchestrator as `POST /v1/listings/{id}/publish/airbnb` — pass `airbnbConnectionId` to update an already-mapped Airbnb listing, or `hostId` to create + publish a new one under that host. `force` re-pushes every field, ignoring dirty-field tracking. The result is per-section: see `AirbnbPublishResult`.
          *
+         *     `set_sync_category` switches what Airbnb lets Repull manage on the listing: `{ "action": "set_sync_category", "syncCategory": "sync_all" }` (content, rates and availability) or `"sync_rates_and_availability"` (rates and availability only; the host edits content on Airbnb). Airbnb may refuse `sync_rates_and_availability`: on a tested listing it answered `synchronization_category must be one of [sync_all, none]`, returned as `422 airbnb_rejected`, and the listing kept its category; `sync_all` is the switch that works. `none` is not offered: it would stop API management of the listing. Repull sends the switch to Airbnb, reads the listing back, and returns and stores the category Airbnb reports, so `GET /v1/channels/airbnb/listings/{id}` shows it right away. If Airbnb accepts the call but the read-back still shows the old category, the answer is `422 airbnb_rejected`. `none` (disconnect) is not offered: a listing in `none` refuses every API write. `airbnbConnectionId` is optional (defaults to the primary connection). Needs a Full access Airbnb connection: Read only and Messaging & reviews connections get `403 insufficient_access` and nothing is sent. Some listings accept only `sync_all`; Airbnb refusing the value is `422 airbnb_rejected` with its reason, and the listing keeps its category.
+         *
          *     Any other action (e.g. `pull`) returns a structured 422 naming the supported actions.
          *
-         *     Returns `403 listing_inactive` for `push`/`publish`/`unlist`/`relist` when the listing is inactive. `delete` (deactivation) is always accepted.
+         *     Returns `403 listing_inactive` for `push`/`publish`/`unlist`/`relist`/`set_sync_category` when the listing is inactive. `delete` (deactivation) is always accepted.
          */
         post: operations["airbnb_listing_action"];
         delete?: never;
@@ -1504,7 +1506,9 @@ export interface paths {
         };
         /**
          * Get Airbnb pricing
-         * @description Read the current pricing config (base price, weekend uplift, length-of-stay discounts, smart-pricing bounds) for an Airbnb listing.
+         * @description Repull's stored copy of the listing's Airbnb pricing: `model`, `pricing` (base and weekend price, guests included, extra-person price, service-fee split, `standardFees`, taxes and the default pricing rules: length of stay, last minute, early bird), and the same `fees` and `taxes` as `GET …/fees` and `GET …/taxes`. Every key is camelCase, like every Repull response. Check `dataFreshness`; `POST /v1/listings/{id}/pull/airbnb` refreshes the copy.
+         *
+         *     **Units:** prices (`defaultDailyPrice`, `weekendPrice`, `pricePerExtraPerson`) are decimal strings in plain units of `listingCurrency`. Fees: Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%). Writes (`PUT …/pricing` `type: "fees"`, `PUT …/fees`) take the same units.
          *
          *     `model` is the listing's Airbnb pricing-and-availability model: `{ modelType, inModelTransition, updatedAt }`, where `modelType` is `STANDARD`, `LOS_RECORD` or `RATE_PLAN` (null when Airbnb has none set) and `inModelTransition` is true while Airbnb moves the listing between models. It is kept current by `PUT .../pricing` `type: "model"`, by `POST /v1/listings/{id}/pull/airbnb` and by the Airbnb import. When Repull has not stored it yet, a Full access connection reads it from Airbnb once; `model` is `null` when the model is not known.
          *
@@ -1760,7 +1764,7 @@ export interface paths {
          *
          *     - `accept` — accept a pending booking request.
          *     - `decline` — decline a pending booking request. Requires `reason` (one of Airbnb's decline reasons) and `message` (sent to the guest, at most 500 characters).
-         *     - `cancel` — cancel a confirmed booking as the host. Requires `reason` (one of Airbnb's host-cancellation reasons). **Host cancellations carry Airbnb penalties.**
+         *     - `cancel` — **deprecated: use `POST /v1/reservations/{id}/cancel` with `reasonCode`** (and `dryRun` to preview). This action now runs that same path and answers in its shape. Requires `reason` (one of Airbnb's host-cancellation reasons). **Host cancellations carry Airbnb penalties.**
          *
          *     The body is validated before anything reaches Airbnb; unknown fields are refused. There is no `pre-approve` action: a pre-approval answers an inquiry, which has no confirmation code — use `POST /v1/conversations/{id}/pre-approval`. For accept/decline, `POST /v1/reservations/{id}/accept` and `/decline` do the same by Repull id and keep the reservation in Repull in sync.
          *
@@ -1941,7 +1945,7 @@ export interface paths {
         put?: never;
         /**
          * Accept Airbnb alteration
-         * @description Accept a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to approve the proposed date / guest-count / price change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required.
+         * @description Accept a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to approve the proposed date / guest-count / price change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back answered right away.
          *
          *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -1963,7 +1967,7 @@ export interface paths {
         put?: never;
         /**
          * Decline Airbnb alteration
-         * @description Decline a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to reject the proposed change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required.
+         * @description Decline a pending Airbnb reservation alteration. **Write-side** — calls Airbnb upstream (`respondToAlteration`) to reject the proposed change. Requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back answered right away.
          *
          *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -2246,7 +2250,7 @@ export interface paths {
         };
         /**
          * List Airbnb rooms
-         * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds`. **Pure DB read** from `listings_airbnb_rooms` + `listings_airbnb_beds`. Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds` and its fixtures in `roomAmenities`. Bathrooms come as `full_bathroom` or `half_bathroom`, the outside of the home as `exterior`. **Pure DB read** of Repull's copy. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -2359,7 +2363,7 @@ export interface paths {
          * List listings
          * @description Cursor-paginated list of listings owned by the authenticated workspace. Use `pagination.nextCursor` from one response as the `cursor` query param of the next request to walk the full set. `?offset=` is also accepted as a first-class alias for shallow paging (0..10000) — see the `offset` parameter below. Mutually exclusive with `cursor`. Filters: `q` (substring on name/street/city), `status`, `channel`.
          *
-         *     **Optional expansions:** Pass `?include=content` to enrich each row with the rich content slab (summary, description, space, house rules, etc. — sourced from `listings_descriptions` for the `en` locale). Pass `?include=details` for the structural slab (bedrooms, bathrooms, person capacity, check-in window, wifi, house manual, etc.). Both default to `null` per row when the underlying `listings_descriptions` / `listings_details` row is missing — distinct from the field being absent (which signals the expansion was not requested). Pass `?include=thumbnail` to guarantee `thumbnailUrl` on every returned row — including the reduced inactive ones. Pass `rooms`, `policies`, `rules`, `pricing`, `fees`, `taxes` or `photos` for the same sections as `GET /v1/listings/{id}`, loaded for the whole page in one go. Combine comma-separated, e.g. `?include=content,thumbnail`. The default response stays lean; consumers must opt in.
+         *     **Optional expansions:** Pass `?include=content` to enrich each row with the rich content slab (summary, description, space, house rules, etc. — sourced from `listings_descriptions` for the `en` locale). Pass `?include=details` for the structural slab (bedrooms, bathrooms, person capacity, check-in window, wifi, house manual, etc.). For an Airbnb listing that has no content of its own yet (imported, never pulled), these and `rooms`, `policies`, `rules`, `pricing`, `photos` are filled from its Airbnb copy, in the same shape. Both default to `null` per row when neither copy has them — distinct from the field being absent (which signals the expansion was not requested). Pass `?include=thumbnail` to guarantee `thumbnailUrl` on every returned row — including the reduced inactive ones. Pass `rooms`, `policies`, `rules`, `pricing`, `fees`, `taxes` or `photos` for the same sections as `GET /v1/listings/{id}`, loaded for the whole page in one go. Combine comma-separated, e.g. `?include=content,thumbnail`. The default response stays lean; consumers must opt in.
          *
          *     **Inactive listings:** by default only active listings are returned. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated (activating it imports anything it is missing, including its calendar), so when `status` asks for inactive ones they carry only `id`, `name`, `status` and `channels` — enough to choose what to activate with `PATCH /v1/listings/{id}`. The `content` and `details` expansions are not applied to them. `?include=thumbnail` is the one exception: it adds `thumbnailUrl` to an inactive row so a single request can render an active/inactive selection screen with pictures, instead of one follow-up call per listing (which an inactive listing would answer with `403 listing_inactive` anyway).
          */
@@ -2388,6 +2392,10 @@ export interface paths {
          * @description Fetch a single listing by id. Returns the same shape as one element of the `GET /v1/listings` response, so you can bind the result to the same model. Cross-tenant access (a listing that belongs to a different workspace) returns 404 — never 403, never reveals the listing's existence.
          *
          *     **Optional expansions:** Pass `?include=amenities` to enrich the response with the listing's amenity rows (`[]` when the listing has none). Pass `?include=content` for the rich content slab (summary, description, space, house rules, etc. — sourced from `listings_descriptions` for the `en` locale; `null` when no row is stored). Pass `?include=details` for the structural slab (bedrooms, bathrooms, person capacity, check-in window, wifi, house manual, etc.; `null` when no row is stored). Pass `?include=rooms` for rooms and beds, `policies` for cancellation, house rules, check-in/out and guest rules, `rules` for stay rules (min/max nights, booking window, notice, preparation time), `pricing` for standing prices and discounts, `fees` and `taxes` for every fee and tax in one shape whatever channel or PMS the listing comes from, and `photos`. Combine comma-separated, e.g. `?include=content,details,rooms,policies,pricing,fees,taxes`. The default response stays lean; consumers must opt in.
+         *
+         *     **Airbnb listings:** a section the listing has no copy of its own for (an imported listing that was never pulled) is filled from its Airbnb copy — the same values `GET /v1/channels/airbnb/listings/{id}/details`, `/descriptions`, `/rooms`, `/photos`, `/booking-settings` and `/pricing` return — in the same shape as any other listing. `POST /v1/listings/{id}/pull/airbnb` makes it the listing's own copy. Airbnb listings also carry `airbnbStanding` (Guest Favorite, quality score, Superhost) and `airbnbAccess.accounts[].isSuperhost`.
+         *
+         *     **Channel listing ids:** `{id}` is the Repull listing id. A channel's own listing id (e.g. an Airbnb listing number) returns `422 invalid_params`; when it is one of this workspace's listings, `message` names its Repull id and `did_you_mean` is the same path with that id.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -3253,7 +3261,20 @@ export interface paths {
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
         get: operations["get_listing_pricing"];
-        put?: never;
+        /**
+         * Apply or remove seasonal rule groups on a listing
+         * @description Apply Airbnb seasonal rule groups to the listing over date ranges, or remove them. `type` is `seasonal_rules`, the only type this method writes.
+         *
+         *     - `assignments`: `[{ ruleGroupId, startDate, endDate }]` — the group applies on those dates (inclusive).
+         *     - `removals`: `[{ startDate, endDate }]` — no group on those dates. This is also how an assignment is shortened.
+         *
+         *     Airbnb keeps one group per listing per date: a group applied over dates that already have one replaces it. Assignments are sent first, then removals, in the order given. Standard or LOS groups are picked from the listing's Airbnb pricing model; a listing on rate plans is `422`. The answer is the timeline read back from Airbnb. If Airbnb refuses an entry, the entries before it stay applied and the error says how many (`applied` and `total` on the error).
+         *
+         *     Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        put: operations["update_listing_pricing"];
         /**
          * Apply or decline pricing recommendations
          * @description Apply: writes the recommended price to the listing's calendar for the given dates and triggers the platform fan-out (Airbnb / Booking.com / VRBO). Decline: marks the recommendation as `declined` so it stops surfacing — the model can re-recommend on the next training cycle.
@@ -3723,9 +3744,9 @@ export interface paths {
          * Cancel Airbnb alteration
          * @description Withdraw an alteration you proposed, before the other side has answered it. **Write-side** — calls Airbnb upstream (`respondToAlteration` with status `canceled`). Use this when you sent the wrong dates, guest count, price or listing: the alteration stops being pending instead of sitting there until the guest acts on it.
          *
-         *     This is the third of Airbnb's three answers to a pending alteration, alongside `accept` and `decline`, and behaves identically to them: requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required.
+         *     This is the third of Airbnb's three answers to a pending alteration, alongside `accept` and `decline`, and behaves identically to them: requires a connected Airbnb host for the workspace (else `404 no_connection`) and that the alteration id belongs to a reservation in your workspace (else `404 not_found`). No request body is required. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back answered right away.
          *
-         *     Airbnb decides whether an alteration can still be withdrawn — one that has already been accepted or declined is refused upstream, and Airbnb's own reason comes back in `message`.
+         *     Only an alteration you proposed can be withdrawn: one the guest proposed is refused before Airbnb (`422 airbnb_rejected`, `reason: not_host_proposal`) — decline it instead. One already answered is `422 airbnb_rejected` with `reason: alteration_not_pending`. Otherwise Airbnb decides, and its own reason comes back in `message`.
          *
          *     Returns `403 listing_inactive` when the listing this resolves to is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -3777,7 +3798,9 @@ export interface paths {
         };
         /**
          * Get Airbnb booking settings
-         * @description Read how an Airbnb listing takes bookings and what happens when a guest cancels: booking mode, Instant Book state, the good-track-record requirement, check-in/check-out times, advance notice, preparation time, booking window, the short-stay and long-stay cancellation policies, and the non-refundable option.
+         * @description Read how an Airbnb listing takes bookings and what happens when a guest cancels: booking mode, Instant Book state, the good-track-record requirement, check-in/check-out times, advance notice, preparation time, booking window, the short-stay and long-stay cancellation policies with the policies Airbnb lets the listing use (`cancellation.eligiblePolicies`), the non-refundable option, and the guest controls (children, infants, pets, smoking, events).
+         *
+         *     **Cancellation policies by Airbnb id.** `cancellation.shortStayPolicyId` is Airbnb's id (`CANCEL_FIRM_14`) and `shortStayPolicy` Repull's short name for it. Airbnb's Limited is `limited` (CANCEL_FIRM_14) and its Firm is `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD).
          *
          *     **This is Repull's stored copy, not a live call to Airbnb.** Values come from the local Airbnb mirror that the sync workers fill, so the response always carries `dataFreshness` — check `dataFreshness.stale` (and `dataFreshness.accounts[]` when the workspace has several Airbnb accounts) before treating a value as current.
          *
@@ -3799,6 +3822,10 @@ export interface paths {
          *     **Two groups, applied in order.** Instant Book, check-in/out and the cancellation fields go to Airbnb's booking-settings resource. Advance notice, preparation time and booking window go to Airbnb's availability rules — Airbnb replaces that whole document, so Repull reads the current rules first and merges your change onto them, which is why setting a preparation time does not blank the listing's min/max nights. The response's `applied` array names the groups that were written.
          *
          *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId` is set), Airbnb ignores a listing-level change of `instantBook`, `checkIn`, `checkOut` and `cancellation` (both policies and the non-refundable option), so Repull writes those to the property — **the change reaches every room of the property** — and the stay rules (`advanceNotice`, `preparationTime`, `bookingWindow`) to this listing. `appliedTo` says which went where. The property only accepts the cancellation policies it is eligible for: any other is a `422 invalid_params` with `valid_values`, and nothing is written.
+         *
+         *     **Cancellation policies.** `cancellation.shortStayPolicy` takes a short name (`flexible`, `moderate`, `limited`, `firm`, `strict`, `super_strict`) or Airbnb's id (`CANCEL_FIRM_14`). Before writing, Repull reads the policies Airbnb lets the listing use; any other policy is `422 invalid_params` with `field`, `valid_values` (the eligible ids) and a `fix` naming them, and nothing is written. `strict` and `super_strict` are deprecated by Airbnb and accepted only where the listing is still eligible for them. Before Dec 2026 Repull sent `firm` as CANCEL_FIRM_14, which is Airbnb's Limited; `firm` is now Airbnb's Firm, CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD.
+         *
+         *     **Guest controls.** `guestControls` sets whether the place suits children and infants and allows pets, smoking and events: `{"guestControls": {"allowsPets": true}}`. The ones you leave out keep their value.
          *
          *     **Non-refundable is a percentage here, a factor on Airbnb.** Airbnb stores `non_refundable_price_factor` between 0.7 and 1.0; send `cancellation.nonRefundable.discountPercent` (0-30) and Repull converts — 10% becomes 0.9. `enabled: false` sets the factor to 1.0.
          *
@@ -3884,7 +3911,7 @@ export interface paths {
         };
         /**
          * Get Airbnb listing details
-         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity — plus the check-in method (`checkInOption`), the host-only internal name (`listingNickname`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb has locked from API updates on this listing**.
+         * @description What kind of property Airbnb thinks this is — property type group and category, room type, capacity, bedrooms, beds, bathrooms — plus the check-in method (`checkInOption`), the Wi-Fi network and password guests see (`wifiNetwork`, `wifiPassword`), the house manual (`houseManual`), the host-only internal name (`listingNickname`), whether the listing is live (`hasAvailability`), and **`lockedFields`: the attributes Airbnb has locked from API updates on this listing**.
          *
          *     **Pure DB read** from the local mirror, one entry per Airbnb connection.
          *
@@ -3894,8 +3921,8 @@ export interface paths {
          */
         get: operations["getAirbnbListingDetails"];
         /**
-         * Update property type, quiet hours, check-in method, house manual, directions, Wi-Fi or nickname
-         * @description Change what kind of property the Airbnb listing is, when its quiet hours are, how the guest gets in (`check_in_option.instruction` is the arrival instructions), the house manual, directions to the property, the Wi-Fi network and password, or the listing nickname (`listing_nickname`: the internal name only the host sees in Airbnb, never shown to guests; 1-40 characters). Partial: only the fields you send are written. At least one required; an unknown field is refused by name rather than dropped.
+         * Update property type, quiet hours, check-in method, capacity, bedrooms, beds, bathrooms, house manual, directions, Wi-Fi or nickname
+         * @description Change what kind of property the Airbnb listing is, how many guests it sleeps (`person_capacity`) and its `bedrooms`, `beds` and `bathrooms` (in halves: 1.5), when its quiet hours are, how the guest gets in (`check_in_option.instruction` is the arrival instructions), the house manual, directions to the property, the Wi-Fi network and password, or the listing nickname (`listing_nickname`: the internal name only the host sees in Airbnb, never shown to guests; 1-40 characters). Partial: only the fields you send are written. At least one required; an unknown field is refused by name rather than dropped.
          *
          *     This is the UPDATE path for fields that previously had none. `POST /v1/listings` accepts a `propertyType` when a listing is CREATED and nothing could change it afterwards, so a listing mis-typed at import stayed mis-typed; the check-in method was mirrored and never exposed at all.
          *
@@ -3905,7 +3932,7 @@ export interface paths {
          *
          *     Send `Idempotency-Key` to make a retry safe.
          *
-         *     A nickname Airbnb accepted is also saved to Repull’s copy, so `GET …/details` returns it as `listingNickname` straight away.
+         *     Every field Airbnb accepted is also saved to Repull’s copy, as Airbnb reads it back, so `GET …/details` returns it straight away: `listingNickname`, `personCapacity`, `bedrooms`, `beds`, `bathrooms`, `wifiNetwork`, `wifiPassword`, `houseManual` and the property and room type.
          *
          *     **Grouped listings (Airbnb properties).** When Airbnb has grouped the listing into a property (`airbnbPropertyId`), `house_manual` and `directions` belong to the property: Repull writes them there, so they apply to **every room** of it, and the other fields to this listing. `appliedTo` says which went where.
          */
@@ -4160,9 +4187,11 @@ export interface paths {
          * Decline a booking request
          * @description Decline a pending Airbnb, Vrbo or Booking.com booking request (a reservation with status `pending`; find them with `GET /v1/reservations?status=pending`).
          *
-         *     `reason` must be one of Airbnb’s own decline reasons. `message` is required: the channel sends it to the guest with the decline (Airbnb: at most 500 characters; Vrbo: 250; Booking.com: as a message in the request’s conversation). It is not defaulted — a canned message would put words in your mouth.
+         *     `reason` is one of Airbnb’s own decline reasons — `dates_not_available`, `not_a_good_fit`, `waiting_for_better_reservation`, `not_comfortable` — or one of the older values (`listing_not_ready`, `different_dates_needed`, `spam`, `other`), which are still accepted and sent to Airbnb as the nearest of Airbnb’s (see `reason`). `message` is required: the channel sends it to the guest with the decline (Airbnb: at most 500 characters; Vrbo: 250; Booking.com: as a message in the request’s conversation). It is not defaulted — a canned message would put words in your mouth.
          *
-         *     **Booking.com** takes the same reasons, each sent as Booking’s own rejection reason: `dates_not_available` and `different_dates_needed` → `DATES_NOT_AVAILABLE`; `listing_not_ready` → `POLICY_DONT_FIT_NEEDS`; `not_comfortable` and `spam` → `NOT_COMFORTABLE`; `other` → `MISSING_INFORMATION`. Booking.com’s rejection carries no text to the guest, so `message` is posted to the guest in the request’s conversation. Official Booking.com connection only (an Extranet login cannot answer requests), and the host must see Booking.com’s non-discrimination notice when declining — see `POST /v1/reservations/{id}/accept`.
+         *     **Airbnb** also takes an optional private note, `messageToAirbnb` (at most 500 characters). Airbnb sees it; the guest never does. It is refused on other channels rather than dropped.
+         *
+         *     **Booking.com** takes the same reasons, each sent as Booking’s own rejection reason: `dates_not_available` and `different_dates_needed` → `DATES_NOT_AVAILABLE`; `not_a_good_fit`, `waiting_for_better_reservation` and `listing_not_ready` → `POLICY_DONT_FIT_NEEDS`; `not_comfortable` and `spam` → `NOT_COMFORTABLE`; `other` → `MISSING_INFORMATION`. Booking.com’s rejection carries no text to the guest, so `message` is posted to the guest in the request’s conversation. Official Booking.com connection only (an Extranet login cannot answer requests), and the host must see Booking.com’s non-discrimination notice when declining — see `POST /v1/reservations/{id}/accept`.
          *
          *     **Vrbo** has its own decline reasons: `dates_not_available` is sent as Vrbo’s “dates unavailable” (and blocks the dates, as Vrbo does); any other reason is refused with `422 invalid_params` pointing at `POST /v1/channels/vrbo/reservations/{code}`, which takes Vrbo’s reasons directly.
          *
@@ -4578,6 +4607,8 @@ export interface paths {
          *     - **A booking managed in a connected PMS** (Mews, Cloudbeds, Hostaway, Guesty, Beds24, BookingSync, Lodgify, Smoobu, Hospitable, iGMS): cancelled in the PMS, then read back, so Repull and the PMS agree. No cancellation fee is charged. Lodgify *declines* the booking rather than deleting it. **OwnerRez's API cannot cancel** — `422 pms_write_unsupported`; cancel it in OwnerRez. `GET /v1/listings/{id}` → `capabilities.reservations.cancel` says which applies.
          *     - **Direct, website or owner bookings**: cancelled in Repull — the nights are released and `reservation.cancelled` fires.
          *     - **A channel booking** (Airbnb, Booking.com, Vrbo, tiket.com and every other channel), including one that came in through a PMS: `409 reservation_owned_by_channel`. Cancel it on the channel; the cancellation reaches Repull with the next sync.
+         *     - **An Airbnb booking with `reasonCode`** (Airbnb connected directly, full access): cancelled **on Airbnb, as the host**, with that reason (`calendar_conflict`, `maintenance_issue`, `unable_to_host`, `other`). **Airbnb’s host cancellation penalties apply.** Only a confirmed booking can be cancelled this way (a pending request is declined: `POST /v1/reservations/{id}/decline`). Airbnb confirms by notification: the reservation reads `cancelled` and `reservation.cancelled` fires when it lands. The response says `cancelledIn: "airbnb"`, `status: "cancellation_requested"` and `channelCancelled: true` (a read right after still shows the booking until Airbnb's notification lands). Other channels with `reasonCode`: `422 channel_not_supported`. Without `reasonCode` nothing changes from the rules above.
+         *     - **`"dryRun": true`** changes nothing anywhere. It answers where the reservation would be cancelled (`wouldCancelIn`: `airbnb`, `pms` or `repull`) or the refusal the real call would get (`refusal`), the cancellation policy, and `payoutAtStake` — what the booking pays you now (Airbnb: from Airbnb’s current pricing snapshot). `hostPenalty` is always `null`: Airbnb does not preview the host cancellation penalty.
          *     - **A channel booking with `"scope": "repull"`** (any channel connected directly: Airbnb, Booking.com, Vrbo, tiket.com and every other channel): cancelled **in Repull only**. For a guest who asked to cancel when the channel has not processed it yet. The nights reopen on your **other** channels; the booking stays on its own channel (which keeps those nights closed) until the channel cancels it. Later syncs that still show the booking as confirmed do not bring it back. `reservation.cancelled` fires with `cancelledIn: "repull"`; when the channel cancels it too, one more `reservation.cancelled` fires with `cancelledIn: "channel"` and the nights open on that channel as well. `channelBooking` in the response says where the nights were released. Changed your mind, or the guest kept the stay? `POST /v1/reservations/{id}/confirm` reinstates it. Not available for a channel booking that came in through a PMS (the PMS runs those channels' availability), nor for a block imported from an iCal feed (Repull cannot tell which channel holds it).
          *
          *     Cancelling an already-cancelled reservation is not an error: the response carries `alreadyCancelled: true`.
@@ -7056,7 +7087,7 @@ export interface paths {
         };
         /**
          * Get the Airbnb cancellation policy
-         * @description The short-stay and long-stay cancellation policies and the non-refundable option — the same section as `GET /v1/channels/vrbo/listings/{id}/cancellation`, and the `cancellation` of `GET …/booking-settings`. **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
+         * @description The short-stay and long-stay cancellation policies, the non-refundable option, and the policies Airbnb lets this listing use (`eligiblePolicies`) — the same section as `GET /v1/channels/vrbo/listings/{id}/cancellation`, and the `cancellation` of `GET …/booking-settings`. **Repull's stored copy**, like every Airbnb read: check `dataFreshness` before treating a value as current. `POST /v1/listings/{id}/pull/airbnb` refreshes it from Airbnb.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          */
@@ -7064,6 +7095,8 @@ export interface paths {
         /**
          * Update the Airbnb cancellation policy
          * @description Set any of `shortStayPolicy`, `longStayPolicy`, `nonRefundable` (`{ enabled, discountPercent }`, 0–30%). The same write as `PUT …/booking-settings` `{ "cancellation": … }`; the answer is the policy Airbnb holds after it.
+         *
+         *     `shortStayPolicy` takes a short name or Airbnb's id: `flexible`, `moderate`, `limited` (CANCEL_FIRM_14, Airbnb's Limited), `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD, Airbnb's Firm), and the deprecated `strict` / `super_strict`. Repull first reads the policies Airbnb lets the listing use: any other is `422 invalid_params` with `valid_values` (the eligible ids) and nothing is written. Non-refundable (CANCEL_TIERED_PRICING_NON_REFUNDABLE) is the `nonRefundable` option, not a `shortStayPolicy`.
          *
          *     On a listing Airbnb has grouped into a property (`airbnbPropertyId`), the whole cancellation setting — both policies and the non-refundable option — is the property's: it is written there and applies to **every room** of it (`appliedTo.property`). Only policies the property is eligible for are accepted — any other is a `422 invalid_params` with `valid_values`, and nothing is written.
          *
@@ -7094,6 +7127,8 @@ export interface paths {
         /**
          * Update Airbnb fees
          * @description Set Airbnb fees by type: each fee you send replaces that type, the others are kept. The same write as `PUT …/pricing` `{ "type": "fees", "fees": […] }`; `amount: null` removes a fee. `fee_type` is Airbnb's (`PASS_THROUGH_CLEANING_FEE`, `PASS_THROUGH_PET_FEE`, `PASS_THROUGH_SHORT_TERM_CLEANING_FEE`, …).
+         *
+         *     The body uses Airbnb's snake_case names (`fee_type`, `amount_type`, `charge_type`, `charge_period`); the read returns the same fields camelCased. **Units:** Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%). A 90.00 cleaning fee is `{ "fee_type": "PASS_THROUGH_CLEANING_FEE", "amount": 90000000, "amount_type": "flat" }`.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          */
@@ -7133,7 +7168,7 @@ export interface paths {
          *
          *     **Written rules for one language** — `{ locale, houseRules }`, the same write as `PUT …/descriptions` `{ locale, description: { house_rules } }`, with the same answer (`written`, `blockedFields`).
          *
-         *     On Airbnb the check-in and check-out times are booking settings: set them with `PUT …/booking-settings`. Whether pets, smoking, events or children are allowed is set in the Airbnb app.
+         *     On Airbnb the check-in and check-out times are booking settings: set them with `PUT …/booking-settings`. Whether children, infants, pets, smoking and events are allowed is set with `PUT …/booking-settings` and `guestControls` (e.g. `{"guestControls": {"allowsPets": true}}`); sending `pets` & co. here is a `422` that says so.
          *
          *     Returns `404` when the listing has no Airbnb connection in this workspace, and `403 listing_inactive` when the listing is inactive.
          */
@@ -10031,6 +10066,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pricing/seasonal-rule-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List seasonal rule groups
+         * @description Every Airbnb seasonal rule group of one Airbnb account. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        get: operations["list_seasonal_rule_groups"];
+        put?: never;
+        /**
+         * Create a seasonal rule group
+         * @description Create a rule group of pricing rules on the account. Apply it to a listing's dates with `PUT /v1/listings/{id}/pricing` `{ "type": "seasonal_rules" }`. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        post: operations["create_seasonal_rule_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pricing/seasonal-rule-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a seasonal rule group
+         * @description One rule group, read from Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        get: operations["get_seasonal_rule_group"];
+        /**
+         * Replace a seasonal rule group
+         * @description Change the rule group: only the fields you send (`title`, `color`, `pricingRules`) change. Airbnb replaces a group whole, so Repull reads the group from Airbnb first and sends everything else it holds unchanged — availability rules set on the group in Airbnb (minimum and maximum nights, closed for check-in or check-out) are kept. `pricingRules`, when sent, replaces the group's pricing rules as a list. The change applies on every listing and date the group is applied to. An empty body is `422`. If Airbnb's copy of the group cannot be read, nothing is changed (`502 airbnb_error`). Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        put: operations["replace_seasonal_rule_group"];
+        post?: never;
+        /**
+         * Delete a seasonal rule group
+         * @description Delete the rule group on Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *
+         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         */
+        delete: operations["delete_seasonal_rule_group"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10045,6 +10142,8 @@ export interface components {
          *     An **inactive** property (`status: inactive`) appears only in the list endpoint, and only when `?status=inactive|all` asks for it. Such a row carries identity fields only — `id`, `name`, `city`, `status`, `inactiveReason`, `lifecycleStatus`, `channels`, `accounts`, `updatedAt` — so every other field is absent until the property is activated. `inactiveReason` is `plan_limit` (held back by the plan; activating needs a free slot or an upgrade), `unlisted_on_airbnb`, or `deactivated` (switched off by you). Every other endpoint answers `403 listing_inactive` for it.
          */
         Property: {
+            /** @description Active Airbnb properties: Guest Favorite, quality score and Superhost. Absent when the property has no Airbnb connection. */
+            airbnbStanding?: components["schemas"]["AirbnbListingStanding"];
             /** @description The connected account the property belongs to on each channel it is on. List endpoint. */
             accounts?: components["schemas"]["RecordAccount"][];
             /** @description Internal Repull property ID. Equal to the listing id (`listings.id`); the same integer is used as `listingId` on reservations and `propertyId` on availability. */
@@ -10719,6 +10818,51 @@ export interface components {
              *     }
              */
             address?: components["schemas"]["PostalAddress"] | null;
+            /** @description Airbnb reservations only: the guest's Airbnb reputation as Airbnb last reported it — reviews from hosts, verified, joined. `null` when Airbnb has not given it (Airbnb shares guest details only for reservations that end after the host connected). Absent on other channels. */
+            reputation?: components["schemas"]["GuestReputation"] | null;
+            /** @description Airbnb reservations only: the same, as it was when this reservation first came in with it (kept, not refreshed). `null` when unknown. Absent on other channels. */
+            reputationAtBooking?: components["schemas"]["GuestReputation"] | null;
+        };
+        /** @description A guest's Airbnb reputation, from Airbnb's reservation data (`guest_reputation`, `guest_joined_at`, `is_guest_verified`). */
+        GuestReputation: {
+            /** @enum {string} */
+            channel?: "airbnb";
+            /** @description Airbnb's `is_guest_verified`; `null` when Airbnb did not say. */
+            verified?: boolean | null;
+            /**
+             * @description Average of the category ratings (1–5). `null` when the guest has no ratings.
+             * @example 4.9
+             */
+            reviewScore?: number | null;
+            /**
+             * @description Reviews the guest received as the primary booker. `0` when Airbnb reports none.
+             * @example 7
+             */
+            reviewCount?: number;
+            categoryRatings?: {
+                /**
+                 * @description e.g. `cleanliness`, `communication`, `respect_house_rules`.
+                 * @example cleanliness
+                 */
+                category?: string;
+                /** @example 5 */
+                rating?: number;
+                /**
+                 * @description How many ratings the category has.
+                 * @example 7
+                 */
+                count?: number;
+            }[];
+            /**
+             * @description Year and month the guest joined Airbnb.
+             * @example 2021-04
+             */
+            joinedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description When Repull read it from Airbnb.
+             */
+            observedAt?: string | null;
         };
         /** @description Normalized guest counts for the stay. Mirrors the legacy `guestDetails.numberOf*` fields under canonical short names. Omitted when no count fields are present on the reservation. */
         ReservationOccupancy: {
@@ -13057,6 +13201,8 @@ export interface components {
             guest?: {
                 id?: string | null;
                 firstName?: string | null;
+                /** @description Airbnb inquiries only: the guest's Airbnb reputation. Airbnb gives it on a guest's reservations, not on inquiries, so it is known only for a guest who has booked (or requested to book) one of your listings before; otherwise `null`. Absent on other channels. */
+                reputation?: components["schemas"]["GuestReputation"] | null;
             };
             guests?: {
                 total?: number | null;
@@ -13612,7 +13758,35 @@ export interface components {
                 state: "connected" | "disconnected" | "never_connected";
                 /** Format: date-time */
                 disconnectedAt: string | null;
+                /**
+                 * @description Whether Airbnb lists this host as a Superhost on the listing. `null` when Airbnb did not say. Kept current on import, refresh and the listing webhook.
+                 * @example false
+                 */
+                isSuperhost?: boolean | null;
             }[];
+        };
+        /** @description The listing's standing on Airbnb: Guest Favorite, its quality score, and whether its primary host is a Superhost — as Airbnb last reported them, kept current on import, refresh (`POST /v1/listings/{id}/pull/airbnb`) and Airbnb's listing webhook. A value Airbnb has not given is `null` (unknown), never `false`. Filter on it with `?guest_favorite=true|false` on `GET /v1/listings` and `GET /v1/properties`. */
+        AirbnbListingStanding: {
+            /**
+             * @description Airbnb's Guest Favorite badge.
+             * @example false
+             */
+            isGuestFavorite: boolean | null;
+            /**
+             * @description Airbnb's listing quality score, 0–100.
+             * @example 33
+             */
+            qualityPercentage: number | null;
+            /**
+             * @description Airbnb's quality-standards state, e.g. `GOOD`, `EDUCATE`, `AT_RISK`.
+             * @example EDUCATE
+             */
+            qualityState: string | null;
+            /**
+             * @description Whether the listing's primary host (else its owner) is a Superhost. Each host's own flag is `airbnbAccess.accounts[].isSuperhost`.
+             * @example false
+             */
+            isSuperhost: boolean | null;
         };
         /** @description The connected account a record belongs to — keyed exactly like the webhook `account` block and `connect.session.completed`, so one `provider:externalAccountId` key routes reads and events to the same user. `null` when it cannot be resolved (never guessed). Until 2027-02-12 the `?account=` filter and connection handles also accept the old Extranet / Vrbo login ids (e.g. `booking_extranet:88`); they are never sent. */
         RecordAccount: {
@@ -15705,6 +15879,8 @@ export interface components {
              * @example 900001
              */
             airbnbPropertyId?: string | null;
+            /** @description This Airbnb listing's Guest Favorite badge, quality score and Superhost flag. `null` when the listing has not synced yet. */
+            airbnbStanding?: components["schemas"]["AirbnbListingStanding"] | null;
             /** Format: date-time */
             createdAt?: string;
             /**
@@ -16201,6 +16377,16 @@ export interface components {
             newGuestCount?: number | null;
             /** @description Proposed new total price (decimal string). */
             newTotalPrice?: string | null;
+            /**
+             * @description Your payout on the reservation as it stands, in the listing's currency — from Airbnb's pricing snapshot of the booking (the highest version). Set on a pending alteration; `null` when Airbnb's snapshots do not state it.
+             * @example 1520.4
+             */
+            originalHostPayout?: number | null;
+            /**
+             * @description Your payout if you accept, in the listing's currency — from Airbnb's pricing snapshot of this alteration (an ALTERATION snapshot without a version: not applied yet). Set while the alteration is pending; `null` once Airbnb has settled it, or when Airbnb states none. Compare it with `originalHostPayout` before accepting.
+             * @example 1712.85
+             */
+            newHostPayout?: number | null;
             /**
              * @description Repull listing id the alteration moves the reservation to — a **listing transfer**. `null` when the alteration does not change the listing, which is the usual case. Compare it with the reservation's current `listingId` to render the move. Like every id on this API it is a string.
              * @example 4118
@@ -19432,6 +19618,8 @@ export interface components {
             channels?: components["schemas"]["ListingChannel"][];
             /** @description Airbnb listings: every account on the listing (owner and co-hosts), whether each is connected, and which one acts by default. `defaultAccount: null` means no connected account can reach the listing — connect one of `accounts`. */
             airbnbAccess?: components["schemas"]["AirbnbAccess"];
+            /** @description Airbnb listings: Guest Favorite, quality score and Superhost. Absent on a listing with no Airbnb connection. */
+            airbnbStanding?: components["schemas"]["AirbnbListingStanding"];
             /** @description Amenity rows for the listing. **Only present when the caller passes `?include=amenities`.** Empty array (`[]`) when the listing has no amenity rows. */
             amenities?: components["schemas"]["ListingAmenity"][];
             /** @description **Only present when the caller passes `?include=content`.** Sourced from `listings_descriptions` for the `en` locale. `null` when the listing has no description row stored (vs the field being absent — that signals the caller did not opt into the expansion). */
@@ -20352,7 +20540,6 @@ export interface components {
                 minPrice?: number | null;
                 maxPrice?: number | null;
             } | null;
-            importNotice?: components["schemas"]["ImportNotice"];
         };
         ListingPricingApplyRequest: {
             /** @description Dates the action applies to. Must match dates that have a `pending` recommendation; others are silently skipped. */
@@ -23235,11 +23422,16 @@ export interface components {
         /** @description Body for `POST /v1/channels/airbnb/listings/{id}`. */
         AirbnbListingActionRequest: {
             /**
-             * @description `delete` deactivates the REPULL RECORD — billing and API visibility — and never calls Airbnb. `push`/`publish` push content to Airbnb. `unlist` takes the LIVE AIRBNB LISTING down so it stops taking bookings; `relist` puts it back up. Deactivating and unlisting are different operations with different blast radii and are deliberately different action names.
+             * @description `delete` deactivates the REPULL RECORD — billing and API visibility — and never calls Airbnb. `push`/`publish` push content to Airbnb. `unlist` takes the LIVE AIRBNB LISTING down so it stops taking bookings; `relist` puts it back up. Deactivating and unlisting are different operations with different blast radii and are deliberately different action names. `set_sync_category` switches what Airbnb lets Repull manage on the listing (`syncCategory`).
              * @enum {string}
              */
-            action: "delete" | "push" | "publish" | "unlist" | "relist";
-            /** @description For `push`/`publish`: the Airbnb connection to update (from `GET /v1/channels/airbnb/listings/{id}`). Pass this OR `hostId`. REQUIRED for `unlist`/`relist`: a listing can be connected to more than one Airbnb listing and the wrong one cannot be un-taken-down through this API. */
+            action: "delete" | "push" | "publish" | "unlist" | "relist" | "set_sync_category";
+            /**
+             * @description REQUIRED for `set_sync_category`. `sync_all`: Repull manages content, rates and availability. `sync_rates_and_availability`: Repull would manage rates and availability only, with the host editing content on Airbnb. **Airbnb may refuse it**: on a tested listing Airbnb answered `synchronization_category must be one of [sync_all, none]`, returned as `422 airbnb_rejected`, and the listing kept its category. `sync_all` is the switch that works. `none` is not offered: it would stop API management of the listing (Airbnb then refuses every API write).
+             * @enum {string}
+             */
+            syncCategory?: "sync_all" | "sync_rates_and_availability";
+            /** @description For `push`/`publish`: the Airbnb connection to update (from `GET /v1/channels/airbnb/listings/{id}`). Pass this OR `hostId`. REQUIRED for `unlist`/`relist`: a listing can be connected to more than one Airbnb listing and the wrong one cannot be un-taken-down through this API. Optional for `set_sync_category`: defaults to the listing's primary connection. */
             airbnbConnectionId?: string;
             /** @description For `push`/`publish`: create + publish a new Airbnb listing under this host. Pass this OR `airbnbConnectionId`. */
             hostId?: string;
@@ -23262,6 +23454,43 @@ export interface components {
             live?: boolean;
             /** @description True when the result was confirmed by reading the listing back from Airbnb, on `unlist` and `relist` alike: Airbnb accepting the call is not proof the listing came down or went live. `false` means the read-back could not run — an unknown, not a success. A read-back that shows the wrong state is returned as an error, not as `verified: false`. */
             verified?: boolean;
+        };
+        /**
+         * @description Result of `set_sync_category`. `syncCategory` is the value Airbnb reports after the switch, read back from Airbnb; it is also what `GET /v1/channels/airbnb/listings/{id}` returns from now on.
+         * @example {
+         *       "id": "98765",
+         *       "action": "set_sync_category",
+         *       "channel": "airbnb",
+         *       "airbnbConnectionId": "900",
+         *       "airbnbListingId": "1234567890123456789",
+         *       "previousSyncCategory": "none",
+         *       "syncCategory": "sync_all",
+         *       "verified": true,
+         *       "writable": true
+         *     }
+         */
+        AirbnbSyncCategorySwitchResponse: {
+            /** @description Repull listing id. */
+            id: string;
+            /** @enum {string} */
+            action: "set_sync_category";
+            /** @enum {string} */
+            channel: "airbnb";
+            /** @description The connection switched (`GET /v1/channels/airbnb/listings/{id}` row `id`). */
+            airbnbConnectionId: string;
+            /** @description Airbnb's listing id. */
+            airbnbListingId: string;
+            /** @description The category Repull held for the listing before the call: `sync_all`, `sync_rates_and_availability`, `none`, or null when never recorded. */
+            previousSyncCategory: string | null;
+            /**
+             * @description The category after the switch.
+             * @enum {string}
+             */
+            syncCategory: "sync_all" | "sync_rates_and_availability";
+            /** @description True when `syncCategory` was read back from Airbnb after the write. `false` means the read-back could not run — Airbnb accepted the write, but it is unconfirmed. A read-back showing a different category is returned as `422 airbnb_rejected`, not as `verified: false`. */
+            verified: boolean;
+            /** @description Whether Repull sends writes for the listing in this category (always `true` for the two categories this action sets). */
+            writable: boolean;
         };
         /** @description One section of a publish that did not reach Airbnb. */
         PublishSectionError: {
@@ -23696,7 +23925,7 @@ export interface components {
         AirbnbSafetyDisclosuresWriteRequest: {
             disclosures: components["schemas"]["AirbnbSafetyDisclosure"][];
         };
-        /** @description Update what kind of property this is, when the quiet hours are, how the guest gets in, the house manual, directions, Wi-Fi details or the host-only listing nickname. At least one field required. These are among the attributes Airbnb locks on established listings — see `blockedFields` on the response. */
+        /** @description Update what kind of property this is, how many guests it sleeps and its bedrooms, beds and bathrooms, when the quiet hours are, how the guest gets in, the house manual, directions, Wi-Fi details or the host-only listing nickname. At least one field required. These are among the attributes Airbnb locks on established listings — see `blockedFields` on the response. */
         AirbnbListingDetailsWriteRequest: {
             /**
              * @description The coarse building family.
@@ -23732,6 +23961,26 @@ export interface components {
             /** @description Wi-Fi password. */
             wifi_password?: string | null;
             /**
+             * @description The most guests the place sleeps. Read back as `personCapacity`.
+             * @example 8
+             */
+            person_capacity?: number;
+            /**
+             * @description Number of bedrooms (0 for a studio). Read back as `bedrooms`.
+             * @example 4
+             */
+            bedrooms?: number;
+            /**
+             * @description Number of beds. Read back as `beds`.
+             * @example 4
+             */
+            beds?: number;
+            /**
+             * @description Number of bathrooms, in halves (1.5 = one full and one half bathroom). Read back as `bathrooms` (a string, e.g. `"2.5"`).
+             * @example 2.5
+             */
+            bathrooms?: number;
+            /**
              * @description The listing's internal name in Airbnb — shown only to the host (in the listings list, calendar and reservations), never to guests. 1-40 characters; Airbnb refuses longer. Not the guest-facing title, which is `name` on `PUT …/descriptions`. Read it back as `listingNickname` on `GET …/details`.
              * @example Storgatan 12
              */
@@ -23756,6 +24005,15 @@ export interface components {
             } | null;
             /** @description The listing's internal name in Airbnb — host-only, never shown to guests. Set it with `PUT …/details` and `listing_nickname`. */
             listingNickname?: string | null;
+            /**
+             * @description The Wi-Fi network name guests see. Set it with `PUT …/details` and `wifi_network`.
+             * @example Seaside-Guest
+             */
+            wifiNetwork?: string | null;
+            /** @description The Wi-Fi password guests see. Set it with `PUT …/details` and `wifi_password`. */
+            wifiPassword?: string | null;
+            /** @description The house manual guests get after booking. Set it with `PUT …/details` and `house_manual`. */
+            houseManual?: string | null;
             /** @description Attributes Airbnb has locked from API updates on this listing, because the host edited them on Airbnb. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. */
             lockedFields?: string[];
             /** Format: date-time */
@@ -24433,7 +24691,7 @@ export interface components {
         /**
          * @description The write cannot be made through the API, and retrying will not change that. Three cases:
          *
-         *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. There is no setting for this in Airbnb: Repull switches sync on through Airbnb's API, which needs a Full access connection. If the account is connected Read only or with Messaging & reviews, reconnect it with Full access; the import that follows switches every listing on. On a Full access account, `POST /v1/channels/airbnb/listings/{id}` with `{"action": "relist", "airbnbConnectionId": <id>}` switches one listing on. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
+         *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. There is no setting for this in Airbnb: Repull switches sync on through Airbnb's API, which needs a Full access connection. If the account is connected Read only or with Messaging & reviews, reconnect it with Full access; the import that follows switches every listing on. On a Full access account, `POST /v1/channels/airbnb/listings/{id}` with `{"action": "set_sync_category", "syncCategory": "sync_all"}` switches one listing on. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
          *     - `connection_reauth_required` — Airbnb no longer accepts this connection at all: the host's authorization expired or was revoked, or a token refresh was refused. Reconnect Airbnb at https://repull.dev/dashboard/connections (or `POST /v1/connect/airbnb`), then retry.
          *     - `listing_inactive` — the listing is inactive. Its data is kept, but it cannot be read or changed through the API until it is activated (which imports anything it is missing, including its calendar) with `PATCH /v1/listings/{id}` `{"active": true}`.
          */
@@ -24713,6 +24971,8 @@ export interface operations {
                 lifecycle_status?: string;
                 /** @description Filter to properties with an active link on the given OTA/channel (airbnb, booking, vrbo, tiket). Omit to include every channel. Each property also returns a `channels` array listing the OTAs it is published on. */
                 channel?: "airbnb" | "booking" | "vrbo" | "tiket";
+                /** @description Airbnb Guest Favorite: `true` returns only properties Airbnb marks as a Guest Favorite (`airbnbStanding.isGuestFavorite: true`), `false` only those Airbnb says are not. Properties Airbnb has not rated and properties without Airbnb match neither. `total` counts the filtered set. */
+                guest_favorite?: boolean;
                 /**
                  * @description Incremental sync: return only records whose `updatedAt` is at or after this instant. This is the only filter on record **mutation** time — every `check_*` filter targets guest **stay** dates.
                  *
@@ -27449,7 +27709,7 @@ export interface operations {
                         action?: string;
                         channel?: string;
                         result?: components["schemas"]["AirbnbPublishResult"];
-                    } | components["schemas"]["AirbnbListingLifecycleResponse"];
+                    } | components["schemas"]["AirbnbListingLifecycleResponse"] | components["schemas"]["AirbnbSyncCategorySwitchResponse"];
                 };
             };
             402: components["responses"]["PublishBillingRefused"];
@@ -27499,14 +27759,170 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pricing data */
+            /** @description Pricing model, settings, fees and taxes */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description The listing's Airbnb pricing-and-availability model; `null` when not known. */
+                            model: {
+                                /** @enum {string} */
+                                modelType?: "STANDARD" | "LOS_RECORD" | "RATE_PLAN";
+                                inModelTransition?: boolean;
+                                /** Format: date-time */
+                                updatedAt?: string | null;
+                            } | null;
+                            /** @description Repull's copy of the listing's Airbnb pricing settings; `null` when none is stored yet. */
+                            pricing: {
+                                /** @example 4321 */
+                                id?: string;
+                                /**
+                                 * @description The Airbnb listing id.
+                                 * @example 1234567890123456789
+                                 */
+                                listingAirbnbId?: string;
+                                /** @example USD */
+                                listingCurrency?: string | null;
+                                /**
+                                 * @description Decimal string, plain currency units.
+                                 * @example 548.00
+                                 */
+                                defaultDailyPrice?: string | null;
+                                /** @description Decimal string, plain currency units. */
+                                weekendPrice?: string | null;
+                                /** @example 1 */
+                                guestsIncluded?: number | null;
+                                /** @description Decimal string, plain currency units. */
+                                pricePerExtraPerson?: string | null;
+                                /**
+                                 * @description Airbnb host service fee as a fraction (0.16 = 16%).
+                                 * @example 0.16
+                                 */
+                                hostFeePercent?: string | null;
+                                guestFeePercent?: string | null;
+                                /** @description Same list as `fees`. */
+                                standardFees?: {
+                                    /**
+                                     * @description Airbnb's fee type.
+                                     * @example PASS_THROUGH_CLEANING_FEE
+                                     */
+                                    feeType: string;
+                                    /**
+                                     * @description Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%).
+                                     * @example 180000000
+                                     */
+                                    amount: number;
+                                    /** @enum {string} */
+                                    amountType: "flat" | "percent";
+                                    /**
+                                     * @description Per stay group, per guest, or per pet.
+                                     * @enum {string}
+                                     */
+                                    chargeType: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+                                    /**
+                                     * @description Once per booking, or per night.
+                                     * @enum {string}
+                                     */
+                                    chargePeriod: "PER_BOOKING" | "PER_NIGHT";
+                                    /** @description Collected by the host outside Airbnb (e.g. a security deposit). */
+                                    offline: boolean;
+                                }[] | null;
+                                passThroughTaxes?: {
+                                    [key: string]: unknown;
+                                }[] | null;
+                                passThroughTaxesCollectionType?: string | null;
+                                defaultPassThroughTaxesCollectionType?: string | null;
+                                allowedPassThroughTaxesCollectionTypes?: string[] | null;
+                                defaultPricingRules?: ({
+                                    /**
+                                     * @description `STAYED_AT_LEAST_X_DAYS` (length of stay), `BOOKED_WITHIN_AT_MOST_X_DAYS` (last minute), `BOOKED_BEYOND_AT_LEAST_X_DAYS` (early bird).
+                                     * @example STAYED_AT_LEAST_X_DAYS
+                                     */
+                                    ruleType?: string;
+                                    /**
+                                     * @description Negative = discount.
+                                     * @example -15
+                                     */
+                                    priceChange?: number;
+                                    /**
+                                     * @description Nights (length of stay) or days before check-in.
+                                     * @example 7
+                                     */
+                                    thresholdOne?: number;
+                                    /** @example PERCENT */
+                                    priceChangeType?: string;
+                                } & {
+                                    [key: string]: unknown;
+                                })[] | null;
+                                airbnbCollectedTaxes?: {
+                                    [key: string]: unknown;
+                                }[] | null;
+                                /** Format: date-time */
+                                createdAt?: string | null;
+                                /** Format: date-time */
+                                updatedAt?: string | null;
+                            } | null;
+                            fees: {
+                                /**
+                                 * @description Airbnb's fee type.
+                                 * @example PASS_THROUGH_CLEANING_FEE
+                                 */
+                                feeType: string;
+                                /**
+                                 * @description Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%).
+                                 * @example 180000000
+                                 */
+                                amount: number;
+                                /** @enum {string} */
+                                amountType: "flat" | "percent";
+                                /**
+                                 * @description Per stay group, per guest, or per pet.
+                                 * @enum {string}
+                                 */
+                                chargeType: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+                                /**
+                                 * @description Once per booking, or per night.
+                                 * @enum {string}
+                                 */
+                                chargePeriod: "PER_BOOKING" | "PER_NIGHT";
+                                /** @description Collected by the host outside Airbnb (e.g. a security deposit). */
+                                offline: boolean;
+                            }[];
+                            taxes: ({
+                                /** @example City lodging tax */
+                                name?: string | null;
+                                /** @example airbnb_collected_tax */
+                                taxType?: string;
+                                /**
+                                 * @description A percent (`amountType` `percent_*`) or a flat amount in plain currency units (`flat_*`) — unlike fees, not micro-units.
+                                 * @example 13
+                                 */
+                                amount: number;
+                                /**
+                                 * @description Airbnb's tax amount type, e.g. `percent_per_reservation`, `flat_per_night`, `flat_per_guest_per_night`.
+                                 * @example percent_per_reservation
+                                 */
+                                amountType?: string;
+                                /** @description Present on pass-through taxes Airbnb returns it for. */
+                                taxableBase?: string[];
+                                /** @enum {string} */
+                                source: "pass_through" | "airbnb_collected";
+                            } & {
+                                [key: string]: unknown;
+                            })[];
+                        };
+                        dataFreshness: components["schemas"]["AirbnbDataFreshness"];
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
     update_airbnb_listing_pricing: {
@@ -28070,10 +28486,10 @@ export interface operations {
                     /** @enum {string} */
                     action: "accept" | "decline" | "cancel";
                     /**
-                     * @description Required for `decline` and `cancel`; not accepted for `accept`. `decline` takes `dates_not_available`, `not_comfortable`, `listing_not_ready`, `different_dates_needed`, `spam` or `other`. `cancel` takes `calendar_conflict`, `maintenance_issue`, `unable_to_host` or `other`.
+                     * @description Required for `decline` and `cancel`; not accepted for `accept`. `decline` takes Airbnb's `dates_not_available`, `not_a_good_fit`, `waiting_for_better_reservation` or `not_comfortable`, or the older `listing_not_ready`, `different_dates_needed`, `spam` or `other` (sent as the nearest of Airbnb's). `cancel` takes `calendar_conflict`, `maintenance_issue`, `unable_to_host` or `other`.
                      * @enum {string}
                      */
-                    reason?: "dates_not_available" | "not_comfortable" | "listing_not_ready" | "different_dates_needed" | "spam" | "calendar_conflict" | "maintenance_issue" | "unable_to_host" | "other";
+                    reason?: "dates_not_available" | "not_comfortable" | "listing_not_ready" | "different_dates_needed" | "spam" | "not_a_good_fit" | "waiting_for_better_reservation" | "calendar_conflict" | "maintenance_issue" | "unable_to_host" | "other";
                     /** @description Required for `decline` only: sent to the guest by Airbnb. */
                     message?: string;
                 };
@@ -28411,17 +28827,55 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Alteration accepted */
+            /** @description Answered. The body is Airbnb's own alteration object as Airbnb returned it (every field passed through), with `alterationId`, `status` and `reservationId` added. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back with this `status` right away. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1298311",
+                     *       "status": "accepted",
+                     *       "confirmation_code": "HMEXAMPLE7",
+                     *       "alterationId": "1298311",
+                     *       "reservationId": "500123"
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description Airbnb alteration id (the `{id}` you sent).
+                         * @example 1298311
+                         */
+                        alterationId: string;
+                        /**
+                         * @description The alteration's status after the answer.
+                         * @example accepted
+                         * @enum {string}
+                         */
+                        status: "accepted" | "declined" | "canceled";
+                        /**
+                         * @description Repull reservation id the alteration belongs to.
+                         * @example 500123
+                         */
+                        reservationId: string | null;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
-            422: components["responses"]["AirbnbWriteRejected"];
+            /** @description `airbnb_rejected` (`previous_code: airbnb_error`): Airbnb refused, or the answer was refused before reaching Airbnb — `reason` says why: `alteration_not_pending` (already answered, withdrawn or voided — re-read, do not retry), `not_host_proposal` (`cancel` on an alteration the guest proposed — decline it), `calendar_conflict` (the new dates clash with another booking), `airbnb_did_not_confirm` (Airbnb reports another state). Without `reason`, `message` is Airbnb's own reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
             429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
@@ -28443,17 +28897,55 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Alteration declined */
+            /** @description Answered. The body is Airbnb's own alteration object as Airbnb returned it (every field passed through), with `alterationId`, `status` and `reservationId` added. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back with this `status` right away. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1298311",
+                     *       "status": "declined",
+                     *       "confirmation_code": "HMEXAMPLE7",
+                     *       "alterationId": "1298311",
+                     *       "reservationId": "500123"
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description Airbnb alteration id (the `{id}` you sent).
+                         * @example 1298311
+                         */
+                        alterationId: string;
+                        /**
+                         * @description The alteration's status after the answer.
+                         * @example declined
+                         * @enum {string}
+                         */
+                        status: "accepted" | "declined" | "canceled";
+                        /**
+                         * @description Repull reservation id the alteration belongs to.
+                         * @example 500123
+                         */
+                        reservationId: string | null;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
-            422: components["responses"]["AirbnbWriteRejected"];
+            /** @description `airbnb_rejected` (`previous_code: airbnb_error`): Airbnb refused, or the answer was refused before reaching Airbnb — `reason` says why: `alteration_not_pending` (already answered, withdrawn or voided — re-read, do not retry), `not_host_proposal` (`cancel` on an alteration the guest proposed — decline it), `calendar_conflict` (the new dates clash with another booking), `airbnb_did_not_confirm` (Airbnb reports another state). Without `reason`, `message` is Airbnb's own reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
             429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
@@ -29358,7 +29850,36 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: {
-                            [key: string]: unknown;
+                            /** @description Repull's id for the stored room. */
+                            id: string;
+                            /** @description Repull's id for the Airbnb connection of the listing. */
+                            listingAirbnbId: string;
+                            /**
+                             * @description Airbnb's room id — the `?roomId=` of PUT and DELETE.
+                             * @example 500123456
+                             */
+                            roomId: string;
+                            /**
+                             * @description Airbnb's room type, e.g. `bedroom`, `full_bathroom`, `half_bathroom`, `exterior`.
+                             * @example full_bathroom
+                             */
+                            roomType: string;
+                            roomNumber: number | null;
+                            isPrivate: boolean | null;
+                            /** @description The room's fixtures, exactly as Airbnb returns them. `null` until the listing is next synced after this field shipped (Dec 2026); `[]` when the room has none. */
+                            roomAmenities: {
+                                [key: string]: unknown;
+                            }[] | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            beds: {
+                                /** @example queen_bed */
+                                type?: string | null;
+                                /** @example 1 */
+                                quantity?: number | null;
+                            }[];
                         }[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                         importNotice?: components["schemas"]["ImportNotice"];
@@ -29390,15 +29911,18 @@ export interface operations {
                 "application/json": {
                     /** @description The room's position among the listing's rooms. Airbnb keys rooms of the same type by this number, so two bedrooms are 1 and 2. */
                     room_number?: number;
-                    /** @enum {string} */
-                    room_type?: "bedroom" | "bathroom" | "living_room" | "kitchen" | "studio" | "dining_room" | "family_room" | "office" | "garage" | "laundry_room" | "entrance_to_home" | "recreation_area" | "outdoor_space";
+                    /**
+                     * @description Airbnb room type. Every type Airbnb returns on synced listings is accepted, e.g. `full_bathroom`, `half_bathroom`, `exterior`, `kitchenette`, `pool`.
+                     * @enum {string}
+                     */
+                    room_type?: "bedroom" | "full_bathroom" | "half_bathroom" | "living_room" | "kitchen" | "kitchenette" | "exterior" | "dining_room" | "laundry_room" | "balcony" | "pool" | "patio" | "backyard" | "gym" | "hot_tub" | "common_spaces" | "workspace" | "garage" | "studio" | "terrace" | "game_room" | "rooftop" | "office" | "porch" | "deck" | "courtyard" | "garden" | "event_room" | "childrens_playroom" | "movie_theater" | "front_yard" | "sunroom" | "theme_room" | "library" | "wine_cellar" | "workshop" | "music_studio" | "photography_studio" | "bowling_alley" | "bathroom" | "family_room" | "entrance_to_home" | "recreation_area" | "outdoor_space";
                     /** @description The room's whole sleeping arrangement. Replaces what is there — send every bed, not just the changed one. */
                     beds?: {
                         /** @description Airbnb bed type, lowercase snake_case. Seen on live listings: king_bed, queen_bed, double_bed, small_double_bed, single_bed, bunk_bed, sofa_bed, couch, air_mattress, floor_mattress, toddler_bed, crib, hammock. Not a closed enum here — Airbnb's vocabulary drifts, so an unknown type is refused by Airbnb with its own message rather than by us. */
                         type: string;
                         quantity: number;
                     }[];
-                    /** @description Amenities attached to this room, not to the listing. */
+                    /** @description Amenities attached to this room, not to the listing. Once Airbnb accepts them they are kept in Repull's copy and returned as `roomAmenities` on `GET …/rooms`. */
                     room_amenities?: {
                         id: string;
                         name?: string;
@@ -29451,15 +29975,18 @@ export interface operations {
                 "application/json": {
                     /** @description The room's position among the listing's rooms. Airbnb keys rooms of the same type by this number, so two bedrooms are 1 and 2. */
                     room_number: number;
-                    /** @enum {string} */
-                    room_type: "bedroom" | "bathroom" | "living_room" | "kitchen" | "studio" | "dining_room" | "family_room" | "office" | "garage" | "laundry_room" | "entrance_to_home" | "recreation_area" | "outdoor_space";
+                    /**
+                     * @description Airbnb room type. Every type Airbnb returns on synced listings is accepted, e.g. `full_bathroom`, `half_bathroom`, `exterior`, `kitchenette`, `pool`.
+                     * @enum {string}
+                     */
+                    room_type: "bedroom" | "full_bathroom" | "half_bathroom" | "living_room" | "kitchen" | "kitchenette" | "exterior" | "dining_room" | "laundry_room" | "balcony" | "pool" | "patio" | "backyard" | "gym" | "hot_tub" | "common_spaces" | "workspace" | "garage" | "studio" | "terrace" | "game_room" | "rooftop" | "office" | "porch" | "deck" | "courtyard" | "garden" | "event_room" | "childrens_playroom" | "movie_theater" | "front_yard" | "sunroom" | "theme_room" | "library" | "wine_cellar" | "workshop" | "music_studio" | "photography_studio" | "bowling_alley" | "bathroom" | "family_room" | "entrance_to_home" | "recreation_area" | "outdoor_space";
                     /** @description The room's whole sleeping arrangement. Replaces what is there — send every bed, not just the changed one. */
                     beds?: {
                         /** @description Airbnb bed type, lowercase snake_case. Seen on live listings: king_bed, queen_bed, double_bed, small_double_bed, single_bed, bunk_bed, sofa_bed, couch, air_mattress, floor_mattress, toddler_bed, crib, hammock. Not a closed enum here — Airbnb's vocabulary drifts, so an unknown type is refused by Airbnb with its own message rather than by us. */
                         type: string;
                         quantity: number;
                     }[];
-                    /** @description Amenities attached to this room, not to the listing. */
+                    /** @description Amenities attached to this room, not to the listing. Once Airbnb accepts them they are kept in Repull's copy and returned as `roomAmenities` on `GET …/rooms`. */
                     room_amenities?: {
                         id: string;
                         name?: string;
@@ -29929,6 +30456,8 @@ export interface operations {
                 status?: "active" | "inactive" | "archived" | "all";
                 /** @description Restrict to listings published on the given channel (`airbnb`, `booking`, `vrbo`, etc.). Joins through `listing_platform_links` and matches active links only. */
                 channel?: string;
+                /** @description Airbnb Guest Favorite: `true` returns only listings Airbnb marks as a Guest Favorite (`airbnbStanding.isGuestFavorite: true`), `false` only those Airbnb says are not. Listings Airbnb has not rated (`null`) and listings without Airbnb match neither. Pagination and `total` count the filtered set. */
+                guest_favorite?: boolean;
                 /** @description Comma-separated optional expansions. Currently supported: `content`, `details`, `thumbnail`, `rooms`, `policies`, `rules`, `pricing`, `fees`, `taxes`, `photos` (the last seven are described on `GET /v1/listings/{id}`; read for the whole page at once). `thumbnail` guarantees `thumbnailUrl` on every row and is the only expansion that applies to inactive listings. Unknown values return 422 with a `valid_values` envelope. (Note: `amenities` is not yet supported on the list endpoint — use the detail endpoint to fetch amenity rows for a single listing.) */
                 include?: string;
             };
@@ -31389,6 +31918,8 @@ export interface operations {
                 startDate?: string;
                 /** @description Inclusive end of the calendar window. Defaults to today + 90 days. */
                 endDate?: string;
+                /** @description `recommendations` (default): the pricing recommendations below. `seasonal_rules`: the Airbnb seasonal rule groups applied to the listing, read from Airbnb — `{ listingId, type, pricingModel, account, data }` with Airbnb's timeline in `data`. Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups */
+                type?: "recommendations" | "seasonal_rules";
             };
             header?: never;
             path: {
@@ -31399,13 +31930,33 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pricing recommendations + factors */
+            /** @description Pricing recommendations + factors, or with `?type=seasonal_rules` the listing's Airbnb seasonal rule timeline */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListingPricingResponse"];
+                    "application/json": components["schemas"]["ListingPricingResponse"] | {
+                        /** @example 98765 */
+                        listingId: string;
+                        /** @enum {string} */
+                        type: "seasonal_rules";
+                        /**
+                         * @description From the listing's Airbnb pricing model: `STANDARD` → standard, `LOS_RECORD` → los.
+                         * @enum {string}
+                         */
+                        pricingModel: "standard" | "los";
+                        /** @example airbnb:11122233 */
+                        account: string;
+                        /** @description PUT only: how many timeline entries were sent to Airbnb. */
+                        applied?: number;
+                        /** @description PUT only: whether the timeline in `data` was read back from Airbnb after the write. */
+                        verified?: boolean;
+                        /** @description Airbnb's timeline of the listing, as Airbnb returns it (keys camelCased). `null` on a PUT whose read-back failed. */
+                        data: {
+                            [key: string]: unknown;
+                        } | null;
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -31418,6 +31969,75 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    update_listing_pricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "seasonal_rules";
+                    assignments?: {
+                        ruleGroupId: string;
+                        /** Format: date */
+                        startDate: string;
+                        /** Format: date */
+                        endDate: string;
+                    }[];
+                    removals?: {
+                        /** Format: date */
+                        startDate: string;
+                        /** Format: date */
+                        endDate: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied on Airbnb; the timeline read back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 98765 */
+                        listingId: string;
+                        /** @enum {string} */
+                        type: "seasonal_rules";
+                        /**
+                         * @description From the listing's Airbnb pricing model: `STANDARD` → standard, `LOS_RECORD` → los.
+                         * @enum {string}
+                         */
+                        pricingModel: "standard" | "los";
+                        /** @example airbnb:11122233 */
+                        account: string;
+                        /** @description PUT only: how many timeline entries were sent to Airbnb. */
+                        applied?: number;
+                        /** @description PUT only: whether the timeline in `data` was read back from Airbnb after the write. */
+                        verified?: boolean;
+                        /** @description Airbnb's timeline of the listing, as Airbnb returns it (keys camelCased). `null` on a PUT whose read-back failed. */
+                        data: {
+                            [key: string]: unknown;
+                        } | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
         };
     };
     apply_listing_pricing: {
@@ -32576,17 +33196,55 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Alteration cancelled */
+            /** @description Answered. The body is Airbnb's own alteration object as Airbnb returned it (every field passed through), with `alterationId`, `status` and `reservationId` added. The reservation, its tasks and `reservation.*` webhooks move once, and the alteration reads back with this `status` right away. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1298311",
+                     *       "status": "canceled",
+                     *       "confirmation_code": "HMEXAMPLE7",
+                     *       "alterationId": "1298311",
+                     *       "reservationId": "500123"
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description Airbnb alteration id (the `{id}` you sent).
+                         * @example 1298311
+                         */
+                        alterationId: string;
+                        /**
+                         * @description The alteration's status after the answer.
+                         * @example canceled
+                         * @enum {string}
+                         */
+                        status: "accepted" | "declined" | "canceled";
+                        /**
+                         * @description Repull reservation id the alteration belongs to.
+                         * @example 500123
+                         */
+                        reservationId: string | null;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ListingInactive"];
             404: components["responses"]["NotFound"];
-            422: components["responses"]["AirbnbWriteRejected"];
+            /** @description `airbnb_rejected` (`previous_code: airbnb_error`): Airbnb refused, or the answer was refused before reaching Airbnb — `reason` says why: `alteration_not_pending` (already answered, withdrawn or voided — re-read, do not retry), `not_host_proposal` (`cancel` on an alteration the guest proposed — decline it), `calendar_conflict` (the new dates clash with another booking), `airbnb_did_not_confirm` (Airbnb reports another state). Without `reason`, `message` is Airbnb's own reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
             429: components["responses"]["AirbnbRateLimited"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["AirbnbUpstreamError"];
@@ -32695,19 +33353,56 @@ export interface operations {
                             };
                             cancellation?: {
                                 /**
-                                 * @description Policy for stays under 28 nights.
+                                 * @description Policy for stays under 28 nights, by Repull's short name: `flexible` (CANCEL_FLEXIBLE), `moderate` (CANCEL_MODERATE), `limited` (CANCEL_FIRM_14, Airbnb's Limited), `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD, Airbnb's Firm), `strict` (CANCEL_STRICT_14_WITH_GRACE_PERIOD) and `super_strict` (CANCEL_SUPER_STRICT_30/60) — the last two only where already in use. `null` for an id Repull has no name for; `shortStayPolicyId` still carries it.
                                  * @enum {string|null}
                                  */
-                                shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                                /** @description Airbnb's long-term-stay policy id, for stays of 28+ nights. Opaque. */
-                                longStayPolicy?: string | null;
-                                nonRefundable?: {
+                                shortStayPolicy: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                /**
+                                 * @description Airbnb's id for the short-stay policy.
+                                 * @example CANCEL_MODERATE
+                                 */
+                                shortStayPolicyId: string | null;
+                                /**
+                                 * @description Airbnb's long-term-stay policy id, for stays of 28+ nights: `CANCEL_LONG_TERM_FAIR` or `CANCEL_LONG_TERM_WITH_GRACE_PERIOD`.
+                                 * @example CANCEL_LONG_TERM_WITH_GRACE_PERIOD
+                                 */
+                                longStayPolicy: string | null;
+                                nonRefundable: {
                                     enabled?: boolean | null;
                                     /** @description Whole-percent discount a guest gets for giving up refundability. */
                                     discountPercent?: number | null;
                                     /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                     priceFactor?: number | null;
                                 };
+                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                eligiblePolicies: {
+                                    /**
+                                     * @description Airbnb's policy id.
+                                     * @example CANCEL_FIRM_14
+                                     */
+                                    id: string;
+                                    /**
+                                     * @description Repull's short name, which `shortStayPolicy` also accepts. `null` for a long-stay or non-refundable id, or one Repull has no name for.
+                                     * @example limited
+                                     * @enum {string|null}
+                                     */
+                                    name: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                    /**
+                                     * @description `short` = under 28 nights (`shortStayPolicy`), `long` = 28+ nights (`longStayPolicy`), `non_refundable` = the non-refundable option (`nonRefundable`). `null` for an id Repull does not know.
+                                     * @enum {string|null}
+                                     */
+                                    stay: "short" | "long" | "non_refundable" | null;
+                                    /** @description Airbnb keeps it only on listings that already use it. */
+                                    deprecated: boolean;
+                                }[] | null;
+                            };
+                            /** @description Airbnb's guest controls. Write them with `guestControls` on `PUT …/booking-settings`. `null` for a switch Airbnb has not reported. */
+                            guestControls?: {
+                                allowsChildren?: boolean | null;
+                                allowsInfants?: boolean | null;
+                                allowsPets?: boolean | null;
+                                allowsSmoking?: boolean | null;
+                                allowsEvents?: boolean | null;
                             };
                             /**
                              * @description The Airbnb property this listing is grouped into (B&B and serviced-apartment listings sharing a host and an address), else `null`. For a grouped listing the property owns check-in/out, Instant Book and the cancellation policy, and they are the same for every room.
@@ -32758,14 +33453,36 @@ export interface operations {
                         time: number;
                     };
                     cancellation?: {
-                        /** @enum {string|null} */
-                        shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
+                        /**
+                         * @description A short name or Airbnb's id: `limited` = CANCEL_FIRM_14, `firm` = CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD. Only a policy in the listing's `cancellation.eligiblePolicies` is accepted; any other is `422 invalid_params` with `valid_values` and nothing is written. Ids are accepted in any case.
+                         * @example limited
+                         * @enum {string|null}
+                         */
+                        shortStayPolicy?: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | "CANCEL_FLEXIBLE" | "CANCEL_MODERATE" | "CANCEL_FIRM_14" | "CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD" | "CANCEL_STRICT_14_WITH_GRACE_PERIOD" | "CANCEL_SUPER_STRICT_30" | "CANCEL_SUPER_STRICT_60" | null;
+                        /**
+                         * @description Airbnb's long-stay (28+ nights) policy id: CANCEL_LONG_TERM_FAIR or CANCEL_LONG_TERM_WITH_GRACE_PERIOD.
+                         * @example CANCEL_LONG_TERM_FAIR
+                         */
                         longStayPolicy?: string | null;
                         /** @description `enabled: true` requires `discountPercent`; `enabled: false` sets the price factor to 1.0 (no discount). Repull converts the percentage to the factor Airbnb stores — 10% becomes 0.9 — and refuses anything over 30%, which is Airbnb's 0.7 floor. */
                         nonRefundable?: {
                             enabled?: boolean | null;
                             discountPercent?: number | null;
                         };
+                    };
+                    /** @description Airbnb's guest controls: whether the place suits children and infants, and allows pets, smoking and events. Send any of them; the ones you leave out keep their value (Airbnb needs all five on a write, so Repull reads the rest first). A no to children or infants needs `childrenNotAllowedDetails`, or Airbnb refuses it. For a listing grouped into an Airbnb property, pets and events belong to the property: set them with `PUT /v1/channels/airbnb/properties/{id}` (`houseRules`); sending them here is a `422`. */
+                    guestControls?: {
+                        allowsChildren?: boolean | null;
+                        allowsInfants?: boolean | null;
+                        /** @example true */
+                        allowsPets?: boolean | null;
+                        allowsSmoking?: boolean | null;
+                        allowsEvents?: boolean | null;
+                        /**
+                         * @description Why the place is not suitable for children. Sent to Airbnb only with a no to children or infants.
+                         * @example Pool without a fence
+                         */
+                        childrenNotAllowedDetails?: string | null;
                     };
                     /** @description Send `hours` (or `sameDayCutoff`), `allowRequestToBook`, or both. The half you omit keeps the value Airbnb currently holds. `hours` and `sameDayCutoff` are the same setting: send one. */
                     advanceNotice?: {
@@ -32876,19 +33593,56 @@ export interface operations {
                                 };
                                 cancellation?: {
                                     /**
-                                     * @description Policy for stays under 28 nights.
+                                     * @description Policy for stays under 28 nights, by Repull's short name: `flexible` (CANCEL_FLEXIBLE), `moderate` (CANCEL_MODERATE), `limited` (CANCEL_FIRM_14, Airbnb's Limited), `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD, Airbnb's Firm), `strict` (CANCEL_STRICT_14_WITH_GRACE_PERIOD) and `super_strict` (CANCEL_SUPER_STRICT_30/60) — the last two only where already in use. `null` for an id Repull has no name for; `shortStayPolicyId` still carries it.
                                      * @enum {string|null}
                                      */
-                                    shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                                    /** @description Airbnb's long-term-stay policy id, for stays of 28+ nights. Opaque. */
-                                    longStayPolicy?: string | null;
-                                    nonRefundable?: {
+                                    shortStayPolicy: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                    /**
+                                     * @description Airbnb's id for the short-stay policy.
+                                     * @example CANCEL_MODERATE
+                                     */
+                                    shortStayPolicyId: string | null;
+                                    /**
+                                     * @description Airbnb's long-term-stay policy id, for stays of 28+ nights: `CANCEL_LONG_TERM_FAIR` or `CANCEL_LONG_TERM_WITH_GRACE_PERIOD`.
+                                     * @example CANCEL_LONG_TERM_WITH_GRACE_PERIOD
+                                     */
+                                    longStayPolicy: string | null;
+                                    nonRefundable: {
                                         enabled?: boolean | null;
                                         /** @description Whole-percent discount a guest gets for giving up refundability. */
                                         discountPercent?: number | null;
                                         /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                         priceFactor?: number | null;
                                     };
+                                    /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                    eligiblePolicies: {
+                                        /**
+                                         * @description Airbnb's policy id.
+                                         * @example CANCEL_FIRM_14
+                                         */
+                                        id: string;
+                                        /**
+                                         * @description Repull's short name, which `shortStayPolicy` also accepts. `null` for a long-stay or non-refundable id, or one Repull has no name for.
+                                         * @example limited
+                                         * @enum {string|null}
+                                         */
+                                        name: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                        /**
+                                         * @description `short` = under 28 nights (`shortStayPolicy`), `long` = 28+ nights (`longStayPolicy`), `non_refundable` = the non-refundable option (`nonRefundable`). `null` for an id Repull does not know.
+                                         * @enum {string|null}
+                                         */
+                                        stay: "short" | "long" | "non_refundable" | null;
+                                        /** @description Airbnb keeps it only on listings that already use it. */
+                                        deprecated: boolean;
+                                    }[] | null;
+                                };
+                                /** @description Airbnb's guest controls. Write them with `guestControls` on `PUT …/booking-settings`. `null` for a switch Airbnb has not reported. */
+                                guestControls?: {
+                                    allowsChildren?: boolean | null;
+                                    allowsInfants?: boolean | null;
+                                    allowsPets?: boolean | null;
+                                    allowsSmoking?: boolean | null;
+                                    allowsEvents?: boolean | null;
                                 };
                             };
                         };
@@ -34112,6 +34866,8 @@ export interface operations {
                                 id?: string | null;
                                 /** @example Ximena */
                                 firstName?: string | null;
+                                /** @description Airbnb inquiries only: the guest's Airbnb reputation (reviews from hosts, verified, joined). Airbnb gives it on a guest's reservations, not on inquiries, so it is known only for a guest who has booked or requested one of your listings before; otherwise `null`. Absent on other channels. */
+                                reputation?: components["schemas"]["GuestReputation"] | null;
                             };
                             guests: {
                                 /** @example 2 */
@@ -34311,23 +35067,33 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "reason": "dates_not_available",
-                 *       "message": "Sorry, those dates are no longer available."
+                 *       "reason": "not_a_good_fit",
+                 *       "message": "Sorry, the place is not right for your group.",
+                 *       "messageToAirbnb": "The guest asked to bring 12 people for a party."
                  *     }
                  */
                 "application/json": {
                     /**
-                     * @description Airbnb’s decline reason, verbatim. `dates_not_available` — the dates are taken; `not_comfortable` — you are not comfortable with the booking; `listing_not_ready` — the listing cannot be booked right now; `different_dates_needed` — you want different dates; `spam` — the request is spam; `other` — anything else (explain in `message`).
+                     * @description Why you decline. Airbnb’s own reasons: `dates_not_available` — the dates are taken; `not_a_good_fit` — the booking is not a good fit; `waiting_for_better_reservation` — you are holding the dates for a better booking; `not_comfortable` — you are not comfortable with the booking.
                      *
-                     *     On Booking.com each is sent as Booking’s own rejection reason: `dates_not_available` and `different_dates_needed` → `DATES_NOT_AVAILABLE`; `listing_not_ready` → `POLICY_DONT_FIT_NEEDS`; `not_comfortable` and `spam` → `NOT_COMFORTABLE`; `other` → `MISSING_INFORMATION`.
+                     *     Older values, still accepted: on Airbnb each is sent as the nearest of Airbnb’s reasons — `listing_not_ready` and `different_dates_needed` → `dates_not_available`; `spam` → `not_comfortable`; `other` → `not_a_good_fit`.
+                     *
+                     *     On Booking.com each is sent as Booking’s own rejection reason: `dates_not_available` and `different_dates_needed` → `DATES_NOT_AVAILABLE`; `not_a_good_fit`, `waiting_for_better_reservation` and `listing_not_ready` → `POLICY_DONT_FIT_NEEDS`; `not_comfortable` and `spam` → `NOT_COMFORTABLE`; `other` → `MISSING_INFORMATION`.
+                     *
+                     *     On Vrbo only `dates_not_available` has a counterpart (Vrbo’s “dates unavailable”).
                      * @enum {string}
                      */
-                    reason: "dates_not_available" | "not_comfortable" | "listing_not_ready" | "different_dates_needed" | "spam" | "other";
+                    reason: "dates_not_available" | "not_a_good_fit" | "waiting_for_better_reservation" | "not_comfortable" | "listing_not_ready" | "different_dates_needed" | "spam" | "other";
                     /**
                      * @description Sent to the guest with the decline (on Booking.com, as a message in the request’s conversation).
                      * @example Sorry, those dates are no longer available.
                      */
                     message: string;
+                    /**
+                     * @description Airbnb only, optional: a private note to Airbnb with the decline (Airbnb’s `decline_message_to_airbnb`). The guest never sees it. Refused with `422 invalid_params` on other channels.
+                     * @example The guest asked to bring 12 people for a party.
+                     */
+                    messageToAirbnb?: string;
                 };
             };
         };
@@ -34403,7 +35169,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `invalid_params` — `reason` is not one of Airbnb’s, or `message` is missing or too long (`field` names it); `channel_not_supported` — the channel has no request step (not Airbnb connected directly, Vrbo or Booking.com); `airbnb_rejected` — Airbnb refused (its reason is in `message`). */
+            /** @description `invalid_params` — `reason` is not one of the reasons, `message` is missing or too long, or `messageToAirbnb` is too long or sent for a request that is not on Airbnb (`field` names it); `channel_not_supported` — the channel has no request step (not Airbnb connected directly, Vrbo or Booking.com); `airbnb_rejected` — Airbnb refused (its reason is in `message`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35268,10 +36034,17 @@ export interface operations {
                     /** @description Why it was cancelled; recorded on the reservation (and in the PMS's notes). */
                     reason?: string;
                     /**
-                     * @description `repull`: cancel a channel booking (any channel connected directly: Airbnb, Booking.com, Vrbo, tiket.com and every other channel) in Repull only, while the channel processes the guest's cancellation. Its nights reopen on your other channels; the booking stays on its channel until the channel cancels it. Leave it out to cancel where the booking lives (a channel booking is then refused with `409 reservation_owned_by_channel`).
+                     * @description `repull`: cancel a channel booking (any channel connected directly: Airbnb, Booking.com, Vrbo, tiket.com and every other channel) in Repull only, while the channel processes the guest's cancellation. Its nights reopen on your other channels; the booking stays on its channel until the channel cancels it. Leave it out to cancel where the booking lives (a channel booking is then refused with `409 reservation_owned_by_channel`). Not with `reasonCode`.
                      * @enum {string}
                      */
                     scope?: "repull";
+                    /**
+                     * @description Airbnb only: cancel this confirmed Airbnb booking **on Airbnb, as the host**, with Airbnb’s own reason. Airbnb’s host cancellation penalties apply — preview with `dryRun` first. Without it an Airbnb booking is refused with `409 reservation_owned_by_channel`, as before. Other channels: `422 channel_not_supported`. On a PMS or direct booking it is recorded as the reason.
+                     * @enum {string}
+                     */
+                    reasonCode?: "calendar_conflict" | "maintenance_issue" | "unable_to_host" | "other";
+                    /** @description `true`: change nothing anywhere and answer what would happen — where it would be cancelled (or the refusal it would get), the policy and the payout at stake. `hostPenalty` is always `null` (Airbnb does not preview the host penalty). */
+                    dryRun?: boolean;
                 };
             };
         };
@@ -35286,8 +36059,16 @@ export interface operations {
                         id?: string;
                         confirmationCode?: string | null;
                         listingId?: string | null;
-                        /** @enum {string} */
-                        status?: "cancelled";
+                        /**
+                         * @description `cancelled`, or — on a host cancellation on Airbnb (`cancelledIn: "airbnb"`) — `cancellation_requested`: Airbnb took it and the reservation reads `cancelled` once Airbnb's notification lands.
+                         * @enum {string}
+                         */
+                        status?: "cancelled" | "cancellation_requested";
+                        /**
+                         * @description With `cancelledIn: "airbnb"`: the channel accepted the cancellation.
+                         * @enum {boolean}
+                         */
+                        channelCancelled?: true;
                         /** Format: date */
                         checkIn?: string | null;
                         /** Format: date */
@@ -35296,10 +36077,61 @@ export interface operations {
                         /** @description Present and true when the reservation was already cancelled. */
                         alreadyCancelled?: boolean;
                         /**
-                         * @description Present when the booking was cancelled in Repull (a direct, website or owner booking, or a channel booking with `scope: "repull"`). Absent when it was cancelled in a PMS (`pms`).
+                         * @description `repull`: cancelled in Repull (a direct, website or owner booking, or a channel booking with `scope: "repull"`). `airbnb`: cancelled on Airbnb as the host (`reasonCode`); the reservation reads `cancelled` once Airbnb's notification lands. Absent when it was cancelled in a PMS (`pms`).
                          * @enum {string}
                          */
-                        cancelledIn?: "repull";
+                        cancelledIn?: "repull" | "airbnb";
+                        /**
+                         * @description With `cancelledIn: "airbnb"`, and on a dry run that sent one: the reason sent to Airbnb.
+                         * @enum {string}
+                         */
+                        reasonCode?: "calendar_conflict" | "maintenance_issue" | "unable_to_host" | "other";
+                        /**
+                         * @description With `cancelledIn: "airbnb"`: the status Airbnb gave in its answer (e.g. `cancelled_by_host`), or null when it gave none.
+                         * @example cancelled_by_host
+                         */
+                        channelStatus?: string | null;
+                        /**
+                         * @description Present (true) on a dry run: nothing was changed. The fields below then describe what would happen; `status`, `listingId`, `checkIn`, `checkOut` and `updatedAt` are absent.
+                         * @enum {boolean}
+                         */
+                        dryRun?: true;
+                        /**
+                         * @description Dry run: where it would be cancelled; null when it would be refused (`refusal`) or is already cancelled.
+                         * @enum {string|null}
+                         */
+                        wouldCancelIn?: "airbnb" | "pms" | "repull" | null;
+                        /** @description Dry run: the error the real call would answer, or null. */
+                        refusal?: {
+                            /** @example 409 */
+                            status?: number;
+                            /** @example reservation_owned_by_channel */
+                            code?: string;
+                            message?: string;
+                        } | null;
+                        /**
+                         * @description Dry run: the reservation's channel (`airbnb`, `booking`, `vrbo`, `direct`, …).
+                         * @example airbnb
+                         */
+                        channel?: string | null;
+                        /**
+                         * @description Dry run: the booking's cancellation policy as the channel stated it.
+                         * @example firm
+                         */
+                        cancellationPolicy?: string | null;
+                        /** @description Dry run: what this booking pays you now. Airbnb: from Airbnb's current pricing snapshot (the highest version — never a pending alteration's). */
+                        payoutAtStake?: {
+                            /** @example 1834.5 */
+                            amount?: number | null;
+                            /** @example USD */
+                            currency?: string | null;
+                            /** @enum {string|null} */
+                            source?: "airbnb_pricing_snapshot" | "reservation" | null;
+                        };
+                        /** @description Dry run: always null. Airbnb does not preview the host cancellation penalty. */
+                        hostPenalty?: Record<string, never> | null;
+                        /** @description Dry run: what the preview means, in words. */
+                        note?: string;
                         /** @description Only with `scope: "repull"` on a channel booking: what happened on the channels. */
                         channelBooking?: {
                             /**
@@ -35342,7 +36174,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The listing is inactive (`listing_inactive`), or the PMS connection lacks write access to bookings (`connection_reauth_required`). */
+            /** @description The listing is inactive (`listing_inactive`), the PMS connection lacks write access to bookings (`connection_reauth_required`), or (`reasonCode`) the Airbnb account is connected without full access (`insufficient_access`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35360,7 +36192,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Cancel it elsewhere: a channel booking without `scope: "repull"` (`reservation_owned_by_channel` — `repullOnlyAvailable` says whether `scope: "repull"` would apply), part of a PMS group booking (`pms_group_booking`), writes off for the API (`pms_writes_off`), or no PMS connection (`no_connection`). */
+            /** @description Cancel it elsewhere: a channel booking without `scope: "repull"` or `reasonCode` (`reservation_owned_by_channel` — `repullOnlyAvailable` says whether `scope: "repull"` would apply), part of a PMS group booking (`pms_group_booking`), writes off for the API (`pms_writes_off`), no PMS connection (`no_connection`), or (`reasonCode`) the Airbnb booking is not confirmed (`reservation_not_cancellable` — a pending request is declined). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35369,7 +36201,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The PMS's API cannot cancel it (`pms_write_unsupported` — OwnerRez), the PMS refused (`pms_rejected`), or the body is invalid (`invalid_params` — including `scope: "repull"` on a booking a PMS manages). */
+            /** @description The PMS's API cannot cancel it (`pms_write_unsupported` — OwnerRez), the PMS refused (`pms_rejected`), the body is invalid (`invalid_params` — including `scope: "repull"` on a booking a PMS manages, an unknown `reasonCode`, or `reasonCode` with `scope`), `reasonCode` on a booking that is not on Airbnb connected directly (`channel_not_supported`), the booking has no Airbnb link (`airbnb_link_missing`), or Airbnb refused the cancellation (`upstream_rejected`, Airbnb's reason in `message`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35378,7 +36210,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The PMS could not be reached (`pms_error`) — nothing was cancelled; retry. */
+            /** @description The PMS could not be reached (`pms_error`) — nothing was cancelled; retry. Or Airbnb failed to answer a host cancellation (`upstream_rejected`): read the reservation back (`GET /v1/reservations/{id}`) before retrying. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -48147,17 +48979,48 @@ export interface operations {
                     "application/json": {
                         data: {
                             /**
-                             * @description Policy for stays under 28 nights.
+                             * @description Policy for stays under 28 nights, by Repull's short name: `flexible` (CANCEL_FLEXIBLE), `moderate` (CANCEL_MODERATE), `limited` (CANCEL_FIRM_14, Airbnb's Limited), `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD, Airbnb's Firm), `strict` (CANCEL_STRICT_14_WITH_GRACE_PERIOD) and `super_strict` (CANCEL_SUPER_STRICT_30/60) — the last two only where already in use. `null` for an id Repull has no name for; `shortStayPolicyId` still carries it.
                              * @enum {string|null}
                              */
-                            shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                            /** @description Airbnb's long-term-stay policy id (28+ nights). */
-                            longStayPolicy?: string | null;
-                            nonRefundable?: {
+                            shortStayPolicy: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                            /**
+                             * @description Airbnb's id for the short-stay policy.
+                             * @example CANCEL_MODERATE
+                             */
+                            shortStayPolicyId: string | null;
+                            /**
+                             * @description Airbnb's long-term-stay policy id, for stays of 28+ nights: `CANCEL_LONG_TERM_FAIR` or `CANCEL_LONG_TERM_WITH_GRACE_PERIOD`.
+                             * @example CANCEL_LONG_TERM_WITH_GRACE_PERIOD
+                             */
+                            longStayPolicy: string | null;
+                            nonRefundable: {
                                 enabled?: boolean | null;
+                                /** @description Whole-percent discount a guest gets for giving up refundability. */
                                 discountPercent?: number | null;
+                                /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                 priceFactor?: number | null;
                             };
+                            /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                            eligiblePolicies: {
+                                /**
+                                 * @description Airbnb's policy id.
+                                 * @example CANCEL_FIRM_14
+                                 */
+                                id: string;
+                                /**
+                                 * @description Repull's short name, which `shortStayPolicy` also accepts. `null` for a long-stay or non-refundable id, or one Repull has no name for.
+                                 * @example limited
+                                 * @enum {string|null}
+                                 */
+                                name: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                /**
+                                 * @description `short` = under 28 nights (`shortStayPolicy`), `long` = 28+ nights (`longStayPolicy`), `non_refundable` = the non-refundable option (`nonRefundable`). `null` for an id Repull does not know.
+                                 * @enum {string|null}
+                                 */
+                                stay: "short" | "long" | "non_refundable" | null;
+                                /** @description Airbnb keeps it only on listings that already use it. */
+                                deprecated: boolean;
+                            }[] | null;
                         };
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                         importNotice?: components["schemas"]["ImportNotice"];
@@ -48184,7 +49047,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "shortStayPolicy": "moderate",
+                 *       "shortStayPolicy": "limited",
                  *       "nonRefundable": {
                  *         "enabled": true,
                  *         "discountPercent": 10
@@ -48192,8 +49055,16 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
-                    /** @enum {string|null} */
-                    shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
+                    /**
+                     * @description A short name or Airbnb's id: `limited` = CANCEL_FIRM_14, `firm` = CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD. Only a policy in the listing's `cancellation.eligiblePolicies` is accepted; any other is `422 invalid_params` with `valid_values` and nothing is written. Ids are accepted in any case.
+                     * @example limited
+                     * @enum {string|null}
+                     */
+                    shortStayPolicy?: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | "CANCEL_FLEXIBLE" | "CANCEL_MODERATE" | "CANCEL_FIRM_14" | "CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD" | "CANCEL_STRICT_14_WITH_GRACE_PERIOD" | "CANCEL_SUPER_STRICT_30" | "CANCEL_SUPER_STRICT_60" | null;
+                    /**
+                     * @description Airbnb's long-stay (28+ nights) policy id: CANCEL_LONG_TERM_FAIR or CANCEL_LONG_TERM_WITH_GRACE_PERIOD.
+                     * @example CANCEL_LONG_TERM_FAIR
+                     */
                     longStayPolicy?: string | null;
                     nonRefundable?: {
                         enabled?: boolean | null;
@@ -48224,17 +49095,48 @@ export interface operations {
                             airbnbPropertyId?: string | null;
                             cancellation?: {
                                 /**
-                                 * @description Policy for stays under 28 nights.
+                                 * @description Policy for stays under 28 nights, by Repull's short name: `flexible` (CANCEL_FLEXIBLE), `moderate` (CANCEL_MODERATE), `limited` (CANCEL_FIRM_14, Airbnb's Limited), `firm` (CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD, Airbnb's Firm), `strict` (CANCEL_STRICT_14_WITH_GRACE_PERIOD) and `super_strict` (CANCEL_SUPER_STRICT_30/60) — the last two only where already in use. `null` for an id Repull has no name for; `shortStayPolicyId` still carries it.
                                  * @enum {string|null}
                                  */
-                                shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                                /** @description Airbnb's long-term-stay policy id (28+ nights). */
-                                longStayPolicy?: string | null;
-                                nonRefundable?: {
+                                shortStayPolicy: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                /**
+                                 * @description Airbnb's id for the short-stay policy.
+                                 * @example CANCEL_MODERATE
+                                 */
+                                shortStayPolicyId: string | null;
+                                /**
+                                 * @description Airbnb's long-term-stay policy id, for stays of 28+ nights: `CANCEL_LONG_TERM_FAIR` or `CANCEL_LONG_TERM_WITH_GRACE_PERIOD`.
+                                 * @example CANCEL_LONG_TERM_WITH_GRACE_PERIOD
+                                 */
+                                longStayPolicy: string | null;
+                                nonRefundable: {
                                     enabled?: boolean | null;
+                                    /** @description Whole-percent discount a guest gets for giving up refundability. */
                                     discountPercent?: number | null;
+                                    /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                     priceFactor?: number | null;
                                 };
+                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                eligiblePolicies: {
+                                    /**
+                                     * @description Airbnb's policy id.
+                                     * @example CANCEL_FIRM_14
+                                     */
+                                    id: string;
+                                    /**
+                                     * @description Repull's short name, which `shortStayPolicy` also accepts. `null` for a long-stay or non-refundable id, or one Repull has no name for.
+                                     * @example limited
+                                     * @enum {string|null}
+                                     */
+                                    name: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                    /**
+                                     * @description `short` = under 28 nights (`shortStayPolicy`), `long` = 28+ nights (`longStayPolicy`), `non_refundable` = the non-refundable option (`nonRefundable`). `null` for an id Repull does not know.
+                                     * @enum {string|null}
+                                     */
+                                    stay: "short" | "long" | "non_refundable" | null;
+                                    /** @description Airbnb keeps it only on listings that already use it. */
+                                    deprecated: boolean;
+                                }[] | null;
                             };
                         };
                     } & {
@@ -48269,20 +49171,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: ({
-                            /** @example PASS_THROUGH_CLEANING_FEE */
-                            fee_type?: string;
-                            amount?: number | null;
+                        data: {
+                            /**
+                             * @description Airbnb's fee type.
+                             * @example PASS_THROUGH_CLEANING_FEE
+                             */
+                            feeType: string;
+                            /**
+                             * @description Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%).
+                             * @example 180000000
+                             */
+                            amount: number;
                             /** @enum {string} */
-                            amount_type?: "flat" | "percent";
-                            /** @enum {string} */
-                            charge_type?: "PER_GROUP" | "PER_PERSON" | "PER_PET";
-                            /** @enum {string} */
-                            charge_period?: "PER_BOOKING" | "PER_NIGHT";
-                            offline?: boolean;
-                        } & {
-                            [key: string]: unknown;
-                        })[];
+                            amountType: "flat" | "percent";
+                            /**
+                             * @description Per stay group, per guest, or per pet.
+                             * @enum {string}
+                             */
+                            chargeType: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+                            /**
+                             * @description Once per booking, or per night.
+                             * @enum {string}
+                             */
+                            chargePeriod: "PER_BOOKING" | "PER_NIGHT";
+                            /** @description Collected by the host outside Airbnb (e.g. a security deposit). */
+                            offline: boolean;
+                        }[];
                         dataFreshness: components["schemas"]["AirbnbDataFreshness"];
                         importNotice?: components["schemas"]["ImportNotice"];
                     };
@@ -48311,27 +49225,37 @@ export interface operations {
                  *       "fees": [
                  *         {
                  *           "fee_type": "PASS_THROUGH_CLEANING_FEE",
-                 *           "amount": 90,
+                 *           "amount": 90000000,
                  *           "amount_type": "flat"
+                 *         },
+                 *         {
+                 *           "fee_type": "PASS_THROUGH_MANAGEMENT_FEE",
+                 *           "amount": 10,
+                 *           "amount_type": "percent"
                  *         }
                  *       ]
                  *     }
                  */
                 "application/json": {
-                    fees: ({
+                    fees: {
                         /** @example PASS_THROUGH_CLEANING_FEE */
-                        fee_type?: string;
-                        amount?: number | null;
-                        /** @enum {string} */
+                        fee_type: string;
+                        /**
+                         * @description Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%). `null` removes the fee.
+                         * @example 90000000
+                         */
+                        amount: number | null;
+                        /**
+                         * @description Kept from the stored fee when left out; `flat` for a new one.
+                         * @enum {string}
+                         */
                         amount_type?: "flat" | "percent";
                         /** @enum {string} */
                         charge_type?: "PER_GROUP" | "PER_PERSON" | "PER_PET";
                         /** @enum {string} */
                         charge_period?: "PER_BOOKING" | "PER_NIGHT";
                         offline?: boolean;
-                    } & {
-                        [key: string]: unknown;
-                    })[];
+                    }[];
                 };
             };
         };
@@ -48343,12 +49267,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Airbnb's pricing settings after the write. */
-                        data?: {
-                            [key: string]: unknown;
-                        };
-                    } & {
-                        [key: string]: unknown;
+                        /** @example 98765 */
+                        listingId: string;
+                        /** @description The listing's fees as Airbnb holds them after the write (read back from Airbnb). */
+                        fees: {
+                            /**
+                             * @description Airbnb's fee type.
+                             * @example PASS_THROUGH_CLEANING_FEE
+                             */
+                            feeType: string;
+                            /**
+                             * @description Airbnb's units, unchanged by Repull: with `amountType` / `amount_type` `flat` the amount is in **micro-units of the listing currency** (amount × 1,000,000, so `180000000` is 180.00 in `listingCurrency`); with `percent` it is a whole percent (`10` = 10%).
+                             * @example 180000000
+                             */
+                            amount: number;
+                            /** @enum {string} */
+                            amountType: "flat" | "percent";
+                            /**
+                             * @description Per stay group, per guest, or per pet.
+                             * @enum {string}
+                             */
+                            chargeType: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+                            /**
+                             * @description Once per booking, or per night.
+                             * @enum {string}
+                             */
+                            chargePeriod: "PER_BOOKING" | "PER_NIGHT";
+                            /** @description Collected by the host outside Airbnb (e.g. a security deposit). */
+                            offline: boolean;
+                        }[];
                     };
                 };
             };
@@ -48752,8 +49699,24 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: ({
+                            /** @example City lodging tax */
+                            name?: string | null;
+                            /** @example airbnb_collected_tax */
+                            taxType?: string;
+                            /**
+                             * @description A percent (`amountType` `percent_*`) or a flat amount in plain currency units (`flat_*`) — unlike fees, not micro-units.
+                             * @example 13
+                             */
+                            amount: number;
+                            /**
+                             * @description Airbnb's tax amount type, e.g. `percent_per_reservation`, `flat_per_night`, `flat_per_guest_per_night`.
+                             * @example percent_per_reservation
+                             */
+                            amountType?: string;
+                            /** @description Present on pass-through taxes Airbnb returns it for. */
+                            taxableBase?: string[];
                             /** @enum {string} */
-                            source?: "pass_through" | "airbnb_collected";
+                            source: "pass_through" | "airbnb_collected";
                         } & {
                             [key: string]: unknown;
                         })[];
@@ -58094,8 +59057,8 @@ export interface operations {
                      *           "eligibleShortStayPolicies": [
                      *             "flexible",
                      *             "moderate",
-                     *             "firm",
-                     *             "strict"
+                     *             "limited",
+                     *             "firm"
                      *           ],
                      *           "eligibleLongStayPolicies": [
                      *             "CANCEL_LONG_TERM_FAIR",
@@ -58187,9 +59150,12 @@ export interface operations {
                                 guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
                             };
                             cancellation?: {
-                                /** @enum {string|null} */
-                                shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                                /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14`. */
+                                /**
+                                 * @description `limited` is CANCEL_FIRM_14 (Airbnb's Limited), `firm` CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD (Airbnb's Firm).
+                                 * @enum {string|null}
+                                 */
+                                shortStayPolicy?: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14` (Limited). */
                                 shortStayPolicyId?: string | null;
                                 /** @example CANCEL_LONG_TERM_FAIR */
                                 longStayPolicy?: string | null;
@@ -58300,7 +59266,7 @@ export interface operations {
                  *         "allowsPets": false
                  *       },
                  *       "cancellation": {
-                 *         "shortStayPolicy": "firm"
+                 *         "shortStayPolicy": "limited"
                  *       }
                  *     }
                  */
@@ -58320,9 +59286,17 @@ export interface operations {
                         requiresGoodTrackRecord?: boolean;
                     };
                     cancellation?: {
-                        /** @enum {string} */
-                        shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict";
-                        longStayPolicy?: string;
+                        /**
+                         * @description A short name or Airbnb's id: `limited` = CANCEL_FIRM_14, `firm` = CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD. Only a policy in the property's `attributes.cancellation.eligibleShortStayPolicies` is accepted; any other is `422 invalid_params` with `valid_values`, and nothing is written.
+                         * @example limited
+                         * @enum {string|null}
+                         */
+                        shortStayPolicy?: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | "CANCEL_FLEXIBLE" | "CANCEL_MODERATE" | "CANCEL_FIRM_14" | "CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD" | "CANCEL_STRICT_14_WITH_GRACE_PERIOD" | "CANCEL_SUPER_STRICT_30" | "CANCEL_SUPER_STRICT_60" | null;
+                        /**
+                         * @description Airbnb's long-stay (28+ nights) policy id: CANCEL_LONG_TERM_FAIR or CANCEL_LONG_TERM_WITH_GRACE_PERIOD.
+                         * @example CANCEL_LONG_TERM_FAIR
+                         */
+                        longStayPolicy?: string | null;
                         nonRefundable?: {
                             enabled?: boolean;
                             discountPercent?: number;
@@ -58447,8 +59421,8 @@ export interface operations {
                      *             "eligibleShortStayPolicies": [
                      *               "flexible",
                      *               "moderate",
-                     *               "firm",
-                     *               "strict"
+                     *               "limited",
+                     *               "firm"
                      *             ],
                      *             "eligibleLongStayPolicies": [
                      *               "CANCEL_LONG_TERM_FAIR",
@@ -58551,9 +59525,12 @@ export interface operations {
                                     guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
                                 };
                                 cancellation?: {
-                                    /** @enum {string|null} */
-                                    shortStayPolicy?: "flexible" | "moderate" | "firm" | "strict" | "super_strict" | null;
-                                    /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14`. */
+                                    /**
+                                     * @description `limited` is CANCEL_FIRM_14 (Airbnb's Limited), `firm` CANCEL_BETTER_STRICT_WITH_GRACE_PERIOD (Airbnb's Firm).
+                                     * @enum {string|null}
+                                     */
+                                    shortStayPolicy?: "flexible" | "moderate" | "limited" | "firm" | "strict" | "super_strict" | null;
+                                    /** @description Airbnb's own id, e.g. `CANCEL_FIRM_14` (Limited). */
                                     shortStayPolicyId?: string | null;
                                     /** @example CANCEL_LONG_TERM_FAIR */
                                     longStayPolicy?: string | null;
@@ -65187,6 +66164,302 @@ export interface operations {
             };
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    list_seasonal_rule_groups: {
+        parameters: {
+            query?: {
+                /** @description The Airbnb account (`airbnb:<host id>`, the `externalAccountId` of `GET /v1/connect/airbnb`). Rule groups belong to an Airbnb account, not a listing. Optional when the workspace has one connected Airbnb account. */
+                account?: string;
+                /** @description Airbnb keeps separate groups for listings on Standard pricing (`standard`) and on LOS records (`los`). */
+                pricingModel?: "standard" | "los";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's rule groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Airbnb's answer as Airbnb returns it, keys camelCased. */
+                        data: {
+                            [key: string]: unknown;
+                        };
+                        /**
+                         * @description The Airbnb account the groups belong to.
+                         * @example airbnb:11122233
+                         */
+                        account: string;
+                        /** @enum {string} */
+                        pricingModel: "standard" | "los";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    create_seasonal_rule_group: {
+        parameters: {
+            query?: {
+                /** @description The Airbnb account (`airbnb:<host id>`, the `externalAccountId` of `GET /v1/connect/airbnb`). Rule groups belong to an Airbnb account, not a listing. Optional when the workspace has one connected Airbnb account. */
+                account?: string;
+                /** @description Airbnb keeps separate groups for listings on Standard pricing (`standard`) and on LOS records (`los`). */
+                pricingModel?: "standard" | "los";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Shown on the host's Airbnb multi-calendar together with `color`. If either is `null` the group is not shown there, but it still applies.
+                     * @example Christmas week
+                     */
+                    title?: string | null;
+                    /**
+                     * @description 0 Red, 1 Brown, 2 Orange, 3 Yellow, 4 Green, 5 Blue, 6 Purple, 7 Pink.
+                     * @example 0
+                     */
+                    color?: number | null;
+                    /** @description The group's pricing rules. Of several rules of the same `ruleType`, Airbnb applies only the last one. On `pricingModel=los` only `BOOKED_WITHIN_AT_MOST_X_DAYS` and `BOOKED_BEYOND_AT_LEAST_X_DAYS` are accepted. Last-minute rules do not stack with length-of-stay rules. */
+                    pricingRules?: {
+                        /**
+                         * @description `SEASONAL_ADJUSTMENT` raises or lowers the nightly price on the dates; `STAYED_AT_LEAST_X_DAYS` long-stay discount (supersedes weekly/monthly); `BOOKED_WITHIN_AT_MOST_X_DAYS` last minute; `BOOKED_BEYOND_AT_LEAST_X_DAYS` early bird.
+                         * @enum {string}
+                         */
+                        ruleType: "SEASONAL_ADJUSTMENT" | "STAYED_AT_LEAST_X_DAYS" | "BOOKED_WITHIN_AT_MOST_X_DAYS" | "BOOKED_BEYOND_AT_LEAST_X_DAYS";
+                        /**
+                         * @description Negative lowers the price, positive raises it.
+                         * @example -15
+                         */
+                        priceChange: number;
+                        /**
+                         * @description As in Airbnb's examples, `PERCENT`. Not a closed list: Repull passes the value to Airbnb, which refuses one it does not take (`422 airbnb_rejected`).
+                         * @example PERCENT
+                         */
+                        priceChangeType: string;
+                        /**
+                         * @description Nights (length of stay) or days before check-in, per `ruleType`.
+                         * @example 60
+                         */
+                        thresholdOne?: number | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created on Airbnb */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Airbnb's answer as Airbnb returns it, keys camelCased. */
+                        data: {
+                            [key: string]: unknown;
+                        };
+                        /**
+                         * @description The Airbnb account the groups belong to.
+                         * @example airbnb:11122233
+                         */
+                        account: string;
+                        /** @enum {string} */
+                        pricingModel: "standard" | "los";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    get_seasonal_rule_group: {
+        parameters: {
+            query?: {
+                /** @description The Airbnb account (`airbnb:<host id>`, the `externalAccountId` of `GET /v1/connect/airbnb`). Rule groups belong to an Airbnb account, not a listing. Optional when the workspace has one connected Airbnb account. */
+                account?: string;
+                /** @description Airbnb keeps separate groups for listings on Standard pricing (`standard`) and on LOS records (`los`). */
+                pricingModel?: "standard" | "los";
+            };
+            header?: never;
+            path: {
+                /** @description Airbnb's rule group id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Airbnb's answer as Airbnb returns it, keys camelCased. */
+                        data: {
+                            [key: string]: unknown;
+                        };
+                        /**
+                         * @description The Airbnb account the groups belong to.
+                         * @example airbnb:11122233
+                         */
+                        account: string;
+                        /** @enum {string} */
+                        pricingModel: "standard" | "los";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    replace_seasonal_rule_group: {
+        parameters: {
+            query?: {
+                /** @description The Airbnb account (`airbnb:<host id>`, the `externalAccountId` of `GET /v1/connect/airbnb`). Rule groups belong to an Airbnb account, not a listing. Optional when the workspace has one connected Airbnb account. */
+                account?: string;
+                /** @description Airbnb keeps separate groups for listings on Standard pricing (`standard`) and on LOS records (`los`). */
+                pricingModel?: "standard" | "los";
+            };
+            header?: never;
+            path: {
+                /** @description Airbnb's rule group id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Shown on the host's Airbnb multi-calendar together with `color`. If either is `null` the group is not shown there, but it still applies.
+                     * @example Christmas week
+                     */
+                    title?: string | null;
+                    /**
+                     * @description 0 Red, 1 Brown, 2 Orange, 3 Yellow, 4 Green, 5 Blue, 6 Purple, 7 Pink.
+                     * @example 0
+                     */
+                    color?: number | null;
+                    /** @description The group's pricing rules. Of several rules of the same `ruleType`, Airbnb applies only the last one. On `pricingModel=los` only `BOOKED_WITHIN_AT_MOST_X_DAYS` and `BOOKED_BEYOND_AT_LEAST_X_DAYS` are accepted. Last-minute rules do not stack with length-of-stay rules. */
+                    pricingRules?: {
+                        /**
+                         * @description `SEASONAL_ADJUSTMENT` raises or lowers the nightly price on the dates; `STAYED_AT_LEAST_X_DAYS` long-stay discount (supersedes weekly/monthly); `BOOKED_WITHIN_AT_MOST_X_DAYS` last minute; `BOOKED_BEYOND_AT_LEAST_X_DAYS` early bird.
+                         * @enum {string}
+                         */
+                        ruleType: "SEASONAL_ADJUSTMENT" | "STAYED_AT_LEAST_X_DAYS" | "BOOKED_WITHIN_AT_MOST_X_DAYS" | "BOOKED_BEYOND_AT_LEAST_X_DAYS";
+                        /**
+                         * @description Negative lowers the price, positive raises it.
+                         * @example -15
+                         */
+                        priceChange: number;
+                        /**
+                         * @description As in Airbnb's examples, `PERCENT`. Not a closed list: Repull passes the value to Airbnb, which refuses one it does not take (`422 airbnb_rejected`).
+                         * @example PERCENT
+                         */
+                        priceChangeType: string;
+                        /**
+                         * @description Nights (length of stay) or days before check-in, per `ruleType`.
+                         * @example 60
+                         */
+                        thresholdOne?: number | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Replaced on Airbnb */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Airbnb's answer as Airbnb returns it, keys camelCased. */
+                        data: {
+                            [key: string]: unknown;
+                        };
+                        /**
+                         * @description The Airbnb account the groups belong to.
+                         * @example airbnb:11122233
+                         */
+                        account: string;
+                        /** @enum {string} */
+                        pricingModel: "standard" | "los";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    delete_seasonal_rule_group: {
+        parameters: {
+            query?: {
+                /** @description The Airbnb account (`airbnb:<host id>`, the `externalAccountId` of `GET /v1/connect/airbnb`). Rule groups belong to an Airbnb account, not a listing. Optional when the workspace has one connected Airbnb account. */
+                account?: string;
+                /** @description Airbnb keeps separate groups for listings on Standard pricing (`standard`) and on LOS records (`los`). */
+                pricingModel?: "standard" | "los";
+            };
+            header?: never;
+            path: {
+                /** @description Airbnb's rule group id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted on Airbnb */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @example true */
+                        deleted: boolean;
+                        /** @example airbnb:11122233 */
+                        account: string;
+                        /** @enum {string} */
+                        pricingModel: "standard" | "los";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AirbnbWriteForbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AirbnbWriteRejected"];
+            429: components["responses"]["AirbnbRateLimited"];
+            502: components["responses"]["AirbnbUpstreamError"];
         };
     };
 }
