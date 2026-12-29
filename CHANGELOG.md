@@ -8,10 +8,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 New endpoints:
 
 - Seasonal rule groups: save a set of seasonal pricing rules once and reuse it across listings. `GET/POST /v1/pricing/seasonal-rule-groups`, `GET/PUT/DELETE /v1/pricing/seasonal-rule-groups/{id}`.
-- `PUT /v1/listings/{id}/pricing`: set a listing's prices in one call.
-- `GET /v1/listings/{id}/pricing/length-of-stay/prices`: the price for each length of stay.
-- `POST /v1/listings/{id}/pull/booking`: re-pull a listing from Booking.com.
-- `PUT` / `PATCH /v1/channels/expedia/listings/{id}/connectivity`: turn an Expedia listing's connection on or off and read its state.
+- `PUT /v1/listings/{id}/pricing`: apply seasonal rule groups to a listing, or remove them.
+- `GET /v1/listings/{id}/pricing/length-of-stay/prices` (beta): read back the length-of-stay prices Repull sent.
+- `POST /v1/listings/{id}/pull/booking`: refresh a listing from Booking.com.
+- `PUT` / `PATCH /v1/channels/expedia/listings/{id}/connectivity`: turn Expedia Rate Auto-Renewal off or on for a listing.
 
 New fields and request shapes:
 
