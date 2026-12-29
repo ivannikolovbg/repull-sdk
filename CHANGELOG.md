@@ -3,6 +3,32 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.119 — 2026-12-29
+
+New endpoints:
+
+- Seasonal rule groups: save a set of seasonal pricing rules once and reuse it across listings. `GET/POST /v1/pricing/seasonal-rule-groups`, `GET/PUT/DELETE /v1/pricing/seasonal-rule-groups/{id}`.
+- `PUT /v1/listings/{id}/pricing`: set a listing's prices in one call.
+- `GET /v1/listings/{id}/pricing/length-of-stay/prices`: the price for each length of stay.
+- `POST /v1/listings/{id}/pull/booking`: re-pull a listing from Booking.com.
+- `PUT` / `PATCH /v1/channels/expedia/listings/{id}/connectivity`: turn an Expedia listing's connection on or off and read its state.
+
+New fields and request shapes:
+
+- `PUT /v1/availability/{propertyId}` accepts an `operations[]` list (several changes in one request) and channel-scoped changes.
+- `POST /v1/connect/booking/verify` accepts several Booking.com hotels in one request (bulk claim) and returns a result per hotel.
+- `airbnbStanding` on listings, properties and Airbnb connections.
+- `reputation` and `reputationAtBooking` on a reservation's primary guest, and `reputation` on inquiry guests.
+- `roomAccessibilityFeatures` on Airbnb listing rooms (`GET /v1/channels/airbnb/listings/{id}/rooms`).
+- Airbnb alterations show the host payout before and after the change (`originalHostPayout`, `newHostPayout`).
+- Expedia: property list items, promotions, and Expedia versions of the invalid-card and guest-misconduct reports.
+
+Type changes (check your code if you compare these as numbers):
+
+- `Transaction.reservationId` and `Transaction.listingId` are now strings.
+- `promotionId` is now a string.
+- Invalid-card and guest-misconduct report bodies are now one shape per channel (Booking.com or Expedia).
+
 ## 0.2.118 — 2026-12-28
 
 - Regenerated from the live spec (automated spec refresh).
