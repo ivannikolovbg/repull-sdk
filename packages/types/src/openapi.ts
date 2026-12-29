@@ -1081,12 +1081,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Verify a Booking.com hotel ID for a Connect session
-         * @description Manual-paste fallback that closes the Booking.com claim flow. Call this after the customer completes Stage 1 designation in their Booking Extranet (selecting our connectivity provider, named on the hosted Connect page) and pastes their Hotel ID into the hosted picker.
+         * Verify Booking.com Hotel IDs: one in a Connect session, or many with an API key
+         * @description Two ways to call it.
          *
-         *     Validates the hotel against Booking's property API, persists the `pms_connections` row, kicks off the room import, and transitions the Connect session to `awaiting_room_mapping`.
+         *     **One Hotel ID in a Connect session** (`{ sessionId, hotelId }`, no API key): the manual-paste fallback that closes the hosted Booking.com claim flow. Call this after the customer completes Stage 1 designation in their Booking Extranet (selecting our connectivity provider, named on the hosted Connect page) and pastes their Hotel ID into the hosted picker. Validates the hotel against Booking's property API, persists the connection, kicks off the room import, and transitions the Connect session to `awaiting_room_mapping`. The `sessionId` is the capability token. Sessions in any terminal state are rejected.
          *
-         *     No API key required — the `sessionId` is the capability token. Sessions in any terminal state are rejected.
+         *     **Many Hotel IDs with an API key** (`{ hotelIds: [...] }`, up to 25 per call): claims each property for the API key's workspace and answers `200` with one result per Hotel ID: `claimed`, `awaiting_designation`, `property_already_connected`, `not_found`, `invalid_format` or `error`. Each Hotel ID goes through the same two checks as the hosted claim: Booking.com has authorised us for the property, and no other workspace holds it. A property this workspace already holds answers `claimed` again (its rooms are re-imported). Each Hotel ID runs under its own Connect session (`sessionId` in its result), so its rooms are read and mapped with `GET /v1/connect/booking/rooms?sessionId=` and `POST /v1/connect/booking/map-rooms` exactly like a hosted claim. A Hotel ID still `awaiting_designation` is kept for 48 hours and connected automatically once Booking.com approves it.
          */
         post: operations["verifyBookingHotel"];
         delete?: never;
@@ -2250,7 +2250,7 @@ export interface paths {
         };
         /**
          * List Airbnb rooms
-         * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds` and its fixtures in `roomAmenities`. Bathrooms come as `full_bathroom` or `half_bathroom`, the outside of the home as `exterior`. **Pure DB read** of Repull's copy. Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds`, its accessibility features in `roomAccessibilityFeatures` (as Airbnb returns them) and the fixtures written through Repull in `roomAmenities` (Airbnb does not return fixtures on its rooms read). Only the rooms of the Airbnb listing the connection is live on are returned. Bathrooms come as `full_bathroom` or `half_bathroom`, the outside of the home as `exterior`. **Pure DB read** of Repull's copy. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -2750,7 +2750,7 @@ export interface paths {
          *     | `type` | What it is |
          *     |---|---|
          *     | `photos` | The property's photos, across every page of Booking.com's photo list (if Repull has to stop early the answer says `truncated: true` with `truncatedReason`). Add `room_id` to read one room's gallery. To delete photos, set the order, the main photo or tags, use `/v1/channels/booking/listings/{id}/photos` (and `/photos/order`, `/photos/cover`), the same photo routes Airbnb and Vrbo have. |
-         *     | `facilities` | Property facilities, or a room's with `room_id` (Booking.com's ids — `GET` returns them). |
+         *     | `facilities` | Property facilities, or a room's with `room_id`. `GET` returns Booking.com's id with `name` — Booking.com's own name for it (`PARKING`, `WIRELESS_LAN`), from its Facilities meta list — and `category: null` (Booking.com's official API has no facility categories). Write back with the ids. |
          *     | `description` | The property description. Booking.com rewrites what you send into its own multilingual copy; allow about 3 hours to appear. |
          *     | `settings` | House rules, pets, children, damage deposit, invoice recipient, booking model. |
          *     | `policies` | Cancellation and prepayment policies. |
@@ -2775,7 +2775,7 @@ export interface paths {
          *     | `type` | What it is |
          *     |---|---|
          *     | `photos` | The property's photos, across every page of Booking.com's photo list (if Repull has to stop early the answer says `truncated: true` with `truncatedReason`). Add `room_id` to read one room's gallery. To delete photos, set the order, the main photo or tags, use `/v1/channels/booking/listings/{id}/photos` (and `/photos/order`, `/photos/cover`), the same photo routes Airbnb and Vrbo have. |
-         *     | `facilities` | Property facilities, or a room's with `room_id` (Booking.com's ids — `GET` returns them). |
+         *     | `facilities` | Property facilities, or a room's with `room_id`. `GET` returns Booking.com's id with `name` — Booking.com's own name for it (`PARKING`, `WIRELESS_LAN`), from its Facilities meta list — and `category: null` (Booking.com's official API has no facility categories). Write back with the ids. |
          *     | `description` | The property description. Booking.com rewrites what you send into its own multilingual copy; allow about 3 hours to appear. |
          *     | `settings` | House rules, pets, children, damage deposit, invoice recipient, booking model. |
          *     | `policies` | Cancellation and prepayment policies. |
@@ -2939,6 +2939,10 @@ export interface paths {
          * @description **Official Booking.com connection only (raw Booking.com data).** This reads Booking.com's own charges API, which is available only on the official Booking.com connection; there is no unified equivalent. What a guest was charged on a stay is in the reservation's price breakdown on `GET /v1/reservations/{id}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.
          *
          *     Fetch the extra-charge set (cleaning fee, resort fee, city tax, etc.) configured for a Booking.com property. Pass the Booking.com `property_id` as a query param — required.
+         *
+         *     The answer is Booking.com's envelope as before (`data.propertyCharges`, `data.roomCharges`, `errors`, `warnings`, `meta`) with `data.propertyId` and `data.currency` added: the property's Booking.com currency, in which every fixed `amount.value` is charged (`null` when Booking.com has not reported it yet). Each charge keeps Booking.com's structure (`chargeKey` + `chargePeriods`), so one read here can be sent back to `PUT` as is.
+         *
+         *     A property whose access Booking.com withdrew (Booking.com 403, code 497 "Authorization error") answers `403 connection_reauth_required`: reconnect it with `POST /v1/connect/booking`; retrying will not help.
          *
          *     `property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.
          *
@@ -3117,8 +3121,8 @@ export interface paths {
          *
          *     ## Account and policy steps
          *
-         *     - `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below.
-         *     - `check-legal-status` — always `404`. A legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, and nothing records which workspace registered which entity, so no entity can be shown to be yours. `create-property` resolves it for you.
+         *     - `create-legal-entity` — register a legal entity directly (returns 201). Not normally needed: see the legal-entity rules below. Repull records that this workspace created it.
+         *     - `check-legal-status` — the status of one of this workspace's own legal entities (`leid`): one it created through Repull (`create-legal-entity`, or the one `create-property` registered), or one its Booking.com properties already run under. Returns `{ action, legalEntityId, legalEntity }`, `legalEntity` being Booking.com's legal details for it. Any other id answers `404 not_found`, the same as an unknown id: a legal entity's details are readable for any id on the connectivity-provider credentials every workspace shares, so Repull shows them only to the workspace that owns the entity.
          *     - `check-readiness` — whether a property is ready to open (`property_id`): `ready` and `blockers`, without trying to open it.
          *     - `open-property` — open the property for sale (`property_id`). Refused with `422 booking_rejected` naming the blockers when it is not ready.
          *     - `set-contacts` — set property contacts (`property_id`, `contacts` in Booking.com's Contacts API shape; at most one carries the `general` profile).
@@ -3270,9 +3274,9 @@ export interface paths {
          *
          *     Airbnb keeps one group per listing per date: a group applied over dates that already have one replaces it. Assignments are sent first, then removals, in the order given. Standard or LOS groups are picked from the listing's Airbnb pricing model; a listing on rate plans is `422`. The answer is the timeline read back from Airbnb. If Airbnb refuses an entry, the entries before it stay applied and the error says how many (`applied` and `total` on the error).
          *
-         *     Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         *     Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         put: operations["update_listing_pricing"];
         /**
@@ -5371,8 +5375,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Add or remove a promotion on many listings
-         * @description Applies one promotion to up to 100 listings — `add` it, `remove` the listing's running promotion of that channel and type, or `update` it: with `blackoutDates: { add, remove }`, set the same Airbnb blackout dates on each listing's top-rated guests or mobile-only discount (30 per calendar year each). Each listing gets its own result with the channel's reason when refused, so one refusal doesn't stop the rest. Returns `403 listing_inactive` before doing anything when any listing is inactive.
+         * Add, update or remove a promotion on many listings
+         * @description Applies one promotion to up to 100 listings — `add` it, `remove` the listing's running promotion of that channel and type, or `update` it: with `changes` — the same fields as updating one promotion (`name`, `discountPercent`, `rules`, `confirmShared`) — change each listing's Booking.com promotion of that type (a promotion covering several listings' rooms is changed once and needs `confirmShared: true`); with `blackoutDates: { add, remove }`, set the same Airbnb blackout dates on each listing's top-rated guests or mobile-only discount (30 per calendar year each). Each listing gets its own result with the channel's reason when refused, so one refusal doesn't stop the rest. Returns `403 listing_inactive` before doing anything when any listing is inactive.
          */
         post: operations["bulk_listing_promotions"];
         delete?: never;
@@ -7532,7 +7536,7 @@ export interface paths {
         };
         /**
          * List Expedia properties
-         * @description The workspace's Expedia properties, across every connected Partner Central login, each with its units: `units` (the total) and `roomTypes` (each room type with its units, the same counts `GET /v1/channels/expedia/properties/{propertyId}` gives). Read from what Repull holds, with no Partner Central call.
+         * @description The workspace's Expedia properties, across every connected Partner Central login, each with its units: `units` (the total) and `roomTypes` (each room type with its units, the same counts `GET /v1/channels/expedia/properties/{propertyId}` gives). A room type's units are Partner Central's count for it, or, when Partner Central gives none, the listings mapped as its units. Read from what Repull holds, with no Partner Central call.
          */
         get: operations["list_expedia_properties"];
         put?: never;
@@ -9192,7 +9196,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read back the length-of-stay prices Repull sent (beta)
+         * @description Repull’s own copy of the length-of-stay prices it sent for this listing — NOT read from the channel. Neither Booking.com nor Airbnb can read length-of-stay prices back, so this is the only record of them: every write the channels answered (`PUT` on this path returning 200) is kept, and returned here newest first (the last 20), each with `sentAt`, the `rates` as sent, and each channel’s answer at the time. `source` is always `repull_copy`. A price changed since in the channel’s own extranet does not show here.
+         *
+         *     Prices are as sent to Repull, in the listing currency; a channel in another currency received them converted.
+         *
+         *     Beta: enabled per workspace (`403 feature_not_enabled` otherwise).
+         */
+        get: operations["get_length_of_stay_prices"];
         /**
          * Set length-of-stay prices (beta)
          * @description Whole-stay prices per check-in date and number of nights, for listings a channel prices by length of stay:
@@ -9201,7 +9213,7 @@ export interface paths {
          *     - **Airbnb**: listings on Airbnb's length-of-stay records.
          *     - **Vrbo** has no length-of-stay prices (`422 los_prices_not_supported`).
          *
-         *     Every targeted channel is checked first; a refusal sends nothing. Neither channel can read these prices back, so a write the channel accepted is reported as `applied: "unverified"`.
+         *     Every targeted channel is checked first; a refusal sends nothing. Neither channel can read these prices back, so a write the channel accepted is reported as `applied: "unverified"`; `GET` on this path returns Repull’s copy of what it sent, with `sentAt`.
          *
          *     Beta: enabled per workspace (`403 feature_not_enabled` otherwise). For discounts on every channel, use `PUT /v1/listings/{id}/pricing/length-of-stay`.
          */
@@ -10075,17 +10087,17 @@ export interface paths {
         };
         /**
          * List seasonal rule groups
-         * @description Every Airbnb seasonal rule group of one Airbnb account. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         * @description Every Airbnb seasonal rule group of one Airbnb account. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         get: operations["list_seasonal_rule_groups"];
         put?: never;
         /**
          * Create a seasonal rule group
-         * @description Create a rule group of pricing rules on the account. Apply it to a listing's dates with `PUT /v1/listings/{id}/pricing` `{ "type": "seasonal_rules" }`. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         * @description Create a rule group of pricing rules on the account. Apply it to a listing's dates with `PUT /v1/listings/{id}/pricing` `{ "type": "seasonal_rules" }`. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         post: operations["create_seasonal_rule_group"];
         delete?: never;
@@ -10103,26 +10115,62 @@ export interface paths {
         };
         /**
          * Get a seasonal rule group
-         * @description One rule group, read from Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         * @description One rule group, read from Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         get: operations["get_seasonal_rule_group"];
         /**
          * Replace a seasonal rule group
-         * @description Change the rule group: only the fields you send (`title`, `color`, `pricingRules`) change. Airbnb replaces a group whole, so Repull reads the group from Airbnb first and sends everything else it holds unchanged — availability rules set on the group in Airbnb (minimum and maximum nights, closed for check-in or check-out) are kept. `pricingRules`, when sent, replaces the group's pricing rules as a list. The change applies on every listing and date the group is applied to. An empty body is `422`. If Airbnb's copy of the group cannot be read, nothing is changed (`502 airbnb_error`). Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         * @description Change the rule group: only the fields you send (`title`, `color`, `pricingRules`) change. Airbnb replaces a group whole, so Repull reads the group from Airbnb first and sends everything else it holds unchanged — availability rules set on the group in Airbnb (minimum and maximum nights, closed for check-in or check-out) are kept. `pricingRules`, when sent, replaces the group's pricing rules as a list. The change applies on every listing and date the group is applied to. An empty body is `422`. If Airbnb's copy of the group cannot be read, nothing is changed (`502 airbnb_error`). Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         put: operations["replace_seasonal_rule_group"];
         post?: never;
         /**
          * Delete a seasonal rule group
-         * @description Delete the rule group on Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host.
+         * @description Delete the rule group on Airbnb. Live: read from and written to Airbnb, nothing stored in Repull. Airbnb recommends at most 366 groups and 3,000 rules per host. Creating and changing groups needs Airbnb to have enabled the seasonal-rules feature for the integration; until it has, writes answer `403 airbnb_feature_not_enabled` (reads work).
          *
-         *     **Errors:** `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
+         *     **Errors:** `403 airbnb_feature_not_enabled` (Airbnb has not enabled the feature for this integration yet; not about the host's connection, reconnecting will not help; the error carries `feature`). `422 invalid_params` (a field failed validation, named in `field`; nothing sent to Airbnb). `422 airbnb_rejected` (Airbnb refused the call; `message` is Airbnb's). `403 insufficient_access` (the account is connected Read only or with Messaging & reviews; writes need Full access; nothing sent). `403 connection_reauth_required` (Airbnb no longer accepts the connection: reconnect the account; retrying will not help). `404 not_found` (`account` is not a connected Airbnb account of the workspace, or the listing has no Airbnb connection). `404 no_connection` (the account's Airbnb connection is gone: reconnect it). `429 airbnb_rate_limited`, `502 airbnb_error` (retry). Guide: https://repull.dev/docs/channels/airbnb/seasonal-rule-groups
          */
         delete: operations["delete_seasonal_rule_group"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/listings/{id}/pull/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh a listing from Booking.com
+         * @description Re-read this listing's Booking.com property from Booking.com and update your stored copy, then report what was refreshed and when — the Booking.com counterpart of `POST /v1/listings/{id}/pull/airbnb` and `/pull/vrbo`. Use it after the host changed something on Booking.com, or after a publish, to see what Booking.com kept.
+         *
+         *     **Official Booking.com connection only.** The property is read through Booking.com's official APIs. A property connected through the Booking.com Extranet login answers `422 not_available_on_extranet`.
+         *
+         *     **What it refreshes:** the property details (property type, rooms, capacity, check-in and check-out times), descriptions, photos, rooms and beds, and policies (children, smoking, pets, damage deposit). After it returns, those values are what `GET /v1/listings/{id}?include=content,details` serves. Booking.com facilities are kept on the Booking.com copy only (`GET /v1/channels/booking/content?type=facilities`). A read never changes the property on Booking.com.
+         *
+         *     **What it does NOT refresh:** the calendar (rates and availability), reservations, messages, reviews or payouts. Those arrive through the channel's own sync.
+         *
+         *     **Which property:** a listing mapped under several Booking.com properties needs `hotelId` (body) or `?hotel_id=`; without it the call answers `409 ambiguous_booking_mapping` with the ids to choose from.
+         *
+         *     **Runs synchronously** — the response is the result, not a job id. Expect around 30 seconds.
+         *
+         *     `refreshedFromChannel: false` means Booking.com did not answer this time and your stored copy was used; `refreshError` gives the reason.
+         *
+         *     **One pull per listing per 15 minutes.** A second call inside the window returns `429 rate_limit_exceeded` with `Retry-After` and `nextPullAvailableAt`, and makes no Booking.com calls.
+         *
+         *     Returns `403 listing_inactive` when the listing is inactive.
+         */
+        post: operations["pullListingFromBooking"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -17789,7 +17837,7 @@ export interface components {
         };
         ExpediaPropertyListItem: components["schemas"]["ExpediaPropertySummary"] & {
             /**
-             * @description Units Expedia sells of the property: the sum of its room types' units. `null` while any room type's count has not been read from Partner Central yet.
+             * @description Units Expedia sells of the property: the sum of its room types' units. `null` while any room type's count is unknown (no count from Partner Central and no listing mapped as its units).
              * @example 3
              */
             units: number | null;
@@ -17799,7 +17847,10 @@ export interface components {
                 roomTypeId: string;
                 /** @example Studio */
                 name: string | null;
-                /** @example 1 */
+                /**
+                 * @description Partner Central's count for the room type, else the listings mapped as its units. `null` only when neither is known.
+                 * @example 1
+                 */
                 units: number | null;
             }[];
         };
@@ -17808,7 +17859,7 @@ export interface components {
             roomTypes?: {
                 roomTypeId?: string;
                 name?: string | null;
-                /** @description How many units this room type sells, when known. */
+                /** @description How many units this room type sells: Partner Central's count for it, or, when Partner Central gives none (a room type made in the onboarding wizard shows 0 of its own), the listings mapped as its units — what every rates & availability push sells it with. `null` only when neither is known. */
                 units?: number | null;
                 maxOccupancy?: number | null;
                 /** @description The standalone rate plan rates are pushed to. */
@@ -20487,13 +20538,16 @@ export interface components {
             errors?: string[];
         };
         PromotionBulkRequest: {
+            /** @description Repull listing ids. The ids as reads return them (strings such as `"4118"`) are accepted too. */
             listingIds: number[];
             /**
-             * @description `update`: set `blackoutDates` on each listing’s running promotion of that channel and type (Airbnb top-rated guests or mobile-only). Expedia: `add` creates the promotion once per Expedia property (it belongs to the property) and answers it for each of that property’s listings; `remove` pauses the property’s running promotions of that type and audience.
+             * @description `update`: change each listing’s running promotion of that channel and type — with `changes` (the fields of `PATCH /v1/listings/{id}/promotions/{promotionId}`, e.g. a Booking.com deal’s `discountPercent` or `rules`), or with `blackoutDates` (Airbnb top-rated guests or mobile-only). Expedia: `add` creates the promotion once per Expedia property (it belongs to the property) and answers it for each of that property’s listings; `remove` pauses the property’s running promotions of that type and audience.
              * @enum {string}
              */
             action: "add" | "remove" | "update";
             promotion: components["schemas"]["PromotionInput"];
+            /** @description `update` only: the same fields as updating one promotion, applied to each listing’s promotion of `promotion.channel` and `promotion.type` (narrowed by `promotion.name` when the listing has several). `rules`, when sent, replace the old rules whole. A Booking.com promotion that also covers other listings’ rooms needs `confirmShared: true`, and is changed once even when several of those listings are in `listingIds`. */
+            changes?: components["schemas"]["PromotionUpdateRequest"];
             blackoutDates?: components["schemas"]["PromotionBlackoutDatesChange"];
         };
         PromotionBulkResponse: {
@@ -20505,8 +20559,11 @@ export interface components {
                 promotions?: components["schemas"]["Promotion"][];
                 error?: {
                     message?: string;
+                    /** @description E.g. `not_found` (no running promotion of that type), `shared_promotion` (send `confirmShared: true`), `ambiguous_promotion` (several of that type — name one with `promotion.name`), or the channel’s refusal. */
                     code?: string;
                     field?: string;
+                    /** @description `ambiguous_promotion`: the promotions it could be. */
+                    promotionIds?: string[];
                 };
             }[];
             summary?: {
@@ -23267,7 +23324,10 @@ export interface components {
             /** @example true */
             valid: boolean;
             sessionId: string;
-            /** @description Repull-side `pms_connections.id` for the linked Booking account. */
+            /**
+             * @description Repull id of the workspace's Booking.com connection.
+             * @example 4812
+             */
             connectionId: string;
             hotelId: string;
             hotelName?: string | null;
@@ -23277,6 +23337,71 @@ export interface components {
             city?: string | null;
             /** @description Capabilities Booking.com explicitly refused for this property (HTTP 401/403), usually empty. `content` means the connection is live and syncs reservations, rates and messages normally, but the Content API was never granted, so the property name, rooms and photos cannot be read from Booking.com and are substituted. A capability whose probe failed for any other reason is omitted rather than listed here. */
             missingCapabilities?: ("content" | "reservations" | "rates" | "messaging")[];
+        };
+        /** @description Bulk body for `POST /v1/connect/booking/verify`, sent with an API key: claim several Booking.com properties for the key's workspace in one call. Do not send `sessionId` or `hotelId` with it. */
+        BookingBulkVerifyHotelsRequest: {
+            /**
+             * @description Booking.com Hotel IDs (6 or more digits), up to 25 per call. Duplicates are claimed once.
+             * @example [
+             *       "1234567",
+             *       "7654321"
+             *     ]
+             */
+            hotelIds: string[];
+        };
+        /** @description What happened to one Hotel ID of a bulk claim. */
+        BookingBulkVerifyHotelResult: {
+            /** @example 1234567 */
+            hotelId: string;
+            /**
+             * @description `claimed`: connected to this workspace (also when it already was) and its rooms imported. `awaiting_designation`: the host has not picked our connectivity provider in the Booking.com Extranet yet; the Hotel ID is kept for 48 hours and connected automatically once Booking.com approves it. `property_already_connected`: another workspace holds it; nothing was written. `not_found`: Booking.com does not let us reach the property. `invalid_format`: not a Hotel ID. `error`: Booking.com failed; send this Hotel ID again later.
+             * @enum {string}
+             */
+            status: "claimed" | "awaiting_designation" | "property_already_connected" | "not_found" | "invalid_format" | "error";
+            /** @description Plain-words reason, on every status except `claimed`. */
+            message?: string;
+            /**
+             * @description On `error` only: the underlying failure.
+             * @enum {string}
+             */
+            code?: "auth_failure" | "unknown";
+            /**
+             * @description The Connect session this Hotel ID ran under. Use it with `GET /v1/connect/booking/rooms?sessionId=` and `POST /v1/connect/booking/map-rooms`. Absent on `invalid_format`.
+             * @example cs_8gQrT2v9k3M4nLp7wJxYzAbCdEfGhIjKlMnOp
+             */
+            sessionId?: string;
+            /**
+             * @description `claimed` only: Repull id of the workspace's Booking.com connection.
+             * @example 4812
+             */
+            connectionId?: string;
+            hotelName?: string | null;
+            hotelType?: string | null;
+            country?: string | null;
+            city?: string | null;
+            /** @description `claimed` only: capabilities Booking.com refused for this property, usually empty (see `BookingVerifyHotelResponse`). */
+            missingCapabilities?: ("content" | "reservations" | "rates" | "messaging")[];
+            /** @description `claimed` only: whether the rooms import finished. `false`: the property is claimed but its rooms are not in Repull yet; send the same Hotel ID again to retry. */
+            imported?: boolean;
+        };
+        /** @description Bulk claim answer: one result per Hotel ID, in the order sent. */
+        BookingBulkVerifyHotelsResponse: {
+            results: components["schemas"]["BookingBulkVerifyHotelResult"][];
+            /** @description How many Hotel IDs ended in each status. */
+            counts: {
+                /** @example 2 */
+                claimed: number;
+                /** @example 1 */
+                awaitingDesignation: number;
+                /** @example 1 */
+                propertyAlreadyConnected: number;
+                /** @example 0 */
+                notFound: number;
+                /** @example 0 */
+                invalidFormat: number;
+                /** @example 0 */
+                error: number;
+            };
         };
         /** @description A Booking.com room imported from the claimed hotel. The customer maps each room to one of their Repull listings via `mapConnectBookingRooms`. */
         BookingConnectRoom: {
@@ -24689,10 +24814,11 @@ export interface components {
             };
         };
         /**
-         * @description The write cannot be made through the API, and retrying will not change that. Three cases:
+         * @description The write cannot be made through the API, and retrying will not change that. Four cases:
          *
          *     - `listing_not_api_connected` — Airbnb authorises API sync one listing at a time, and this listing was never switched on: its Airbnb sync category is `none`. Airbnb refuses every write to it, so nothing was sent. There is no setting for this in Airbnb: Repull switches sync on through Airbnb's API, which needs a Full access connection. If the account is connected Read only or with Messaging & reviews, reconnect it with Full access; the import that follows switches every listing on. On a Full access account, `POST /v1/channels/airbnb/listings/{id}` with `{"action": "set_sync_category", "syncCategory": "sync_all"}` switches one listing on. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing, so this is checkable before a bulk push. The error carries `listing_id`, `airbnb_listing_id` and `sync_category`.
          *     - `connection_reauth_required` — Airbnb no longer accepts this connection at all: the host's authorization expired or was revoked, or a token refresh was refused. Reconnect Airbnb at https://repull.dev/dashboard/connections (or `POST /v1/connect/airbnb`), then retry.
+         *     - `airbnb_feature_not_enabled` — Airbnb has not enabled the feature this call uses for the integration yet (Airbnb answers e.g. "Please certify feature SEASONAL_CUSTOM_DISCOUNT first before using it."). It is not about the host's connection: reconnecting will not change it. The error carries `feature`.
          *     - `listing_inactive` — the listing is inactive. Its data is kept, but it cannot be read or changed through the API until it is activated (which imports anything it is missing, including its calendar) with `PATCH /v1/listings/{id}` `{"active": true}`.
          */
         AirbnbWriteForbidden: {
@@ -27034,20 +27160,21 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BookingVerifyHotelRequest"];
+                "application/json": components["schemas"]["BookingVerifyHotelRequest"] | components["schemas"]["BookingBulkVerifyHotelsRequest"];
             };
         };
         responses: {
-            /** @description Hotel verified, session bumped to `awaiting_room_mapping` */
+            /** @description Session call: hotel verified, session bumped to `awaiting_room_mapping`. Bulk call: one result per Hotel ID (each result says whether it was claimed). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingVerifyHotelResponse"];
+                    "application/json": components["schemas"]["BookingVerifyHotelResponse"] | components["schemas"]["BookingBulkVerifyHotelsResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             /** @description Session has expired — start a new one */
@@ -29866,7 +29993,7 @@ export interface operations {
                             roomType: string;
                             roomNumber: number | null;
                             isPrivate: boolean | null;
-                            /** @description The room's fixtures, exactly as Airbnb returns them. `null` until the listing is next synced after this field shipped (Dec 2026); `[]` when the room has none. */
+                            /** @description The room's fixtures as last written through `POST`/`PUT …/rooms` (`room_amenities`). Airbnb accepts them on a write but does not return them when rooms are read, so Repull keeps what it wrote, and a sync does not erase it. `null` when no fixtures were written through Repull. */
                             roomAmenities: {
                                 [key: string]: unknown;
                             }[] | null;
@@ -29874,6 +30001,8 @@ export interface operations {
                             createdAt: string;
                             /** Format: date-time */
                             updatedAt: string;
+                            /** @description The room's accessibility features, exactly as Airbnb returns them on its rooms read. `[]` when the room has none; `null` until the listing is next synced after this field shipped (Dec 2026). */
+                            roomAccessibilityFeatures: unknown[] | null;
                             beds: {
                                 /** @example queen_bed */
                                 type?: string | null;
@@ -31027,7 +31156,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["ListingInactive"];
+            /** @description `listing_inactive` (a listing mapped to the property is inactive), or `connection_reauth_required` (Booking.com no longer authorises Repull for this property — its 403 / code 497 "Authorization error"; reconnect it with `POST /v1/connect/booking`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             /** @description `content_not_synced` — an Extranet-connected property whose facilities or policies have not been read yet. They are read once a day; try again later. */
             409: {
@@ -31338,19 +31475,174 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Charges */
+            /** @description Booking.com's Charges API envelope (`data`, `errors`, `warnings`, `meta`), camelCased, with the property id and its Booking.com currency added to `data`. Each charge is in Booking.com's structure, so it can be sent back to `PUT` unchanged. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "propertyCharges": [
+                     *           {
+                     *             "chargeKey": {
+                     *               "type": "CLEANINGFEE",
+                     *               "guestOrigin": "ANY",
+                     *               "travelPurpose": "ANY"
+                     *             },
+                     *             "chargePeriods": [
+                     *               {
+                     *                 "applicable": {
+                     *                   "from": "2026-01-01"
+                     *                 },
+                     *                 "configuration": {
+                     *                   "amount": {
+                     *                     "value": 60,
+                     *                     "base": [],
+                     *                     "mode": "PER_STAY"
+                     *                   },
+                     *                   "childAges": [],
+                     *                   "excluded": true
+                     *                 }
+                     *               }
+                     *             ]
+                     *           },
+                     *           {
+                     *             "chargeKey": {
+                     *               "type": "VAT",
+                     *               "guestOrigin": "ANY",
+                     *               "travelPurpose": "ANY"
+                     *             },
+                     *             "chargePeriods": [
+                     *               {
+                     *                 "applicable": {
+                     *                   "from": "2026-01-01"
+                     *                 },
+                     *                 "configuration": {
+                     *                   "amount": {
+                     *                     "value": 10,
+                     *                     "base": [
+                     *                       "NET_ROOM_PRICE",
+                     *                       "LOCALITY_CHARGES",
+                     *                       "PROPERTY_CHARGES"
+                     *                     ],
+                     *                     "mode": "PERCENTAGE"
+                     *                   },
+                     *                   "childAges": [],
+                     *                   "excluded": false
+                     *                 }
+                     *               }
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "roomCharges": [],
+                     *         "propertyId": "1234567",
+                     *         "currency": "EUR"
+                     *       },
+                     *       "errors": [],
+                     *       "warnings": [],
+                     *       "meta": {
+                     *         "ruid": "UmFuZG9tSVYkc2RlIyh9Yd2Fg"
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description Booking.com's errors for the read. Empty on a successful read. */
+                        errors: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Booking.com's warnings for the read, usually empty. */
+                        warnings: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Booking.com's request metadata (`ruid`, its request id). */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                        data: {
+                            /** @description The Booking.com property id. */
+                            propertyId: string;
+                            /**
+                             * @description ISO 4217 currency of the property on Booking.com, in which every fixed `amount.value` is charged. Null when Booking.com has not reported the property's currency to Repull yet.
+                             * @example EUR
+                             */
+                            currency: string | null;
+                            /** @description Property-level charges. */
+                            propertyCharges: {
+                                chargeKey: {
+                                    /**
+                                     * @description Booking.com's charge type, e.g. `CLEANINGFEE`, `VAT`, `CITYTAX`, `PETFEE`, `RESORTFEE`.
+                                     * @example CLEANINGFEE
+                                     */
+                                    type: string;
+                                    /** @example ANY */
+                                    guestOrigin?: string;
+                                    /** @example ANY */
+                                    travelPurpose?: string;
+                                };
+                                chargePeriods: {
+                                    applicable?: {
+                                        /** Format: date */
+                                        from?: string;
+                                        /** Format: date */
+                                        to?: string;
+                                    };
+                                    configuration?: {
+                                        amount?: {
+                                            /** @description A fixed amount in `currency`, or a percentage when `mode` is `PERCENTAGE`. */
+                                            value?: number;
+                                            /** @enum {string} */
+                                            mode?: "PER_STAY" | "PER_NIGHT" | "PER_PERSON_PER_STAY" | "PER_PERSON_PER_NIGHT" | "PERCENTAGE" | "INCALCULABLE";
+                                            /** @description What a `PERCENTAGE` is taken of, e.g. `NET_ROOM_PRICE`. */
+                                            base?: string[];
+                                        };
+                                        childAges?: unknown[];
+                                        /** @description True when the charge is not included in the room price. */
+                                        excluded?: boolean;
+                                    } | null;
+                                }[];
+                            }[];
+                            /** @description Room-level charges, each with Booking.com's room id. Usually empty. */
+                            roomCharges: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["ListingInactive"];
+            /** @description `listing_inactive` (a listing mapped to the property is inactive), or `connection_reauth_required` (Booking.com no longer authorises Repull for this property — its 403 / code 497 "Authorization error"; reconnect it with `POST /v1/connect/booking`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            /** @description `booking_rate_limited` — Booking.com is rate-limiting this property; back off and retry. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["InternalError"];
+            /** @description `booking_error` — Booking.com did not answer (an outage or timeout on their side); retry with backoff. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     update_booking_charges: {
@@ -31368,9 +31660,22 @@ export interface operations {
                     /** @description Charges to set or remove, in Booking.com's Charges API shape. Only the charge types named are changed. A period with `configuration: null` removes the charge for that period. */
                     charges: {
                         /** @description Property-level charges: `{ charge_key: { type, guest_origin, travel_purpose }, charge_periods: [{ applicable: { from }, configuration: { amount: { value, mode, base }, excluded } | null }] }`. */
-                        property_charges?: {
+                        property_charges?: ({
+                            charge_key?: {
+                                /** @example CLEANINGFEE */
+                                type?: string;
+                                /** @example ANY */
+                                guest_origin?: string;
+                                /** @example ANY */
+                                travel_purpose?: string;
+                            };
+                            /** @description `{ applicable: { from }, configuration: { amount: { value, mode, base }, excluded } | null }` — `configuration: null` removes the charge for that period. */
+                            charge_periods?: {
+                                [key: string]: unknown;
+                            }[];
+                        } & {
                             [key: string]: unknown;
-                        }[];
+                        })[];
                         /** @description Room-level charges, each with a `room_id`. Leave empty to leave room charges alone. */
                         room_charges?: {
                             [key: string]: unknown;
@@ -31747,7 +32052,7 @@ export interface operations {
                     currency?: string;
                     /** @description `create-property` only. `false` creates the property without copying the listing's fees (cleaning fee, pet fee) as Booking.com charges, now or on later publishes; set them with `PUT /v1/channels/booking/charges`. Default `true`. `copyFees` is accepted as an alias. */
                     copy_fees?: boolean;
-                    /** @description Legal entity id — required for `check-legal-status`, which always answers 404. */
+                    /** @description Legal entity id — required for `check-legal-status`. Only this workspace's own legal entities answer; any other id is `404`. */
                     leid?: number;
                     /** @description Contacts payload for `set-contacts`. */
                     contacts?: {
@@ -31759,7 +32064,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Action result. `add-unit` returns `{ action, listingId, propertyId, roomId, units }`; `advance` returns `{ action, propertyId, checked, opened, sellable }`. */
+            /** @description Action result. `add-unit` returns `{ action, listingId, propertyId, roomId, units }`; `advance` returns `{ action, propertyId, checked, opened, sellable }`; `check-legal-status` returns `{ action, legalEntityId, legalEntity }` for one of this workspace's own legal entities. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -61032,6 +61337,146 @@ export interface operations {
             };
         };
     };
+    get_length_of_stay_prices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Listing ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repull’s copy of what it sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "listingId": "30084",
+                     *         "source": "repull_copy",
+                     *         "note": "What Repull last sent to the channels, not read from Booking.com or Airbnb (neither can read length-of-stay prices back). A channel may have changed them since, e.g. in its extranet.",
+                     *         "lastSentAt": "2026-12-28T17:02:11.000Z",
+                     *         "sends": [
+                     *           {
+                     *             "sentAt": "2026-12-28T17:02:11.000Z",
+                     *             "currency": "EUR",
+                     *             "ratePlanId": "booking:58016537",
+                     *             "rates": [
+                     *               {
+                     *                 "checkIn": {
+                     *                   "start": "2027-03-01",
+                     *                   "end": "2027-03-31"
+                     *                 },
+                     *                 "guests": 2,
+                     *                 "prices": [
+                     *                   {
+                     *                     "nights": 3,
+                     *                     "total": 450
+                     *                   },
+                     *                   {
+                     *                     "nights": 7,
+                     *                     "total": 980
+                     *                   }
+                     *                 ]
+                     *               }
+                     *             ],
+                     *             "results": [
+                     *               {
+                     *                 "channel": "booking",
+                     *                 "status": "accepted",
+                     *                 "applied": "unverified",
+                     *                 "ratePlanIds": [
+                     *                   "booking:58016537"
+                     *                 ]
+                     *               }
+                     *             ]
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data?: {
+                            listingId?: string;
+                            /**
+                             * @description Always `repull_copy`: what Repull sent, not what the channel holds.
+                             * @enum {string}
+                             */
+                            source?: "repull_copy";
+                            note?: string;
+                            /**
+                             * Format: date-time
+                             * @description When the newest send went out; `null` when nothing was sent.
+                             */
+                            lastSentAt?: string | null;
+                            /** @description Newest first, up to 20. */
+                            sends?: {
+                                /** Format: date-time */
+                                sentAt?: string;
+                                currency?: string | null;
+                                ratePlanId?: string | null;
+                                rates?: {
+                                    checkIn?: {
+                                        /** Format: date */
+                                        start?: string;
+                                        /** Format: date */
+                                        end?: string;
+                                    };
+                                    guests?: number;
+                                    prices?: {
+                                        nights?: number;
+                                        total?: number;
+                                    }[];
+                                }[];
+                                results?: {
+                                    /** @enum {string} */
+                                    channel?: "booking" | "airbnb";
+                                    /** @enum {string} */
+                                    status?: "accepted" | "failed";
+                                    /** @enum {string} */
+                                    applied?: "unverified";
+                                    ratePlanIds?: string[];
+                                    /** @description Airbnb: the listing written. */
+                                    channelListingIds?: string[];
+                                    /** @description Airbnb: records sent (one per check-in date and party size). */
+                                    records?: number;
+                                    error?: {
+                                        code?: string;
+                                        message?: string;
+                                    };
+                                }[];
+                            }[];
+                        };
+                        importNotice?: components["schemas"]["ImportNotice"];
+                    };
+                };
+            };
+            /** @description `feature_not_enabled` (beta) or `listing_inactive`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Listing not found in this workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     set_length_of_stay_prices: {
         parameters: {
             query?: never;
@@ -66460,6 +66905,145 @@ export interface operations {
             422: components["responses"]["AirbnbWriteRejected"];
             429: components["responses"]["AirbnbRateLimited"];
             502: components["responses"]["AirbnbUpstreamError"];
+        };
+    };
+    pullListingFromBooking: {
+        parameters: {
+            query?: {
+                /** @description The Booking.com property to pull from, when the listing is mapped under several. Same as `hotelId` in the body. */
+                hotel_id?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The Booking.com property to pull from, when the listing is mapped under several.
+                     * @example 1234567
+                     */
+                    hotelId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Refreshed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "listingId": "48213",
+                     *       "channel": "booking",
+                     *       "connectionId": "4812",
+                     *       "externalId": "1234567",
+                     *       "refreshedFromChannel": true,
+                     *       "sections": [
+                     *         "details",
+                     *         "description",
+                     *         "photos",
+                     *         "rooms",
+                     *         "policies"
+                     *       ],
+                     *       "pulledAt": "2026-12-29T04:00:05.000Z",
+                     *       "nextPullAvailableAt": "2026-12-29T04:15:05.000Z",
+                     *       "minIntervalSeconds": 900
+                     *     }
+                     */
+                    "application/json": {
+                        /** @example 48213 */
+                        listingId: string;
+                        /** @enum {string} */
+                        channel: "booking";
+                        /**
+                         * @description The Booking.com property connection the values came from.
+                         * @example 4812
+                         */
+                        connectionId?: string | null;
+                        /**
+                         * @description The Booking.com hotel id.
+                         * @example 1234567
+                         */
+                        externalId: string;
+                        /** @description True when Booking.com answered and the stored copy was rewritten from it. */
+                        refreshedFromChannel: boolean;
+                        /** @description Present when `refreshedFromChannel` is false: why Booking.com did not answer. */
+                        refreshError?: string;
+                        /**
+                         * @example [
+                         *       "details",
+                         *       "description",
+                         *       "photos",
+                         *       "rooms",
+                         *       "policies"
+                         *     ]
+                         */
+                        sections: ("details" | "description" | "photos" | "rooms" | "policies")[];
+                        /** Format: date-time */
+                        pulledAt: string;
+                        /**
+                         * Format: date-time
+                         * @description Earliest time another pull of this listing is accepted.
+                         */
+                        nextPullAvailableAt: string;
+                        /** @example 900 */
+                        minIntervalSeconds: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `listing_inactive` — the listing is inactive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` — no such listing in this workspace, or it is not mapped to an active Booking.com property (or not under the `hotelId` named). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `ambiguous_booking_mapping` — the listing is under several Booking.com properties and none was named; or `no_connection` — there is no Booking.com connection to pull from. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_available_on_extranet` — the property is connected through the Booking.com Extranet login, where the official API does not answer; or `invalid_params`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description `booking_error` — the pull did not complete. Your stored copy is unchanged; retry once the interval allows. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
