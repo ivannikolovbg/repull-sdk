@@ -864,7 +864,7 @@
       "VrboOnlyAvailabilityWrite": {
         "type": "object",
         "title": "VrboOnlyAvailabilityWrite",
-        "description": "Vrbo only. Either `operations[]`, or one change at the top level.",
+        "description": "The push goes to Vrbo only (a `ChannelScopedAvailabilityWrite` naming Vrbo, answered with the Vrbo calendar job). Either `operations[]`, or one change at the top level.",
         "required": [
           "channels"
         ],
@@ -967,6 +967,231 @@
             {
               "dates": [
                 "2027-02-14"
+              ],
+              "available": false
+            }
+          ]
+        }
+      },
+      "ChannelScopedAvailabilityChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO dates, or inclusive ranges `YYYY-MM-DD:YYYY-MM-DD`."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Inclusive."
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minNights": {
+            "type": "integer",
+            "description": "1-1125; -1 (the listing default) with `channels: [\"airbnb\"]` only."
+          },
+          "maxNights": {
+            "type": "integer",
+            "description": "1-1125; -1 (the listing default) with `channels: [\"airbnb\"]` only."
+          },
+          "closedToArrival": {
+            "type": "boolean"
+          },
+          "closedToDeparture": {
+            "type": "boolean"
+          },
+          "busySubtype": {
+            "type": "string",
+            "enum": [
+              "BLOCKED_BY_HOST",
+              "OUTSIDE_RESERVATION"
+            ],
+            "description": "Airbnb: why a blocked night is blocked."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Airbnb: the night's note."
+          },
+          "availableUnits": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ChannelScopedAvailabilityWrite": {
+        "type": "object",
+        "title": "ChannelScopedAvailabilityWrite",
+        "description": "A calendar write whose push is limited to the channels named in `channels`. Repull's calendar is written as for any write; only the push goes to those channels now (the others get the new values on their next push). A `price` is the price those channels show — their markup is not added. Either `operations[]` (each with its own dates and values), or one change at the top level.",
+        "required": [
+          "channels"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "airbnb",
+                "booking",
+                "vrbo",
+                "expedia",
+                "tiket"
+              ]
+            },
+            "example": [
+              "airbnb",
+              "vrbo"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 731,
+            "description": "Several changes in one write, each with its own dates (at most 731).",
+            "items": {
+              "$ref": "#/components/schemas/ChannelScopedAvailabilityChange"
+            }
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO dates, or inclusive ranges `YYYY-MM-DD:YYYY-MM-DD`."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minNights": {
+            "type": "integer"
+          },
+          "maxNights": {
+            "type": "integer"
+          },
+          "closedToArrival": {
+            "type": "boolean"
+          },
+          "closedToDeparture": {
+            "type": "boolean"
+          },
+          "busySubtype": {
+            "type": "string",
+            "enum": [
+              "BLOCKED_BY_HOST",
+              "OUTSIDE_RESERVATION"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "availableUnits": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "channels": [
+            "booking",
+            "vrbo"
+          ],
+          "operations": [
+            {
+              "startDate": "2027-03-01",
+              "endDate": "2027-03-05",
+              "price": 210
+            },
+            {
+              "dates": [
+                "2027-03-12"
+              ],
+              "available": false
+            }
+          ]
+        }
+      },
+      "AvailabilityOperationsWrite": {
+        "type": "object",
+        "title": "AvailabilityOperationsWrite",
+        "description": "Different values per night in ONE write, pushed to every connected channel (Airbnb, Booking.com, Vrbo, Expedia, …) — or only to `channels` when sent. Each operation names its nights (`dates`, or `startDate` + `endDate`, inclusive) and the values to set on them; a night named by two operations takes the later one's values, field by field. At most 731 operations and 731 distinct nights per call. Every field other than `channels` goes inside the operations.",
+        "required": [
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 731,
+            "items": {
+              "$ref": "#/components/schemas/ChannelScopedAvailabilityChange"
+            },
+            "description": "The changes, each with its own nights and values."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "airbnb",
+                "booking",
+                "vrbo",
+                "expedia",
+                "tiket"
+              ]
+            },
+            "description": "Optional. Send the change to these channels only (the calendar is written either way). A `price` with `channels` is the price those channels show."
+          }
+        },
+        "example": {
+          "operations": [
+            {
+              "dates": [
+                "2027-01-01"
+              ],
+              "price": 189,
+              "minNights": 2
+            },
+            {
+              "dates": [
+                "2027-01-02"
+              ],
+              "price": 174
+            },
+            {
+              "startDate": "2027-01-03",
+              "endDate": "2027-01-09",
+              "price": 152,
+              "minNights": 1
+            },
+            {
+              "dates": [
+                "2027-01-10:2027-01-12"
               ],
               "available": false
             }
@@ -13552,7 +13777,7 @@
       },
       "TransactionDetails": {
         "type": "object",
-        "description": "The channel's own fields for this row: exactly one block is set — the row's `platform` — and the others are `null`. Always present.",
+        "description": "The channel's own fields for this row: at most one block is set — the row's `platform` — and the others are `null`. A row with no channel fields of its own (some Expedia rows) has all four `null`. Always present.",
         "required": [
           "airbnb",
           "booking",
@@ -14331,12 +14556,16 @@
             "example": "5463377687"
           },
           "reservationId": {
-            "type": "integer",
-            "nullable": true
+            "type": "string",
+            "nullable": true,
+            "description": "The Repull reservation id, when the reservation is in the workspace. A string, like every id in API responses.",
+            "example": "900123"
           },
           "listingId": {
-            "type": "integer",
-            "nullable": true
+            "type": "string",
+            "nullable": true,
+            "description": "The Repull listing id. A string, like every id in API responses. The channel's own listing id is in `details` (e.g. `details.airbnb.airbnbListingId`).",
+            "example": "4118"
           },
           "onInactiveListing": {
             "type": "boolean",
@@ -14891,7 +15120,7 @@
           "status": {
             "type": "string",
             "nullable": true,
-            "description": "`in_review` until Expedia approves a new property, then `live`."
+            "description": "`in_review` until Expedia approves a new property, then `active`."
           },
           "syncEnabled": {
             "type": "boolean"
@@ -14905,6 +15134,56 @@
             "$ref": "#/components/schemas/ExpediaPropertyCalendarAccess"
           }
         }
+      },
+      "ExpediaPropertyListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExpediaPropertySummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "units",
+              "roomTypes"
+            ],
+            "properties": {
+              "units": {
+                "type": "integer",
+                "nullable": true,
+                "example": 3,
+                "description": "Units Expedia sells of the property: the sum of its room types' units. `null` while any room type's count has not been read from Partner Central yet."
+              },
+              "roomTypes": {
+                "type": "array",
+                "description": "The property's room types and the units of each, as `GET /v1/channels/expedia/properties/{propertyId}` counts them. Empty until the property has been read from Partner Central.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "roomTypeId",
+                    "name",
+                    "units"
+                  ],
+                  "properties": {
+                    "roomTypeId": {
+                      "type": "string",
+                      "example": "800000001"
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "Studio"
+                    },
+                    "units": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "ExpediaPropertyDetail": {
         "type": "object",
@@ -18934,7 +19213,7 @@
       },
       "Promotion": {
         "type": "object",
-        "description": "One promotion on one listing. Airbnb sets the discount for its promotions (`discount.setBy: channel`); Booking.com promotions belong to the property and list the rooms they cover in `appliesTo`.",
+        "description": "One promotion on one listing. Airbnb sets the discount for its promotions (`discount.setBy: channel`); Booking.com promotions belong to the property and list the rooms they cover in `appliesTo`. Expedia promotions belong to the Expedia property the listing is a unit of and list the rate plans they cover in `appliesTo.ratePlans`; their `id` is Expedia’s promotion id (a UUID for a member-only deal with tiers).",
         "properties": {
           "id": {
             "type": "string",
@@ -18947,7 +19226,8 @@
             "type": "string",
             "enum": [
               "airbnb",
-              "booking"
+              "booking",
+              "expedia"
             ]
           },
           "type": {
@@ -18955,7 +19235,7 @@
           },
           "channelType": {
             "type": "string",
-            "description": "The channel’s own name, e.g. `HIGH_RATED_GUEST_DISCOUNT`, `basic`, `campaign_getaway`."
+            "description": "The channel’s own name, e.g. `HIGH_RATED_GUEST_DISCOUNT`, `basic`, `campaign_getaway`. Expedia: `basic`, `early_booking`, `last_minute`, `same_day`, `mobile`, `members_only`, `package`, `international`."
           },
           "externalId": {
             "type": "string",
@@ -18963,7 +19243,7 @@
           },
           "channelPropertyId": {
             "type": "string",
-            "description": "Airbnb listing id, or the Booking.com property (hotel id) the promotion belongs to."
+            "description": "Airbnb listing id, or the Booking.com property (hotel id) / Expedia property id the promotion belongs to."
           },
           "name": {
             "type": "string",
@@ -18978,7 +19258,7 @@
               "inactive",
               "expired"
             ],
-            "description": "`eligible`: the listing qualifies but is not enrolled (Airbnb new listing promotion). `inactive`: switched off; Booking.com keeps deactivated promotions."
+            "description": "`eligible`: the listing qualifies but is not enrolled (Airbnb new listing promotion). `inactive`: switched off; Booking.com keeps deactivated promotions, and an Expedia promotion is paused (Expedia has no delete)."
           },
           "managedBy": {
             "type": "string",
@@ -18986,7 +19266,7 @@
               "api",
               "channel"
             ],
-            "description": "`channel`: created in the channel’s own tools and read-only here (Airbnb Custom promotions)."
+            "description": "`channel`: created in the channel’s own tools and read-only here (Airbnb Custom promotions, Expedia contracted deals)."
           },
           "managedKey": {
             "type": "string",
@@ -19025,7 +19305,7 @@
           "appliesTo": {
             "type": "object",
             "nullable": true,
-            "description": "Booking.com only. An empty `rooms` list means every room on the property.",
+            "description": "Booking.com: the rooms (an empty `rooms` list means every room on the property). Expedia: the rate plans in `ratePlans`.",
             "properties": {
               "rooms": {
                 "type": "array",
@@ -19037,7 +19317,8 @@
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Expedia: the rate plan ids the promotion covers (`GET /v1/listings/{id}/rate-plans`)."
               }
             }
           },
@@ -19133,7 +19414,7 @@
           "campaign",
           "custom"
         ],
-        "description": "The same idea on both channels shares a type: `mobile` is Airbnb’s mobile-only discount or Booking.com’s mobile rate; `new_listing` is Airbnb’s new listing promotion or Booking.com’s new property deal. `top_rated_guests` is Airbnb only; the deal, last-minute, early-booker, country and campaign types are Booking.com only; `custom` (Airbnb Custom promotion) is read-only."
+        "description": "The same idea on every channel shares a type: `mobile` is Airbnb’s mobile-only discount, Booking.com’s mobile rate or Expedia’s mobile deal; `new_listing` is Airbnb’s new listing promotion or Booking.com’s new property deal. `top_rated_guests` is Airbnb only; `campaign` is Booking.com only; `deal`, `last_minute` and `early_booker` are Booking.com’s basic / last-minute / early booker deals and Expedia’s basic, last-minute (days) or same-day (hours), and early booking deals — on Expedia a `deal` with `rules.audience: subscribers` is its member-only deal and with `packages` its package deal. `country` is Booking.com’s country rate, or an Expedia international deal (read-only). `custom` (Airbnb Custom promotion) is read-only."
       },
       "PromotionRules": {
         "type": "object",
@@ -19145,7 +19426,7 @@
           },
           "audience": {
             "type": "string",
-            "description": "`public`, `subscribers` (members only, at least 10%), `app`, `all` (app and mobile web), or a country id from the catalog (e.g. `united_kingdom_pos`)."
+            "description": "`public`, `subscribers` (members only, at least 10%; on Expedia a `deal` with it is the member-only deal), `app`, `all` (app and mobile web), `packages` (Expedia: travellers booking the stay in a package with a flight or car), or a country id from the catalog (e.g. `united_kingdom_pos`)."
           },
           "stayWindow": {
             "type": "object",
@@ -19214,6 +19495,7 @@
           },
           "lastMinute": {
             "type": "object",
+            "description": "Bookings made at most `value` days or hours before arrival. Expedia: `{\"unit\": \"day\", \"value\": 1–30}` is its last-minute deal, `{\"unit\": \"hour\", \"value\": 24}` its same-day deal.",
             "properties": {
               "unit": {
                 "type": "string",
@@ -19232,12 +19514,47 @@
           "earlyBookerDays": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 500
+            "maximum": 500,
+            "description": "Bookings made at least this many days before arrival. Expedia: 31–500 (1–30 is a `last_minute` deal)."
           },
           "minNights": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 30
+            "maximum": 30,
+            "description": "Minimum nights. Expedia: 1–28."
+          },
+          "maxNights": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 28,
+            "description": "Expedia only: maximum nights (1–28). Absent when the promotion has no maximum."
+          },
+          "memberTiers": {
+            "type": "object",
+            "description": "Expedia member-only deal (`type: deal`, `audience: subscribers`): the discount per Expedia Group member tier, whole percents. Blue 10–73 (also `discount.percent`), Silver 11–74, Gold + Platinum 12–75; each tier higher than the one below. Send Blue alone (or `discountPercent`) for one discount for every member. `null` for a tier the deal does not set.",
+            "required": [
+              "blue"
+            ],
+            "properties": {
+              "blue": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 73
+              },
+              "silver": {
+                "type": "integer",
+                "minimum": 11,
+                "maximum": 74,
+                "nullable": true
+              },
+              "gold": {
+                "type": "integer",
+                "minimum": 12,
+                "maximum": 75,
+                "nullable": true,
+                "description": "Gold and Platinum members."
+              }
+            }
           },
           "nonRefundable": {
             "type": "boolean"
@@ -19275,7 +19592,8 @@
             "type": "string",
             "enum": [
               "airbnb",
-              "booking"
+              "booking",
+              "expedia"
             ]
           },
           "type": {
@@ -19283,14 +19601,21 @@
           },
           "name": {
             "type": "string",
-            "description": "Booking.com only; only you see it."
+            "description": "Booking.com and Expedia (required there; no \"_\"); only you see it."
           },
           "discountPercent": {
             "type": "integer",
-            "description": "Booking.com only — Airbnb sets its own rates. Limits per type are in the catalog."
+            "description": "Booking.com and Expedia (1–75) — Airbnb sets its own rates. Limits per type are in the catalog. On an Expedia member-only deal it is the Blue tier (`rules.memberTiers`)."
           },
           "rules": {
             "$ref": "#/components/schemas/PromotionRules"
+          },
+          "ratePlanIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Expedia only: the rate plans the promotion covers (`GET /v1/listings/{id}/rate-plans`). Omitted: every rate plan of the property."
           }
         }
       },
@@ -19325,6 +19650,17 @@
           "confirmShared": {
             "type": "boolean",
             "description": "Required when the promotion also covers other listings’ rooms — the change applies to them too."
+          },
+          "ratePlanIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Expedia only: the rate plans the promotion covers."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Expedia only: `false` pauses the promotion (how Expedia ends one), `true` resumes it. Can be sent alone, or with the changes."
           },
           "blackoutDates": {
             "$ref": "#/components/schemas/PromotionBlackoutDatesChange"
@@ -19397,7 +19733,8 @@
             "type": "string",
             "enum": [
               "airbnb",
-              "booking"
+              "booking",
+              "expedia"
             ]
           },
           "type": {
@@ -19454,7 +19791,8 @@
                   "type": "string",
                   "enum": [
                     "airbnb",
-                    "booking"
+                    "booking",
+                    "expedia"
                   ]
                 },
                 "connected": {
@@ -19468,7 +19806,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "Booking.com properties the listing has a room on."
+                  "description": "Booking.com properties the listing has a room on, or the Expedia property it is a unit of."
                 },
                 "entries": {
                   "type": "array",
@@ -21089,7 +21427,7 @@
               "remove",
               "update"
             ],
-            "description": "`update`: set `blackoutDates` on each listing’s running promotion of that channel and type (Airbnb top-rated guests or mobile-only)."
+            "description": "`update`: set `blackoutDates` on each listing’s running promotion of that channel and type (Airbnb top-rated guests or mobile-only). Expedia: `add` creates the promotion once per Expedia property (it belongs to the property) and answers it for each of that property’s listings; `remove` pauses the property’s running promotions of that type and audience."
           },
           "promotion": {
             "$ref": "#/components/schemas/PromotionInput"
@@ -21115,6 +21453,13 @@
                 },
                 "promotion": {
                   "$ref": "#/components/schemas/Promotion"
+                },
+                "promotions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Promotion"
+                  },
+                  "description": "Expedia `remove`: every promotion paused on the listing’s property, when it was more than one (`promotion` is the first)."
                 },
                 "error": {
                   "type": "object",
@@ -23938,7 +24283,7 @@
             "type": "object",
             "additionalProperties": true,
             "nullable": true,
-            "description": "Required for `type: \"standard\" | \"rate-plan\"` — the pricing-settings object to PUT. With `type: \"fees\"` it is the raw alternative to `fees`: `{\"standard_fees\": [...]}` **replaces every fee** on the listing (Airbnb does not merge), so send the complete list. Prefer `fees`."
+            "description": "Required for `type: \"standard\" | \"rate-plan\"`. With `type: \"standard\"`, only the fields you send are changed (e.g. `{\"guests_included\": 2, \"price_per_extra_person\": 10}`); `default_pricing_rules` and `pass_through_taxes` are sent as the whole list. With `type: \"rate-plan\"`, the whole rate-plan settings object. With `type: \"fees\"` it is the raw alternative to `fees`: `{\"standard_fees\": [...]}` **replaces every fee** on the listing (Airbnb does not merge), so send the complete list. Prefer `fees`."
           },
           "fees": {
             "type": "array",
@@ -26734,6 +27079,48 @@
                   "type": "integer"
                 },
                 "maxItems": 500
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "airbnb",
+                    "booking",
+                    "vrbo",
+                    "expedia",
+                    "tiket"
+                  ]
+                },
+                "description": "Send the change to these channels only; the calendars are written either way. A `price` with `channels` is the price those channels show."
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChannelScopedAvailabilityChange"
+                },
+                "description": "Several changes in one write, each with its own nights, applied to every property. Instead of `dates` + values."
+              },
+              "startDate": {
+                "type": "string",
+                "format": "date",
+                "description": "With `endDate`, instead of `dates` (inclusive)."
+              },
+              "endDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "busySubtype": {
+                "type": "string",
+                "enum": [
+                  "BLOCKED_BY_HOST",
+                  "OUTSIDE_RESERVATION"
+                ],
+                "description": "Airbnb: why blocked nights are blocked."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Airbnb: the nights' note."
               }
             },
             "required": [
@@ -26754,6 +27141,11 @@
           "dates": {
             "type": "integer",
             "description": "How many dates were written."
+          },
+          "operations": {
+            "type": "integer",
+            "description": "How many operations were applied: the length of `operations[]`, or 1 for a write with one value set.",
+            "example": 365
           },
           "synced": {
             "type": "object",
@@ -31281,7 +31673,7 @@
       "put": {
         "operationId": "updateAvailability",
         "summary": "Set prices, block or unblock dates",
-        "description": "Writes the calendar for one property AND pushes to every connected channel whose sync is on, in the same step. A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\nThe fields apply to every date in `dates`; to give nights different values, send one request per group of nights. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com and Vrbo. `maxNights` reaches Airbnb and Booking.com; Vrbo has no per-date maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Airbnb only (`channels: [\"airbnb\"]`).** Writes Airbnb's calendar without touching other channels, with everything Airbnb's calendar takes: date ranges (`startDate` + `endDate`, inclusive, or ranges inside `dates` as `2026-09-15:2026-09-20`), `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and several changes in one call (`operations[]`, each with its own dates). Fields per change: `available`, `price`, `minNights`, `maxNights` (-1 = back to the listing default), `closedToArrival`, `closedToDeparture`, `availableUnits` (Airbnb multi-unit listings). Repull's calendar is updated once Airbnb accepts; a night a reservation holds stays closed in Repull's calendar and is listed in `keptClosed`. Like any channel-only change, the next calendar push from Repull sends Repull's own values to Airbnb again. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model), retries once, and answers with `pricingModelSet: \"STANDARD\"` and a `warning`; otherwise the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Repull's stored calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).\n\n**Vrbo only (`channels: [\"vrbo\"]`).** Queues the change on Vrbo alone — the write `PUT /v1/channels/vrbo/listings/{id}/availability` makes, with the same Vrbo calendar job: `operations[]` (or one change at the top level), each with `dates` or `startDate` + `endDate` and any of `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. Answers `202` with the `jobId` and a `Location` header: `GET /v1/availability/{propertyId}/jobs/{jobId}`. Repull's calendar is not changed, and its next push for those nights sends its own values again. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.",
+        "description": "Writes the calendar for one property and pushes it to its connected channels — one write path: Repull's calendar is written and Repull's calendar service sends the change to every channel (or the ones `channels` names). A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\n**One value set, or different values per night (`operations[]`).** The top-level fields apply to every date in `dates`. To give nights different values — a year of nightly prices, say — send `operations[]` in ONE call, on every channel: each operation has its own nights (`dates`, or `startDate` + `endDate`, inclusive) and its own `available`, `price`, `minNights`, `maxNights`, `closedToArrival`, `closedToDeparture`, `availableUnits`. `dates` entries may also be inclusive ranges (`2026-09-15:2026-09-20`). A night named by two operations takes the later one's values, field by field. Limits: at most 731 operations and 731 distinct nights per call (Airbnb refuses calendar writes spanning more); over either is `422 invalid_params` naming `operations` or `dates`, and nothing is written. With `operations`, every other field goes inside the operations (only `channels` stays at the top).\n\n**How each channel gets it.** Repull's calendar is written once and each connected channel gets ONE push for the whole write: Airbnb one calendar batch with every night's values; Booking.com up to 31 nights per request, the requests sent in parallel; Vrbo one calendar job (`queued`); Expedia the room type's nights, recomputed from all its units and sent by its rates & availability push shortly after, consecutive nights with equal values as one range (`queued`) — this is the Expedia write that holds, since the listing calendar is what every later push sends. `synced.channels[]` reports each listing on each channel (`accepted`, `queued`, `failed` with the channel's reason, or `skipped` with why) and `operations` how many operations were applied. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com, Vrbo and Expedia. `maxNights` reaches Airbnb and Booking.com; Vrbo and Expedia take no per-night maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, on every channel, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Limiting the push (`channels`).** `channels: [\"airbnb\", \"vrbo\", …]` sends the change to those channels only. Repull's calendar is still written, so the other channels get the new values on their next push. A `price` on such a write is the price those channels show (their markup is not added). A channel the listing is not on is refused before anything is written. Airbnb-only fields: `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and `minNights` / `maxNights` of -1 (back to the listing default, with `channels: [\"airbnb\"]` only); `availableUnits` on Airbnb multi-unit listings.\n\n**Airbnb only (`channels: [\"airbnb\"]`)** answers as Airbnb's calendar write did: `{ success, keptClosed }`. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model) once and the write goes through, with `pricingModelSet: \"STANDARD\"` and a `warning`; when that is not possible the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`, which is now an alias of it.\n\n**Vrbo only (`channels: [\"vrbo\"]`)** answers with the Vrbo calendar job: `202`, the `jobId` and a `Location` header (`GET /v1/availability/{propertyId}/jobs/{jobId}`). Fields: `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. This replaces `PUT /v1/channels/vrbo/listings/{id}/availability`, now an alias of it. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Rate-plan and per-occupancy values are Booking.com's own, so Repull's calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).",
         "tags": [
           "Availability"
         ],
@@ -31305,10 +31697,16 @@
                     "$ref": "#/components/schemas/AvailabilityWriteRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/AvailabilityOperationsWrite"
+                  },
+                  {
                     "$ref": "#/components/schemas/RatePlanAvailabilityWriteRequest"
                   },
                   {
                     "$ref": "#/components/schemas/VrboOnlyAvailabilityWrite"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChannelScopedAvailabilityWrite"
                   },
                   {
                     "type": "object",
@@ -31533,7 +31931,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "`managed_by_pms` — `availableUnits` on a hotel PMS room type. Change rooms in the PMS.",
+            "description": "`managed_by_pms` — `availableUnits` on a hotel PMS room type. Change rooms in the PMS. `calendar_managed_elsewhere` — with `channels: [\"vrbo\"]`, another tool manages the account's calendar on Vrbo.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33758,7 +34156,7 @@
             }
           },
           "503": {
-            "description": "A temporary fault on Repull's side — never a verdict on the message. `internal_error`: the send failed inside Repull (a dropped database connection, a timeout) before the channel refused anything. With `sent: null` Repull did not get the result in time and the message may still be delivered: check `GET /v1/conversations/{id}/messages` before resending. `sent` says whether the message reached the channel: with `messageId: null` and `sent: false` nothing was delivered or recorded, and retrying the same request with the same `Idempotency-Key` after `retry_after` seconds sends it once. With a `messageId`, check that message in `GET /v1/conversations/{id}/messages` before resending. `attachment_storage_failed`: a file could not be stored for delivery; nothing was sent, retry the same way. A 503 is never stored against the `Idempotency-Key`, so the retry runs for real. Do not edit the text: it was not refused.",
+            "description": "A temporary fault on Repull's side — never a verdict on the message. `internal_error`: the send failed inside Repull (a dropped database connection, a timeout) before the channel refused anything. With `sent: null` Repull did not get the result and the message may already have been delivered: this answer is stored against the `Idempotency-Key`, so repeating the request with the same key replays it and never sends a second copy. Check `GET /v1/conversations/{id}/messages`; only if your message is not there, send it again with a new key. `sent` says whether the message reached the channel: with `messageId: null` and `sent: false` nothing was delivered or recorded, and retrying the same request with the same `Idempotency-Key` after `retry_after` seconds sends it once. With a `messageId`, check that message in `GET /v1/conversations/{id}/messages` before resending. `attachment_storage_failed`: a file could not be stored for delivery; nothing was sent, retry the same way. Every other 503 is not stored against the `Idempotency-Key`, so the retry runs for real, once. Do not edit the text: it was not refused.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35401,7 +35799,7 @@
       "patch": {
         "operationId": "batchUpdateAvailability",
         "summary": "Update availability across many properties",
-        "description": "Applies ONE settings object across up to 500 properties and pushes the result to every connected channel whose sync is on.\n\nOwnership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.\n\n**Booking.com rate plans, different values per listing: `items[]`.** Instead of `propertyIds`, send `items: [{ propertyId, ratePlanId, dates, … }]` — each item is the body of `PUT /v1/availability/{propertyId}` with `ratePlanId` — plus an optional top-level `verify`. Items are grouped by Booking.com property and each property gets ONE price write and ONE rooms-to-sell/restrictions write, the same Booking.com requests `PUT /v1/channels/booking/availability` sends for the same updates. Every item is checked and resolved before anything is sent; one bad item refuses the batch, named as `items[i]…`. The answer lists each item (`hotelId`, `roomId`, `applied`, and its positions in that property's `rates` / `availability` reports) and each property's reports under `hotels`.\n\nReturns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
+        "description": "Applies ONE write across up to 500 properties and pushes the result to their connected channels — the same write path as `PUT /v1/availability/{propertyId}`: one settings object, or `operations[]` with their own dates and values (at most 731 operations and 731 distinct nights; every property gets every operation), and optionally `channels` to limit the push (the calendar is written either way). `synced.channels[]` reports each property on each channel; `operations` says how many operations were applied.\n\nOwnership is checked before anything is written: a batch containing a property from another workspace is refused as a whole and names the offending ids, rather than being partially applied.\n\n**Booking.com rate plans, different values per listing: `items[]`.** Instead of `propertyIds`, send `items: [{ propertyId, ratePlanId, dates, … }]` — each item is the body of `PUT /v1/availability/{propertyId}` with `ratePlanId` — plus an optional top-level `verify`. Items are grouped by Booking.com property and each property gets ONE price write and ONE rooms-to-sell/restrictions write, the same Booking.com requests `PUT /v1/channels/booking/availability` sends for the same updates. Every item is checked and resolved before anything is sent; one bad item refuses the batch, named as `items[i]…`. The answer lists each item (`hotelId`, `roomId`, `applied`, and its positions in that property's `rates` / `availability` reports) and each property's reports under `hotels`.\n\nReturns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
         "tags": [
           "Availability"
         ],
@@ -36877,7 +37275,7 @@
       "put": {
         "operationId": "update_airbnb_listing_pricing",
         "summary": "Update Airbnb pricing",
-        "description": "Push pricing changes to Airbnb. The `type` discriminator selects the sub-resource (model, standard settings, LOS, rate-plan, fees, currency, rule, or per-date `calendar`). `type: \"calendar\"` carries the full per-date restriction set — nightly price, min/max nights, closed-to-arrival, closed-to-departure, and stop-sell (`availability: \"unavailable\"`). For settings sub-resources the full object is replaced — GET first, mutate locally, then PUT the whole object.\n\n`{id}` is the **Repull listing id** (from `GET /v1/properties` or `GET /v1/channels/airbnb/listings`), not the Airbnb listing id — Repull translates it before calling Airbnb.\n\nThe body is validated before anything reaches Airbnb: a malformed body is `422 invalid_params` naming the `field`. Calendar operations accept only the documented fields.\n\n**Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `\"unavailable\"`. If an operation leaves it out, Repull sends `busy_subtype: \"BLOCKED_BY_HOST\"`; send `\"OUTSIDE_RESERVATION\"` for dates held by a booking made on another channel.\n\n**Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `422 airbnb_pricing_model_required` — Airbnb has no pricing model set for the listing; set one with `PUT /v1/channels/airbnb/listings/{id}/pricing` `{\"type\":\"model\",\"modelType\":\"STANDARD\"}` and retry. On Full access a `type: \"calendar\"` write sets STANDARD itself when Airbnb reports no model and retries once; the response then carries `pricingModelSet: \"STANDARD\"` and a `warning`. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.\n\n**Nights a reservation holds.** Airbnb receives every operation as sent, but Repull's calendar never opens a night a reservation (from any channel) holds, so the next calendar push from Repull closes that night on Airbnb again. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
+        "description": "Push pricing changes to Airbnb. The `type` discriminator selects the sub-resource (model, standard settings, LOS, rate-plan, fees, currency, rule, or per-date `calendar`). `type: \"calendar\"` carries the full per-date restriction set — nightly price, min/max nights, closed-to-arrival, closed-to-departure, and stop-sell (`availability: \"unavailable\"`). \n\n**`type: \"standard\"` changes only the fields you send.** `{\"type\":\"standard\",\"settings\":{\"guests_included\":2,\"price_per_extra_person\":10}}` sets those two and leaves every other setting as Airbnb holds it; there is no need to GET first. Airbnb's snake_case names and the camelCase names GET returns are both accepted, read-only fields (`host_fee_percent`, `guest_fee_percent`, `airbnb_collected_taxes`, ids, timestamps) are dropped, and a field equal to what GET returns is not re-sent. Lists inside it are sent whole: `default_pricing_rules` (early-bird `BOOKED_BEYOND_AT_LEAST_X_DAYS`, last-minute `BOOKED_WITHIN_AT_MOST_X_DAYS`, length of stay `STAYED_AT_LEAST_X_DAYS` with `threshold_one` 7 for weekly and 28 for monthly) and `pass_through_taxes` are what Airbnb keeps, so to change or delete one rule send the list with it changed or left out, and `[]` removes them all. The answer is Airbnb's, `{}` with 200 (`{\"updated\":false,\"unchanged\":true}` when nothing differed and nothing was sent); to see what Airbnb kept, `POST /v1/listings/{id}/pull/airbnb` and GET again. `type: \"fees\"` with `fees` merges by fee type (see the `fees` field); `type: \"rate-plan\"` replaces the whole rate-plan settings object.\n\n**`type: \"calendar\"` is deprecated** — use `PUT /v1/availability/{id}` with `channels: [\"airbnb\"]` and `operations[]` (each with its own dates and values), which this type is now an alias of: same write, same answer. `availability: \"default\"` is still taken: the night is opened and the push applies the listing's own rules (booking window, advance notice). The settings types (`model`, `standard`, `los`, `rate-plan`, `fees`, `currency`, `rule`) are not deprecated.\n\n`{id}` is the **Repull listing id** (from `GET /v1/properties` or `GET /v1/channels/airbnb/listings`), not the Airbnb listing id — Repull translates it before calling Airbnb.\n\nThe body is validated before anything reaches Airbnb: a malformed body is `422 invalid_params` naming the `field`. Calendar operations accept only the documented fields.\n\n**Blocking dates:** Airbnb requires a `busy_subtype` whenever `availability` is `\"unavailable\"`. If an operation leaves it out, Repull sends `busy_subtype: \"BLOCKED_BY_HOST\"`; send `\"OUTSIDE_RESERVATION\"` for dates held by a booking made on another channel.\n\n**Errors:** `403 listing_not_api_connected` — Airbnb was never told to sync this listing (its `syncCategory` is `none`); reconnect the Airbnb account with Full access (the import that follows switches every listing on) or use the `relist` action on `POST /v1/channels/airbnb/listings/{id}`; there is no setting for it in Airbnb. `403 connection_reauth_required` — Airbnb no longer accepts the connection at all (reconnect; retrying won't help). `403 listing_inactive` — the listing is inactive. `404 not_found` — no Airbnb-connected listing with this id in the workspace. `422 airbnb_rejected` — Airbnb refused the change; `message` carries its reason. `422 airbnb_pricing_model_required` — Airbnb has no pricing model set for the listing; set one with `PUT /v1/channels/airbnb/listings/{id}/pricing` `{\"type\":\"model\",\"modelType\":\"STANDARD\"}` and retry. On Full access a `type: \"calendar\"` write sets STANDARD itself when Airbnb reports no model and retries once; the response then carries `pricingModelSet: \"STANDARD\"` and a `warning`. `429 airbnb_rate_limited` — back off. `502 airbnb_error` — Airbnb outage or timeout; retry.\n\n**Nights a reservation holds** (from any channel) are never opened, on Airbnb or in Repull's calendar: the rest of the operation (price, stay rules) is applied. Each such night is listed in `keptClosed` with the reservation, and `warning` is set. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).",
         "tags": [
           "Airbnb"
         ],
@@ -37045,7 +37443,7 @@
       "post": {
         "operationId": "upload_airbnb_listing_photos",
         "summary": "Upload photos to Airbnb",
-        "description": "Upload one or more photos to an Airbnb listing.\n\n`image` is base64 image DATA, not a url — a `data:image/jpeg;base64,…` prefix is accepted and stripped, and the decoded image must be under 25 MB. (This operation previously documented public image urls that Airbnb would fetch. It never did: a url arrived at Airbnb as a ~60-byte image.)\n\nAirbnb assigns the photo id and CDN urls, so the newly uploaded photos appear in `GET /photos` after the next sync. Caption, order and room assignment can be set straight away with `PATCH /photos`, `PUT /photos/order` and `PUT /photos/cover`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Upload one or more photos to an Airbnb listing.\n\n`image` is base64 image DATA, not a url — a `data:image/jpeg;base64,…` prefix is accepted and stripped, and the decoded image must be under 25 MB. (This operation previously documented public image urls that Airbnb would fetch. It never did: a url arrived at Airbnb as a ~60-byte image.)\n\nThe answer is `201` with one entry per uploaded photo, in the order sent, each carrying the new photo's `id` — the `photo_id` that `PATCH /photos`, `PUT /photos/order`, `PUT /photos/cover` and `DELETE /photos` take, and the `photoAirbnbId` that `GET /photos` shows. `room_id` (`roomId` from `GET /rooms`) files the photo under that room on upload; the answer shows it as `roomId`. `existing: true` means Airbnb already had this exact image on the listing, so no copy was made and `id` is that photo's. When a requested `sort_order` could not be set, the photo is still uploaded and its entry carries `sortOrderError` with Airbnb's reason. The uploaded photos appear in `GET /photos` after the next sync; caption, order and room can be changed straight away with `PATCH /photos`, `PUT /photos/order` and `PUT /photos/cover` using the returned `id`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Airbnb"
         ],
@@ -37140,7 +37538,100 @@
         },
         "responses": {
           "201": {
-            "description": "Uploaded"
+            "description": "Uploaded. One entry per photo sent, in the same order, each with the new photo's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": true,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The photo id: `photo_id` on `PATCH /photos`, `PUT /photos/cover` and `DELETE /photos`, an entry of `photo_ids` on `PUT /photos/order`, and `photoAirbnbId` on `GET /photos`.",
+                        "example": "1234567890123456789_1000000001"
+                      },
+                      "caption": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": ""
+                      },
+                      "extraMediumUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Airbnb CDN url, medium size."
+                      },
+                      "smallUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Airbnb CDN url, small size."
+                      },
+                      "thumbnailUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Airbnb CDN url, thumbnail size."
+                      },
+                      "sortOrder": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Position in the tour.",
+                        "example": 40
+                      },
+                      "category": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "`LISTING`, `ROOM`, `LISTING_AMENITY` or `ROOM_AMENITY`.",
+                        "example": "LISTING"
+                      },
+                      "mediaId": {
+                        "type": "string",
+                        "description": "Airbnb's media id (the part of `id` after the underscore).",
+                        "example": "1000000001"
+                      },
+                      "listingId": {
+                        "type": "string",
+                        "description": "The Airbnb listing id.",
+                        "example": "1234567890123456789"
+                      },
+                      "roomId": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The Airbnb room the photo is filed under (`roomId` from `GET /rooms`), or null.",
+                        "example": null
+                      },
+                      "existing": {
+                        "type": "boolean",
+                        "description": "`true` when Airbnb already had this exact image on the listing: no copy was made and `id` is that photo's.",
+                        "example": false
+                      },
+                      "sortOrderError": {
+                        "type": "string",
+                        "description": "Only when a requested `sort_order` could not be set: Airbnb's reason. The photo was uploaded."
+                      }
+                    }
+                  }
+                },
+                "example": [
+                  {
+                    "id": "1234567890123456789_1000000001",
+                    "caption": "",
+                    "extraMediumUrl": "https://a0.muscache.com/im/pictures/hosting/Hosting-1234567890123456789/original/example-1.jpeg?aki_policy=x_medium",
+                    "smallUrl": "https://a0.muscache.com/im/pictures/hosting/Hosting-1234567890123456789/original/example-1.jpeg?aki_policy=small",
+                    "thumbnailUrl": "https://a0.muscache.com/im/pictures/hosting/Hosting-1234567890123456789/original/example-1.jpeg?aki_policy=x_small",
+                    "sortOrder": 40,
+                    "category": "LISTING",
+                    "mediaId": "1000000001",
+                    "listingId": "1234567890123456789",
+                    "roomId": null,
+                    "existing": false
+                  }
+                ]
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -56880,7 +57371,7 @@
       "post": {
         "operationId": "startConnectionImport",
         "summary": "Start or resume an import of a connection",
-        "description": "Start an import of a connected account now. Airbnb and PMS connections (Hostaway, Guesty, Smoobu, Tokeet, Cloudbeds, Mews, Lodgify, OwnerRez, Hospitable and the other PMSs Repull connects) take two scopes:\n\n**`full`** — the import that runs when an account is first connected, again. Airbnb: listings with their calendars (pricing and availability), reservations, then payouts, reviews and conversations. PMS: listings, reservations and calendars. For an account that has never fully imported, e.g. a first import that never started or stalled. Returns `409 conflict` once the account has been fully imported (everything keeps syncing on its own after that).\n\n**`listings`** — picks up listings you've added on Airbnb or in your PMS since you connected. Re-reads the connected account's listings now: a new property comes in as a new listing, together with its calendar (pricing and availability), and existing listings are refreshed. On an Airbnb full-access connection Repull is the source of your calendars, so for listings already in Repull the nights Repull holds are kept as they are and only the nights it is missing are filled in from Airbnb (for example, the calendar of a listing that was connected while unlisted on Airbnb); on read-only and messaging connections calendars are re-read from Airbnb. On a PMS connection, when new properties come in, their reservations are imported too. Nothing else is re-imported. The same import runs on its own once a day for every connected Airbnb and PMS account (on a PMS, new properties only), and when an Airbnb host reconnects. A booking on a PMS property Repull has not imported yet also brings that property in at once.\n\nWith no body, Repull chooses: `full` for an account that has never fully imported, `listings` otherwise.\n\nNew listings obey your plan's active-listing limit: past it they arrive inactive (not billed) and you can activate them with `PATCH /v1/listings/{id}`; on Airbnb an unlisted property also arrives inactive. Activating a listing imports anything it is missing, including its calendar. Existing listings keep their status.\n\nEvery scope runs in the background (`202`) and is recorded like any other import: follow it on `GET /v1/connections/{id}/imports` (`importId`, when returned, is its id there) or wait for `account.import.completed`. An import no worker picks up within 10 minutes ends `failed` with reason `did_not_start` (and `account.import.failed`); call this again. A new request also replaces such an import itself (`replacedImportId`).\n\nAirbnb and PMS: returns `409 conflict` while an import of the account is already running, and `409 connection_reauth_required` when the account is disconnected.\n\n**Booking.com Extranet, Vrbo and Expedia: resume an import.** For a `booking_extranet`, `vrbo` or `expedia` connection this resumes the account's unfinished import, or starts one when none has run. The host does not sign in again and no new invite is needed. It is idempotent, so it is safe to call from a button or a retry loop:\n\n- `202`, `status: \"queued\"`: the last import stopped (it completed `partial`, `failed`, or made no progress for an hour) or none ran, and the import is running again. `importId` is the run (the same id as the stalled run when it was resumed in place), and `replacedImportId` is the earlier run it takes over from.\n- `200`, `status: \"running\"`: an import is running and progressing. Nothing new was started; `importId` is that run.\n- `200`, `status: \"up_to_date\"`: the latest import finished in full. There is nothing to resume.\n- `409 connection_reauth_required`: the login is signed out, so only the host can fix it. Send them to the connection's `fixUrl` on `GET /v1/connect`. When Booking.com refuses the Extranet user's sign-in, the error also carries that link as `fixUrl`, and the connection's `action` (`reason: \"reconnect_required\"`).\n\n`scope` is always `full` for these channels (`listings` is for Airbnb and PMS connections). Expedia re-reads the account's properties and their reservations; Expedia imports are not recorded on `GET /v1/connections/{id}/imports` yet, so its `importId` is `null`. The same resume is behind the `import_incomplete` action and its `fixUrl` on `GET /v1/connect`. See [Resume an import](https://repull.dev/docs/imports#resume-an-import).",
+        "description": "Start an import of a connected account now. Airbnb and PMS connections (Hostaway, Guesty, Smoobu, Tokeet, Cloudbeds, Mews, Lodgify, OwnerRez, Hospitable and the other PMSs Repull connects) take two scopes:\n\n**`full`** — the import that runs when an account is first connected, again. Airbnb: listings with their calendars (pricing and availability), reservations, then payouts, reviews and conversations. PMS: listings, reservations and calendars. For an account that has never fully imported, e.g. a first import that never started or stalled. Returns `409 conflict` once the account has been fully imported (everything keeps syncing on its own after that).\n\n**`listings`** — picks up listings you've added on Airbnb or in your PMS since you connected. Re-reads the connected account's listings now: a new property comes in as a new listing, together with its calendar (pricing and availability), and existing listings are refreshed. On an Airbnb full-access connection Repull is the source of your calendars, so for listings already in Repull the nights Repull holds are kept as they are and only the nights it is missing are filled in from Airbnb (for example, the calendar of a listing that was connected while unlisted on Airbnb); on read-only and messaging connections calendars are re-read from Airbnb. On a PMS connection, when new properties come in, their reservations are imported too. Nothing else is re-imported. The same import runs on its own once a day for every connected Airbnb and PMS account (on a PMS, new properties only), and when an Airbnb host reconnects. A booking on a PMS property Repull has not imported yet also brings that property in at once.\n\nWith no body, Repull chooses: `full` for an account that has never fully imported, `listings` otherwise.\n\nNew listings obey your plan's active-listing limit: past it they arrive inactive (not billed) and you can activate them with `PATCH /v1/listings/{id}`; on Airbnb an unlisted property also arrives inactive. Activating a listing imports anything it is missing, including its calendar. Existing listings keep their status.\n\nEvery scope runs in the background (`202`) and is recorded like any other import: follow it on `GET /v1/connections/{id}/imports` (`importId`, when returned, is its id there) or wait for `account.import.completed`. An import no worker picks up within 10 minutes ends `failed` with reason `did_not_start` (and `account.import.failed`); call this again. A new request also replaces such an import itself (`replacedImportId`).\n\nAirbnb and PMS: returns `409 conflict` while an import of the account is already running, and `409 connection_reauth_required` when the account is disconnected.\n\n**Booking.com Extranet, Vrbo and Expedia: resume an import.** For a `booking_extranet`, `vrbo` or `expedia` connection this resumes the account's unfinished import, or starts one when none has run. The host does not sign in again and no new invite is needed. It is idempotent, so it is safe to call from a button or a retry loop:\n\n- `202`, `status: \"queued\"`: the last import stopped (it completed `partial`, `failed`, or made no progress for an hour) or none ran, and the import is running again. `importId` is the run (the same id as the stalled run when it was resumed in place), and `replacedImportId` is the earlier run it takes over from.\n- `200`, `status: \"running\"`: an import is running and progressing. Nothing new was started; `importId` is that run.\n- `200`, `status: \"up_to_date\"`: the latest import finished in full. There is nothing to resume.\n- `409 connection_reauth_required`: the login is signed out, so only the host can fix it. Send them to the connection's `fixUrl` on `GET /v1/connect`. When Booking.com refuses the Extranet user's sign-in, the error also carries that link as `fixUrl`, and the connection's `action` (`reason: \"reconnect_required\"`).\n\n`scope` is always `full` for these channels (`listings` is for Airbnb and PMS connections). Expedia: the import re-reads the account's properties and imports each property's reservations, conversations and reviews, recorded like every other import — `importId` is the run on `GET /v1/connections/{id}/imports`. An Expedia account whose latest import finished in full is imported again (`202`, a new `importId`) rather than answered `up_to_date`. The same resume is behind the `import_incomplete` action and its `fixUrl` on `GET /v1/connect`. See [Resume an import](https://repull.dev/docs/imports#resume-an-import).",
         "tags": [
           "Connections"
         ],
@@ -57108,7 +57599,7 @@
       "get": {
         "operationId": "list_listing_promotions",
         "summary": "List a listing's promotions",
-        "description": "Airbnb and Booking.com promotions on the listing, in one model. Includes Airbnb promotions running or available (the new listing promotion shows as `eligible` when the listing qualifies), Airbnb Custom promotions (read-only — they override your prices on Airbnb), and Booking.com promotions covering the listing's room, including deactivated ones. Airbnb promotions you removed are disabled, not deleted: list them with `status=disabled`. Each Airbnb promotion's `usage.lastAppliedAt` / `lastAppliedAmount` come from the latest booking that names it, and the top-rated guests and mobile-only discounts carry `blackoutDates` and `blackoutQuota`.\n\nPass `refresh=true` to re-read the channels first; otherwise the stored copy is returned (kept current by Airbnb's notifications and a sync every 30 minutes).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Airbnb, Booking.com and Expedia promotions on the listing, in one model. Includes Airbnb promotions running or available (the new listing promotion shows as `eligible` when the listing qualifies), Airbnb Custom promotions (read-only — they override your prices on Airbnb), and Booking.com promotions covering the listing's room, including deactivated ones. Expedia promotions are those of the Expedia property the listing is a unit of — basic, early booking, last-minute, same-day, mobile, member-only (with its tiers in `rules.memberTiers`), package and international deals, paused ones included — read live from Expedia. Airbnb promotions you removed are disabled, not deleted: list them with `status=disabled`. Each Airbnb promotion's `usage.lastAppliedAt` / `lastAppliedAmount` come from the latest booking that names it, and the top-rated guests and mobile-only discounts carry `blackoutDates` and `blackoutQuota`.\n\nPass `refresh=true` to re-read the channels first; otherwise the stored copy is returned (kept current by Airbnb's notifications and a sync every 30 minutes).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Promotions"
         ],
@@ -57129,7 +57620,7 @@
             "schema": {
               "type": "boolean"
             },
-            "description": "Re-read Airbnb and Booking.com before answering."
+            "description": "Re-read Airbnb and Booking.com before answering (Expedia is always read live)."
           },
           {
             "name": "status",
@@ -57174,7 +57665,7 @@
       "post": {
         "operationId": "create_listing_promotion",
         "summary": "Add a promotion to a listing",
-        "description": "Adds an Airbnb or Booking.com promotion. Read `GET /v1/listings/{id}/promotions/catalog` first for the types and fields the listing's channels accept.\n\n**Airbnb:** send `channel` and `type` only (`top_rated_guests`, `mobile`, `new_listing`) — Airbnb sets the discount. **Booking.com:** a listing's promotion covers that listing's room; send `discountPercent` and the rules the type takes, and `hotelId` when the listing is on several properties.\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Adds an Airbnb, Booking.com or Expedia promotion. Read `GET /v1/listings/{id}/promotions/catalog` first for the types and fields the listing's channels accept.\n\n**Airbnb:** send `channel` and `type` only (`top_rated_guests`, `mobile`, `new_listing`) — Airbnb sets the discount. **Booking.com:** a listing's promotion covers that listing's room; send `discountPercent` and the rules the type takes, and `hotelId` when the listing is on several properties.\n\n**Expedia:** the promotion is made on the Expedia property the listing is a unit of and covers its rate plans (`ratePlanIds`, default every rate plan). Send `name` (no \"_\"), `discountPercent` (1–75) and `rules.stayWindow`; `early_booker` takes `rules.earlyBookerDays` (31–500), `last_minute` takes `rules.lastMinute` `{\"unit\": \"day\", \"value\": 1–30}` (or `{\"unit\": \"hour\"}` for a same-day deal), a `deal` with `rules.audience: subscribers` is a member-only deal with `rules.memberTiers` (Blue / Silver / Gold + Platinum), and `rules.audience: packages` limits it to package travellers. The answer is the promotion as Expedia reads it back.\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Promotions"
         ],
@@ -57328,7 +57819,7 @@
       "get": {
         "operationId": "get_listing_promotion",
         "summary": "Get one promotion",
-        "description": "One promotion on the listing.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "One promotion on the listing. An Expedia promotion is read live from Expedia (add `?channel=expedia` to skip the other channels).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Promotions"
         ],
@@ -57347,9 +57838,21 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer"
+              "type": "string"
             },
-            "description": "Promotion ID (from the list)"
+            "description": "Promotion ID (from the list). A string: Expedia member-only deals with tiers have UUID ids."
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "expedia"
+              ]
+            },
+            "description": "`expedia`: the id is an Expedia promotion id; go straight to Expedia. Optional — an id no other channel knows is looked up on Expedia when the listing is on Expedia."
           }
         ],
         "responses": {
@@ -57380,7 +57883,7 @@
       "patch": {
         "operationId": "update_listing_promotion",
         "summary": "Change a promotion",
-        "description": "Booking.com promotions, and blackout dates on Airbnb discounts. **Airbnb blackout dates:** on the top-rated guests and mobile-only discounts, send `blackoutDates: { add: [...], remove: [...] }` (YYYY-MM-DD) alone. Airbnb allows 30 blackout dates per discount, listing and calendar year (no rollover; a removed date frees its place); dates must be from today and at most 2 years ahead; dates that already have bookings are fine. The answer is the promotion read back from Airbnb, with `blackoutDates` and `blackoutQuota` per year. Over the quota: `422 promotion_blackout_quota_exceeded` with `remaining` per year, and nothing is changed; a past date: `422 promotion_blackout_date_in_past`; over 2 years ahead: `422 promotion_blackout_date_too_far`. Airbnb Custom promotions are refused with `422 promotion_channel_managed`. Other Airbnb promotions have nothing to change.\n\n**Booking.com:** `rules`, when sent, replaces the promotion's rules whole. A promotion that also covers other listings' rooms changes for them too, so it needs `confirmShared: true` (otherwise `409 promotion_shared_promotion`). Promotions that come from the listing's weekly or monthly discount are changed in its pricing settings.\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Booking.com and Expedia promotions, and blackout dates on Airbnb discounts. **Airbnb blackout dates:** on the top-rated guests and mobile-only discounts, send `blackoutDates: { add: [...], remove: [...] }` (YYYY-MM-DD) alone. Airbnb allows 30 blackout dates per discount, listing and calendar year (no rollover; a removed date frees its place); dates must be from today and at most 2 years ahead; dates that already have bookings are fine. The answer is the promotion read back from Airbnb, with `blackoutDates` and `blackoutQuota` per year. Over the quota: `422 promotion_blackout_quota_exceeded` with `remaining` per year, and nothing is changed; a past date: `422 promotion_blackout_date_in_past`; over 2 years ahead: `422 promotion_blackout_date_too_far`. Airbnb Custom promotions are refused with `422 promotion_channel_managed`. Other Airbnb promotions have nothing to change.\n\n**Booking.com:** `rules`, when sent, replaces the promotion's rules whole. A promotion that also covers other listings' rooms changes for them too, so it needs `confirmShared: true` (otherwise `409 promotion_shared_promotion`). Promotions that come from the listing's weekly or monthly discount are changed in its pricing settings.\n\n**Expedia:** send only what changes — `name`, `discountPercent`, `rules` (`stayWindow`, `bookingWindow`, `earlyBookerDays`, `lastMinute`, `minNights`, `maxNights`, `memberTiers`) or `ratePlanIds` — and/or `active: false` to pause it (how Expedia ends a promotion) or `active: true` to resume it. Everything not sent keeps its value; a paused promotion stays paused after an edit. Expedia contracted deals and international deals are read-only (`editable: false`).\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Promotions"
         ],
@@ -57399,9 +57902,21 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer"
+              "type": "string"
             },
-            "description": "Promotion ID (from the list)"
+            "description": "Promotion ID (from the list). A string: Expedia member-only deals with tiers have UUID ids."
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "expedia"
+              ]
+            },
+            "description": "`expedia`: the id is an Expedia promotion id; go straight to Expedia. Optional — an id no other channel knows is looked up on Expedia when the listing is on Expedia."
           }
         ],
         "requestBody": {
@@ -57451,7 +57966,7 @@
       "delete": {
         "operationId": "delete_listing_promotion",
         "summary": "Remove a promotion from a listing",
-        "description": "Airbnb: ends the listing's enrolment. Airbnb disables the promotion rather than deleting it: it keeps its id and blackout dates, lists with `GET …/promotions?status=disabled`, and adding the same type again turns the same promotion (same `id`) back on. Booking.com: takes the listing's room off the promotion — it keeps running for any other rooms it covers, and is deactivated when none are left. Airbnb Custom promotions can only be ended in Airbnb.\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Airbnb: ends the listing's enrolment. Airbnb disables the promotion rather than deleting it: it keeps its id and blackout dates, lists with `GET …/promotions?status=disabled`, and adding the same type again turns the same promotion (same `id`) back on. Booking.com: takes the listing's room off the promotion — it keeps running for any other rooms it covers, and is deactivated when none are left. Expedia: pauses the promotion — Expedia has no delete; it lists with `status: inactive` and `PATCH {\"active\": true}` resumes it. Airbnb Custom promotions can only be ended in Airbnb.\n\nA request a channel can't take is refused with `422` and a `promotion_*` code; the message names the channel and the field and says what to do, and `channel` / `field` are set. Booking.com writes return once Booking.com shows the change (it lags its own writes by a few seconds).\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Promotions"
         ],
@@ -57470,9 +57985,21 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer"
+              "type": "string"
             },
-            "description": "Promotion ID (from the list)"
+            "description": "Promotion ID (from the list). A string: Expedia member-only deals with tiers have UUID ids."
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "expedia"
+              ]
+            },
+            "description": "`expedia`: the id is an Expedia promotion id; go straight to Expedia. Optional — an id no other channel knows is looked up on Expedia when the listing is on Expedia."
           }
         ],
         "responses": {
@@ -89212,7 +89739,7 @@
       "get": {
         "operationId": "list_expedia_properties",
         "summary": "List Expedia properties",
-        "description": "The workspace's Expedia properties, across every connected Partner Central login.",
+        "description": "The workspace's Expedia properties, across every connected Partner Central login, each with its units: `units` (the total) and `roomTypes` (each room type with its units, the same counts `GET /v1/channels/expedia/properties/{propertyId}` gives). Read from what Repull holds, with no Partner Central call.",
         "tags": [
           "Expedia"
         ],
@@ -89224,7 +89751,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/ExpediaPropertySummary"
+                    "$ref": "#/components/schemas/ExpediaPropertyListItem"
                   }
                 }
               }
@@ -90142,7 +90669,7 @@
       "put": {
         "operationId": "updateExpediaListingAvailability",
         "summary": "Set the listing's Expedia availability",
-        "description": "**Deprecated** — use `PUT /v1/availability/{id}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-availability). It is removed only once no one calls it.\n\nWrites the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`.",
+        "description": "**Deprecated** — use `PUT /v1/availability/{id}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-availability). It is removed only once no one calls it.\n\nAn alias of `PUT /v1/availability/{propertyId}` (the same write and answer, plus `expedia`), which also takes `operations[]` with different values per night. `channels` can only be `[\"expedia\"]` here (any other is `422 invalid_params` on `channels`); without it the write goes to every channel the listing is on. Writes the listing's calendar for `dates` and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`.",
         "tags": [
           "Expedia"
         ],
@@ -90211,8 +90738,58 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AvailabilityWriteResult"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "expedia": {
+                          "type": "object",
+                          "description": "The Expedia room type this listing is a unit of.",
+                          "properties": {
+                            "listingId": {
+                              "type": "string"
+                            },
+                            "propertyId": {
+                              "type": "string"
+                            },
+                            "roomTypeId": {
+                              "type": "string"
+                            },
+                            "roomTypeName": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "connectionId": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "currency": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "syncEnabled": {
+                              "type": "boolean",
+                              "description": "Rates & availability sync is on for the property: writes reach Expedia only when true."
+                            },
+                            "rateSourceListingId": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "The unit whose price and stay rules the room type uses; null = the lowest price among the free units."
+                            },
+                            "unitListingIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -90426,7 +91003,7 @@
       "put": {
         "operationId": "updateExpediaListingPricing",
         "summary": "Set the listing's Expedia prices",
-        "description": "Writes the listing's calendar for `dates` (the same writer as `PUT /v1/availability/{propertyId}`) and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`. Open or close nights with `PUT /v1/channels/expedia/listings/{id}/availability`.",
+        "description": "**Deprecated** — use `PUT /v1/availability/{id}`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-availability). It is removed only once no one calls it.\n\nAn alias of `PUT /v1/availability/{propertyId}` (the same write and answer, plus `expedia`), which also takes `operations[]` with different values per night. `channels` can only be `[\"expedia\"]` here (any other is `422 invalid_params` on `channels`); without it the write goes to every channel the listing is on. Writes the listing's calendar for `dates` and marks its Expedia room type's nights for the next rates & availability push, which recomputes the room type from all its units. The calendar is the listing's own: every channel the listing is on gets the change. The `expedia` entry in `synced.channels` is `queued`. Open or close nights with `PUT /v1/channels/expedia/listings/{id}/availability`.",
         "tags": [
           "Expedia"
         ],
@@ -90485,8 +91062,58 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AvailabilityWriteResult"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "expedia": {
+                          "type": "object",
+                          "description": "The Expedia room type this listing is a unit of.",
+                          "properties": {
+                            "listingId": {
+                              "type": "string"
+                            },
+                            "propertyId": {
+                              "type": "string"
+                            },
+                            "roomTypeId": {
+                              "type": "string"
+                            },
+                            "roomTypeName": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "connectionId": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "currency": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "syncEnabled": {
+                              "type": "boolean",
+                              "description": "Rates & availability sync is on for the property: writes reach Expedia only when true."
+                            },
+                            "rateSourceListingId": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "The unit whose price and stay rules the room type uses; null = the lowest price among the free units."
+                            },
+                            "unitListingIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -90510,7 +91137,8 @@
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/listings/{id}/publish/expedia": {
@@ -93224,7 +93852,7 @@
       "get": {
         "operationId": "getExpediaListingConnectivity",
         "summary": "Read the connectivity settings",
-        "description": "Which channel manager Partner Central has connected (if any) and whether automatic rate match is offered.",
+        "description": "Which channel manager Partner Central has connected (if any), whether automatic rate match is offered, and Rate Auto-Renewal (`rateAutoRenewal`): whether Expedia extends the property's rates and availability forward by itself. A part Partner Central could not read comes back as `{error}`.",
         "tags": [
           "Expedia"
         ],
@@ -93250,7 +93878,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Done",
+            "description": "The connectivity settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -93258,7 +93886,129 @@
                   "properties": {
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "properties": {
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "connectivity": {
+                          "type": "object",
+                          "properties": {
+                            "connected": {
+                              "type": "boolean",
+                              "nullable": true,
+                              "description": "Partner Central's own \"connected property\" flag; `null` = can't tell."
+                            },
+                            "providers": {
+                              "oneOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "providerId": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "availabilityAndRates": {
+                                        "type": "boolean"
+                                      },
+                                      "services": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "nullable": true
+                                            },
+                                            "name": {
+                                              "type": "string",
+                                              "nullable": true
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown"
+                                  ]
+                                }
+                              ],
+                              "description": "The connected channel managers / connectivity providers, or `unknown` when Partner Central lists none (never read as \"no channel manager\")."
+                            },
+                            "canAddProvider": {
+                              "type": "boolean",
+                              "nullable": true
+                            },
+                            "autoRateMatch": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "available": {
+                                      "type": "boolean"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "error": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "description": "Partner Central could not read this part."
+                                }
+                              ]
+                            },
+                            "rateAutoRenewal": {
+                              "nullable": true,
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "enabled": {
+                                      "type": "boolean",
+                                      "nullable": true,
+                                      "description": "Rate Auto-Renewal is on: Expedia extends the rates and availability forward by itself. `null`: Partner Central did not say."
+                                    },
+                                    "eligible": {
+                                      "type": "boolean",
+                                      "nullable": true,
+                                      "description": "Partner Central offers Rate Auto-Renewal for this property (it cannot be turned on otherwise)."
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "error": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "description": "Partner Central could not read this part."
+                                }
+                              ]
+                            },
+                            "errors": {
+                              "nullable": true,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          }
+                        }
+                      }
                     },
                     "expedia": {
                       "type": "object",
@@ -93334,6 +94084,400 @@
                     },
                     "importNotice": {
                       "$ref": "#/components/schemas/ImportNotice"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "409": {
+            "description": "`listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`expedia_error` — Partner Central did not complete the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateExpediaListingConnectivity",
+        "summary": "Turn Rate Auto-Renewal off or on",
+        "description": "Partner Central's Rates and inventory → Auto renewal for the listing's Expedia property: `rateAutoRenewal: false` stops Expedia extending the rates and availability by itself (what you want while Repull pushes the calendar), `true` turns it back on. Read back from Partner Central before answering; already at that value → `changed: false` and nothing is sent. Works whether or not Repull manages the property's rates. The channel manager connection and automatic rate match are read only.",
+        "tags": [
+          "Expedia"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Repull listing id, mapped as a unit of an Expedia room type.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "`false`: queue the Partner Central job and answer 202 at once."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rateAutoRenewal": {
+                    "type": "boolean",
+                    "description": "`false`: Expedia stops extending the rates and availability by itself. `true`: it extends them again."
+                  }
+                },
+                "required": [
+                  "rateAutoRenewal"
+                ],
+                "additionalProperties": false,
+                "example": {
+                  "rateAutoRenewal": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set and read back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "rateAutoRenewal": {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean",
+                              "nullable": true,
+                              "description": "Rate Auto-Renewal is on: Expedia extends the rates and availability forward by itself. `null`: Partner Central did not say."
+                            },
+                            "eligible": {
+                              "type": "boolean",
+                              "nullable": true,
+                              "description": "Partner Central offers Rate Auto-Renewal for this property (it cannot be turned on otherwise)."
+                            },
+                            "changed": {
+                              "type": "boolean",
+                              "description": "`false`: it was already at that value; nothing was sent."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "expedia": {
+                      "type": "object",
+                      "properties": {
+                        "listingId": {
+                          "type": "string"
+                        },
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "roomTypeId": {
+                          "type": "string"
+                        },
+                        "connectionId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "description": "The Expedia property and room type the listing is a unit of."
+                    },
+                    "jobId": {
+                      "type": "string",
+                      "description": "The Partner Central job that answered."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running"
+                      ]
+                    },
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "poll": {
+                      "type": "string"
+                    },
+                    "expedia": {
+                      "type": "object",
+                      "properties": {
+                        "listingId": {
+                          "type": "string"
+                        },
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "roomTypeId": {
+                          "type": "string"
+                        },
+                        "connectionId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "description": "The Expedia property and room type the listing is a unit of."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ListingInactive"
+          },
+          "409": {
+            "description": "`listing_not_on_expedia` (the listing is not mapped to an Expedia room type), `confirmation_required`, or `expedia_reconnect_required` (the login needs a verification code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_params` (a field is wrong; `field` names it) or `expedia_rejected` (Partner Central refused; its reason is the message).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`expedia_error` — Partner Central did not complete the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchExpediaListingConnectivity",
+        "summary": "Turn Rate Auto-Renewal off or on (PATCH)",
+        "description": "The same as PUT: `rateAutoRenewal` is the one connectivity setting Repull writes.",
+        "tags": [
+          "Expedia"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Repull listing id, mapped as a unit of an Expedia room type.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "`false`: queue the Partner Central job and answer 202 at once."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rateAutoRenewal": {
+                    "type": "boolean",
+                    "description": "`false`: Expedia stops extending the rates and availability by itself. `true`: it extends them again."
+                  }
+                },
+                "required": [
+                  "rateAutoRenewal"
+                ],
+                "additionalProperties": false,
+                "example": {
+                  "rateAutoRenewal": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set and read back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "rateAutoRenewal": {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean",
+                              "nullable": true,
+                              "description": "Rate Auto-Renewal is on: Expedia extends the rates and availability forward by itself. `null`: Partner Central did not say."
+                            },
+                            "eligible": {
+                              "type": "boolean",
+                              "nullable": true,
+                              "description": "Partner Central offers Rate Auto-Renewal for this property (it cannot be turned on otherwise)."
+                            },
+                            "changed": {
+                              "type": "boolean",
+                              "description": "`false`: it was already at that value; nothing was sent."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "expedia": {
+                      "type": "object",
+                      "properties": {
+                        "listingId": {
+                          "type": "string"
+                        },
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "roomTypeId": {
+                          "type": "string"
+                        },
+                        "connectionId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "description": "The Expedia property and room type the listing is a unit of."
+                    },
+                    "jobId": {
+                      "type": "string",
+                      "description": "The Partner Central job that answered."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Partner Central is still working: read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running"
+                      ]
+                    },
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "poll": {
+                      "type": "string"
+                    },
+                    "expedia": {
+                      "type": "object",
+                      "properties": {
+                        "listingId": {
+                          "type": "string"
+                        },
+                        "propertyId": {
+                          "type": "string"
+                        },
+                        "roomTypeId": {
+                          "type": "string"
+                        },
+                        "connectionId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "description": "The Expedia property and room type the listing is a unit of."
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   }
                 }
@@ -96082,7 +97226,7 @@
       "post": {
         "operationId": "addExpediaListingPhotos",
         "summary": "Add photos",
-        "description": "Uploads photos from https URLs. By default they are put on this listing's room type; `room_type: false` adds them to the property only. Expedia writes captions itself on processing — set one afterwards with PATCH.",
+        "description": "Uploads photos from https URLs. By default they are put on this listing's room type; `room_type: false` adds them to the property only. Expedia writes captions itself on processing — set one afterwards with PATCH. The answer lists each photo Partner Central created under `added` with its `id` — the `photo_id` PATCH, DELETE, `…/photos/order` and `…/photos/cover` take — and the photos it did not take under `failed`. A `202` (Partner Central still working) carries the job: its result at `GET /v1/channels/expedia/jobs/{jobId}` has the same `added` and `failed`.",
         "tags": [
           "Expedia"
         ],
@@ -96148,7 +97292,105 @@
                   "properties": {
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "properties": {
+                        "added": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "example": "11111111-1111-4111-8111-111111111111",
+                                "description": "The new photo's id (the `id` of GET …/photos)."
+                              },
+                              "status": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Partner Central's processing state of the photo, when it gives one."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status"
+                            ]
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "description": "A photo Partner Central did not take, as it reported it (e.g. its `url` and the `error`)."
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          },
+                          "description": "Present when reported: photos Expedia already held at the same URL, not added twice."
+                        },
+                        "replaced": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "oldId": {
+                                "type": "string"
+                              },
+                              "newId": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "oldId",
+                              "newId"
+                            ]
+                          },
+                          "description": "Present when reported: an older copy of the same photo swapped for the new one (rooms, label and cover carried over, the old copy deleted)."
+                        },
+                        "replaceErrors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "newId": {
+                                "type": "string"
+                              },
+                              "oldIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "error": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "newId",
+                              "oldIds",
+                              "error"
+                            ]
+                          },
+                          "description": "Present when reported: a swap that did not complete; the old copies were kept."
+                        }
+                      },
+                      "required": [
+                        "added",
+                        "failed"
+                      ]
                     },
                     "expedia": {
                       "type": "object",
@@ -98032,7 +99274,7 @@
       "post": {
         "operationId": "bulkUpdateExpediaListingRates",
         "summary": "Bulk rates & restrictions",
-        "description": "Rates, min/max stay, closed, closed to arrival / departure straight onto rate plans over date ranges (default: this room type's plans), read back from Partner Central's calendar. While sync is on, the next push of the same nights from the listing calendar overwrites these.",
+        "description": "**Deprecated** — use `PUT /v1/availability/{id} with `operations[]` (each with its own dates, price, minNights, maxNights, available, closedToArrival, closedToDeparture)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#expedia-rates-bulk). It is removed only once no one calls it.\n\nRates, min/max stay, closed, closed to arrival / departure straight onto rate plans over date ranges (default: this room type's plans), read back from Partner Central's calendar. While sync is on, the next push of the same nights from the listing calendar overwrites these.",
         "tags": [
           "Expedia"
         ],
@@ -98243,7 +99485,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/v1/channels/expedia/listings/{id}/rates/{ratePlanId}": {
@@ -102322,9 +103565,25 @@
       "get": {
         "operationId": "list_guest_misconduct_categories",
         "summary": "List guest misconduct categories",
-        "description": "Booking.com's guest misconduct categories, with their subcategories and the extra fields a category takes (the property-damage category takes `damage` on `POST /v1/reservations/{id}/guest-misconduct`). The list is Booking.com's and the same for every property; Repull reads it from Booking.com at most once a day (`fetchedAt`).",
+        "description": "Booking.com's guest misconduct categories, with their subcategories and the extra fields a category takes (the property-damage category takes `damage` on `POST /v1/reservations/{id}/guest-misconduct`). The list is Booking.com's and the same for every property; Repull reads it from Booking.com at most once a day (`fetchedAt`).\n\n`?channel=expedia`: Expedia's categories (Partner Central's \"Report this guest\" dialog) — `violated_policies`, `drug_activity`, `aggressive_behavior`, `damaged_property`, `fraud` — with no subcategories or extra fields, and `fetchedAt: null` (the list is fixed, not read live).",
         "tags": [
           "Reservations"
+        ],
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "booking",
+                "expedia"
+              ],
+              "default": "booking"
+            },
+            "description": "Whose categories: `booking` (default) or `expedia`."
+          }
         ],
         "responses": {
           "200": {
@@ -102448,6 +103707,33 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "422": {
+            "description": "`invalid_params` — `channel` is not `booking` or `expedia`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalidChannel": {
+                    "summary": "Unknown channel",
+                    "value": {
+                      "error": {
+                        "code": "invalid_params",
+                        "message": "`channel` must be `booking` (default) or `expedia`.",
+                        "field": "channel",
+                        "value_received": "airbnb",
+                        "valid_values": [
+                          "booking",
+                          "expedia"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "502": {
             "description": "`upstream_error` — Booking.com could not be read and no earlier copy is held. Retry later.",
             "content": {
@@ -102479,7 +103765,7 @@
       "post": {
         "operationId": "report_guest_misconduct",
         "summary": "Report guest misconduct",
-        "description": "Report a guest's misconduct — property damage, house rules broken, and the other categories Booking.com lists — to **Booking.com**, on the official Booking.com connection. Pick the category (and subcategory) from `GET /v1/reservations/guest-misconduct-categories`; the property-damage category also takes `damage`. Booking.com takes it from the check-in date until 7 days after the check-out date. The booking itself does not change.\n\nExpedia and other channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportMisconduct` says beforehand whether it applies.\n\nSend `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.",
+        "description": "Report a guest's misconduct — property damage, house rules broken, and the other categories Booking.com lists — to **Booking.com**, on the official Booking.com connection. Pick the category (and subcategory) from `GET /v1/reservations/guest-misconduct-categories`; the property-damage category also takes `damage`. Booking.com takes it from the check-in date until 7 days after the check-out date. The booking itself does not change.\n\n**Expedia** (Partner Central's \"Report this guest\"): send `categoryId` — one of `GET /v1/reservations/guest-misconduct-categories?channel=expedia` (`violated_policies`, `drug_activity`, `aggressive_behavior`, `damaged_property`, `fraud`) — and `details` (up to 1000 characters). `subcategoryId`, `escalate`, `allowRebooking` and `damage` are Booking.com only. Expedia records the report at once (it cannot be undone) and takes one per booking: a second answers `409 already_reported`. Its refusal comes back as `422 channel_rejected` with its words.\n\nOther channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportMisconduct` says beforehand whether it applies.\n\nSend `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.",
         "tags": [
           "Reservations"
         ],
@@ -102512,79 +103798,129 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "categoryId",
-                  "details",
-                  "escalate",
-                  "allowRebooking"
-                ],
-                "properties": {
-                  "categoryId": {
-                    "type": "string",
-                    "description": "A category `id` from `GET /v1/reservations/guest-misconduct-categories`.",
-                    "example": "3"
-                  },
-                  "subcategoryId": {
-                    "type": "string",
-                    "nullable": true,
-                    "description": "One of the category's `subcategories[].id`, when it has them.",
-                    "example": "12"
-                  },
-                  "details": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 240,
-                    "description": "What happened, in your words (Booking.com's limit: 240 characters).",
-                    "example": "Broke the coffee table and left the balcony door open during a storm."
-                  },
-                  "escalate": {
-                    "type": "boolean",
-                    "description": "`true`: ask Booking.com to follow the report up with you. `false`: only record it."
-                  },
-                  "allowRebooking": {
-                    "type": "boolean",
-                    "description": "`false`: stop this guest booking your property again."
-                  },
-                  "damage": {
+                "description": "Booking.com and Expedia take different reports: send the body of the booking's channel.",
+                "oneOf": [
+                  {
+                    "title": "BookingGuestMisconductReport",
+                    "description": "A Booking.com booking (official connection).",
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                      "typeId",
-                      "cost"
+                      "categoryId",
+                      "details",
+                      "escalate",
+                      "allowRebooking"
                     ],
-                    "description": "For the property-damage category: the damage, as the category's `additionalFields` describe it.",
                     "properties": {
-                      "typeId": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "The damage type, a value from the category's `additionalFields`.",
-                        "example": 2
+                      "categoryId": {
+                        "type": "string",
+                        "description": "A category `id` from `GET /v1/reservations/guest-misconduct-categories`.",
+                        "example": "3"
                       },
-                      "cost": {
-                        "type": "number",
-                        "minimum": 0,
-                        "description": "The cost of the damage, in the property's currency.",
-                        "example": 120.5
+                      "subcategoryId": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "One of the category's `subcategories[].id`, when it has them.",
+                        "example": "12"
                       },
-                      "unavailable": {
+                      "details": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 240,
+                        "description": "What happened, in your words (Booking.com's limit: 240 characters).",
+                        "example": "Broke the coffee table and left the balcony door open during a storm."
+                      },
+                      "escalate": {
                         "type": "boolean",
-                        "description": "`true` when the damage made the property unavailable to the next guests."
+                        "description": "`true`: ask Booking.com to follow the report up with you. `false`: only record it."
+                      },
+                      "allowRebooking": {
+                        "type": "boolean",
+                        "description": "`false`: stop this guest booking your property again."
+                      },
+                      "damage": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "typeId",
+                          "cost"
+                        ],
+                        "description": "For the property-damage category: the damage, as the category's `additionalFields` describe it.",
+                        "properties": {
+                          "typeId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The damage type, a value from the category's `additionalFields`.",
+                            "example": 2
+                          },
+                          "cost": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "The cost of the damage, in the property's currency.",
+                            "example": 120.5
+                          },
+                          "unavailable": {
+                            "type": "boolean",
+                            "description": "`true` when the damage made the property unavailable to the next guests."
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "ExpediaGuestMisconductReport",
+                    "description": "An Expedia booking. Booking.com's `subcategoryId`, `escalate`, `allowRebooking` and `damage` are refused.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "categoryId",
+                      "details"
+                    ],
+                    "properties": {
+                      "categoryId": {
+                        "type": "string",
+                        "enum": [
+                          "violated_policies",
+                          "drug_activity",
+                          "aggressive_behavior",
+                          "damaged_property",
+                          "fraud"
+                        ],
+                        "description": "One of `GET /v1/reservations/guest-misconduct-categories?channel=expedia`.",
+                        "example": "damaged_property"
+                      },
+                      "details": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000,
+                        "description": "What happened, in your words (Expedia's limit: 1000 characters).",
+                        "example": "Broke the coffee table and the balcony door."
                       }
                     }
                   }
-                }
+                ]
               },
-              "example": {
-                "categoryId": "3",
-                "subcategoryId": "12",
-                "details": "Broke the coffee table.",
-                "escalate": false,
-                "allowRebooking": false,
-                "damage": {
-                  "typeId": 2,
-                  "cost": 120.5
+              "examples": {
+                "booking": {
+                  "summary": "Booking.com",
+                  "value": {
+                    "categoryId": "3",
+                    "subcategoryId": "12",
+                    "details": "Broke the coffee table.",
+                    "escalate": false,
+                    "allowRebooking": false,
+                    "damage": {
+                      "typeId": 2,
+                      "cost": 120.5
+                    }
+                  }
+                },
+                "expedia": {
+                  "summary": "Expedia",
+                  "value": {
+                    "categoryId": "damaged_property",
+                    "details": "Broke the coffee table and the balcony door."
+                  }
                 }
               }
             }
@@ -102592,7 +103928,7 @@
         },
         "responses": {
           "200": {
-            "description": "Booking.com took the report.",
+            "description": "The channel took the report. On Expedia `channel` is `expedia` and `ruid` is null.",
             "content": {
               "application/json": {
                 "schema": {
@@ -102736,6 +104072,34 @@
                   "waivedFees": null,
                   "rooms": null,
                   "released": null
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Expedia: Partner Central is still working on it. Read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running"
+                      ]
+                    },
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "poll": {
+                      "type": "string",
+                      "example": "/v1/channels/expedia/jobs/9c2f…"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -102904,7 +104268,7 @@
                       "error": {
                         "code": "channel_not_supported",
                         "message": "Reservation 236400 came from airbnb; this report is not available there.",
-                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show only). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
+                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "channel": "airbnb"
@@ -102997,7 +104361,7 @@
       "post": {
         "operationId": "report_invalid_card",
         "summary": "Report an invalid card",
-        "description": "Report that the guest's card is invalid (expired, wrong number, declined), or cancel the booking because it is. **Booking.com** only, on the official Booking.com connection.\n\n- **`{}`** (or `\"cancel\": false`): Booking.com emails and texts the guest asking for a new card. Booking.com takes it from the booking until 00:00 on the check-in date (property time), for the whole reservation. `financials.cardStatus` and `reservation.card.status_changed` follow what Booking.com does next.\n- **`\"cancel\": true`**: Booking.com cancels the booking because the card is invalid (usually after the guest did not give a new one). The reservation becomes `status: cancelled` with `statusDetail: cancelled_invalid_card`, its nights reopen on your other channels (`released`), and `reservation.cancelled` fires with `cancelledIn: \"channel\"`.\n\nExpedia and other channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportInvalidCard` says beforehand whether it applies.\n\nSend `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.",
+        "description": "Report that the guest's card is invalid (expired, wrong number, declined), or cancel the booking because it is. On **Booking.com** (official Booking.com connection) and **Expedia**.\n\n**Expedia** (Partner Central's \"Request updated card\"): send `reason` (why the card is invalid: `invalid_card_number`, `invalid_expiration_date`, `invalid_security_code`, `insufficient_funds`, `invalid_account`, `other`) and, optionally, `message` for the guest. Expedia asks the guest for a new card at once; it cannot be undone. Expedia decides per booking whether it takes the report (for example, once per booking); its refusal comes back as `422 channel_rejected` with its words. `cancel` is Booking.com only.\n\n**Booking.com**:\n\n- **`{}`** (or `\"cancel\": false`): Booking.com emails and texts the guest asking for a new card. Booking.com takes it from the booking until 00:00 on the check-in date (property time), for the whole reservation. `financials.cardStatus` and `reservation.card.status_changed` follow what Booking.com does next.\n- **`\"cancel\": true`**: Booking.com cancels the booking because the card is invalid (usually after the guest did not give a new one). The reservation becomes `status: cancelled` with `statusDetail: cancelled_invalid_card`, its nights reopen on your other channels (`released`), and `reservation.cancelled` fires with `cancelledIn: \"channel\"`.\n\nOther channels: `422 channel_not_supported`. A property connected only through the Booking.com Extranet login: `422 not_available_on_extranet`. `GET /v1/reservations/{id}` → `capabilities.canReportInvalidCard` says beforehand whether it applies.\n\nSend `Idempotency-Key`: a repeat with the same key replays the first response instead of reporting twice (a `409 idempotency_key_in_use` while the first is still running). A 5xx is not stored — nothing was reported — so retrying with the same key reaches the channel again.",
         "tags": [
           "Reservations"
         ],
@@ -103030,25 +104394,73 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "cancel": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "`true`: cancel the booking because the card is invalid, instead of only reporting it."
+                "description": "Booking.com and Expedia take different reports: send the body of the booking's channel.",
+                "oneOf": [
+                  {
+                    "title": "BookingInvalidCardReport",
+                    "description": "A Booking.com booking (official connection). `{}` or no body reports the card.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "cancel": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "`true`: cancel the booking because the card is invalid, instead of only reporting it."
+                      }
+                    }
+                  },
+                  {
+                    "title": "ExpediaInvalidCardReport",
+                    "description": "An Expedia booking: Expedia asks the guest for a new card. `cancel` is refused.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "reason"
+                    ],
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "invalid_card_number",
+                          "invalid_expiration_date",
+                          "invalid_security_code",
+                          "insufficient_funds",
+                          "invalid_account",
+                          "other"
+                        ],
+                        "description": "Why the card is invalid (Partner Central's reasons).",
+                        "example": "insufficient_funds"
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "Optional: a note Expedia passes to the guest with the request for a new card."
+                      }
+                    }
+                  }
+                ]
+              },
+              "examples": {
+                "booking": {
+                  "summary": "Booking.com: report the card",
+                  "value": {
+                    "cancel": false
+                  }
+                },
+                "expedia": {
+                  "summary": "Expedia: ask the guest for a new card",
+                  "value": {
+                    "reason": "insufficient_funds",
+                    "message": "The card was declined when we tried to charge the deposit."
                   }
                 }
-              },
-              "example": {
-                "cancel": false
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Booking.com took the report (or cancelled the booking).",
+            "description": "The channel took the report (Booking.com: or cancelled the booking). On Expedia `channel` is `expedia` and `ruid` is null.",
             "content": {
               "application/json": {
                 "schema": {
@@ -103192,6 +104604,34 @@
                   "waivedFees": null,
                   "rooms": null,
                   "released": null
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Expedia: Partner Central is still working on it. Read the outcome at `GET /v1/channels/expedia/jobs/{jobId}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running"
+                      ]
+                    },
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "poll": {
+                      "type": "string",
+                      "example": "/v1/channels/expedia/jobs/9c2f…"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -103360,7 +104800,7 @@
                       "error": {
                         "code": "channel_not_supported",
                         "message": "Reservation 236400 came from airbnb; this report is not available there.",
-                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show only). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
+                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "channel": "airbnb"
@@ -103862,7 +105302,7 @@
                       "error": {
                         "code": "channel_not_supported",
                         "message": "Reservation 236400 came from airbnb; this report is not available there.",
-                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show only). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
+                        "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "channel": "airbnb"
@@ -114965,7 +116405,7 @@
       "get": {
         "operationId": "get_listing_settings",
         "summary": "Get a listing's booking settings",
-        "description": "A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in and check-out.\n\n`settings` holds the listing's own values. `channels.<channel>` gives, per setting, the value the channel has (`value`), whether this endpoint can change it there (`supported`), and where it comes from (`source`): `listing` (the listing's own value), `channel` (a value set for that channel only) or `channel_default` (nothing set — the channel keeps its own, for example what was set in the Booking.com Extranet).\n\nValues are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast and never waits on a channel. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.\n\nReturns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.",
+        "description": "A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in and check-out.\n\n`settings` holds the listing's own values. `channels.<channel>` gives, per setting, the value the channel has (`value`), whether this endpoint can change it there (`supported`), and where it comes from (`source`): `listing` (the listing's own value), `channel` (a value set for that channel only) or `channel_default` (nothing set — the channel keeps its own, for example what was set in the Booking.com Extranet).\n\nValues are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast. Expedia's check-in and check-out are read from Partner Central (the property's times) and kept for 10 minutes, so the first read of a property can take up to about 25 seconds; when Partner Central does not answer in time they read `null`. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.\n\nReturns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.",
         "tags": [
           "Listings"
         ],
@@ -116299,7 +117739,7 @@
       "patch": {
         "operationId": "update_listing_settings",
         "summary": "Update a listing's booking settings",
-        "description": "Change any of a listing's booking settings on its channels **without publishing the listing**: nothing else is sent — no title, description, photos, amenities, rooms or rate plans.\n\n**Unified, with per-channel overrides.** A top-level setting goes to every connected channel that has it. `channels.<channel>.<setting>` sets it for one channel and wins over the top-level value there. Example: `{\"advanceNotice\": {\"hours\": 48}, \"channels\": {\"booking\": {\"advanceNotice\": {\"hours\": 24}}}}` gives Airbnb 48 hours and Booking.com 24.\n\n**Each channel gets only what you sent, right away, through its own narrow call:**\n- **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.\n- **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.\n- **Vrbo and Expedia** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`, `/v1/channels/expedia/listings/{id}/booking-settings`).\n\n**Nothing is dropped silently.** A setting a channel does not have (Instant Book or preparation time on Booking.com), or a value it cannot hold (36 hours of advance notice on Airbnb, more than 360 days on Booking.com), is listed under `channels.<channel>.rejected` with the reason and a `fix`, and the other settings and channels still apply. The answer is `200` when anything was applied, with `status` per channel (`applied`, `partially_applied`, `rejected`); when nothing was applied it is `422 settings_not_applied` with the same `channels` detail.\n\nTop-level `advanceNotice`, `bookingWindow` and `preparationTime` also update the listing's own values (`listing.updated`) when every connected channel that has the setting took them, so a later publish sends the same values. An Airbnb stay rule always updates them: a publish sends the listing's values to Airbnb.\n\nReturns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.",
+        "description": "Change any of a listing's booking settings on its channels **without publishing the listing**: nothing else is sent — no title, description, photos, amenities, rooms or rate plans.\n\n**Unified, with per-channel overrides.** A top-level setting goes to every connected channel that has it. `channels.<channel>.<setting>` sets it for one channel and wins over the top-level value there. Example: `{\"advanceNotice\": {\"hours\": 48}, \"channels\": {\"booking\": {\"advanceNotice\": {\"hours\": 24}}}}` gives Airbnb 48 hours and Booking.com 24.\n\n**Each channel gets only what you sent, right away, through its own narrow call:**\n- **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.\n- **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.\n- **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.\n- **Vrbo** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`).\n\n**Nothing is dropped silently.** A setting a channel does not have (Instant Book or preparation time on Booking.com), or a value it cannot hold (36 hours of advance notice on Airbnb, more than 360 days on Booking.com), is listed under `channels.<channel>.rejected` with the reason and a `fix`, and the other settings and channels still apply. The answer is `200` when anything was applied, with `status` per channel (`applied`, `partially_applied`, `rejected`); when nothing was applied it is `422 settings_not_applied` with the same `channels` detail.\n\nTop-level `advanceNotice`, `bookingWindow` and `preparationTime` also update the listing's own values (`listing.updated`) when every connected channel that has the setting took them, so a later publish sends the same values. An Airbnb stay rule always updates them: a publish sends the listing's values to Airbnb.\n\nReturns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.",
         "tags": [
           "Listings"
         ],
@@ -116387,7 +117827,7 @@
                   "checkIn": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`.",
+                    "description": "Airbnb and Expedia: the check-in window, hours of the day (0-23), or `FLEXIBLE` (Airbnb only). `start` must be earlier than `end`. On Expedia it is the property's check-in time, shared by every unit.",
                     "properties": {
                       "start": {
                         "oneOf": [
@@ -116427,7 +117867,7 @@
                     "required": [
                       "time"
                     ],
-                    "description": "Airbnb only: the check-out time, an hour of the day (0-23).",
+                    "description": "Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit.",
                     "properties": {
                       "time": {
                         "type": "integer",
@@ -116512,7 +117952,7 @@
                           "checkIn": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`.",
+                            "description": "Airbnb and Expedia: the check-in window, hours of the day (0-23), or `FLEXIBLE` (Airbnb only). `start` must be earlier than `end`. On Expedia it is the property's check-in time, shared by every unit.",
                             "properties": {
                               "start": {
                                 "oneOf": [
@@ -116553,7 +117993,7 @@
                             "required": [
                               "time"
                             ],
-                            "description": "Airbnb only: the check-out time, an hour of the day (0-23).",
+                            "description": "Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit.",
                             "properties": {
                               "time": {
                                 "type": "integer",
@@ -116637,7 +118077,7 @@
                           "checkIn": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`.",
+                            "description": "Airbnb and Expedia: the check-in window, hours of the day (0-23), or `FLEXIBLE` (Airbnb only). `start` must be earlier than `end`. On Expedia it is the property's check-in time, shared by every unit.",
                             "properties": {
                               "start": {
                                 "oneOf": [
@@ -116678,7 +118118,7 @@
                             "required": [
                               "time"
                             ],
-                            "description": "Airbnb only: the check-out time, an hour of the day (0-23).",
+                            "description": "Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit.",
                             "properties": {
                               "time": {
                                 "type": "integer",
@@ -116762,7 +118202,7 @@
                           "checkIn": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`.",
+                            "description": "Airbnb and Expedia: the check-in window, hours of the day (0-23), or `FLEXIBLE` (Airbnb only). `start` must be earlier than `end`. On Expedia it is the property's check-in time, shared by every unit.",
                             "properties": {
                               "start": {
                                 "oneOf": [
@@ -116803,7 +118243,7 @@
                             "required": [
                               "time"
                             ],
-                            "description": "Airbnb only: the check-out time, an hour of the day (0-23).",
+                            "description": "Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit.",
                             "properties": {
                               "time": {
                                 "type": "integer",
@@ -116887,7 +118327,7 @@
                           "checkIn": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "Airbnb only: the check-in window, hours of the day (0-23) or `FLEXIBLE`. `start` must be earlier than `end`.",
+                            "description": "Airbnb and Expedia: the check-in window, hours of the day (0-23), or `FLEXIBLE` (Airbnb only). `start` must be earlier than `end`. On Expedia it is the property's check-in time, shared by every unit.",
                             "properties": {
                               "start": {
                                 "oneOf": [
@@ -116928,7 +118368,7 @@
                             "required": [
                               "time"
                             ],
-                            "description": "Airbnb only: the check-out time, an hour of the day (0-23).",
+                            "description": "Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit.",
                             "properties": {
                               "time": {
                                 "type": "integer",
@@ -117037,7 +118477,7 @@
                                   "code": {
                                     "type": "string",
                                     "example": "setting_not_supported",
-                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
+                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
                                   },
                                   "message": {
                                     "type": "string"
@@ -117057,7 +118497,7 @@
                             "detail": {
                               "type": "object",
                               "additionalProperties": true,
-                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`)."
+                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). Expedia: `propertyId`, `roomTypeId`, `propertyWide: true` and `unitListingIds` (every listing that shares the times), and the Partner Central `jobId`."
                             }
                           }
                         },
@@ -117118,7 +118558,7 @@
                                   "code": {
                                     "type": "string",
                                     "example": "setting_not_supported",
-                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
+                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
                                   },
                                   "message": {
                                     "type": "string"
@@ -117138,7 +118578,7 @@
                             "detail": {
                               "type": "object",
                               "additionalProperties": true,
-                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`)."
+                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). Expedia: `propertyId`, `roomTypeId`, `propertyWide: true` and `unitListingIds` (every listing that shares the times), and the Partner Central `jobId`."
                             }
                           }
                         },
@@ -117199,7 +118639,7 @@
                                   "code": {
                                     "type": "string",
                                     "example": "setting_not_supported",
-                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
+                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
                                   },
                                   "message": {
                                     "type": "string"
@@ -117219,7 +118659,7 @@
                             "detail": {
                               "type": "object",
                               "additionalProperties": true,
-                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`)."
+                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). Expedia: `propertyId`, `roomTypeId`, `propertyWide: true` and `unitListingIds` (every listing that shares the times), and the Partner Central `jobId`."
                             }
                           }
                         },
@@ -117280,7 +118720,7 @@
                                   "code": {
                                     "type": "string",
                                     "example": "setting_not_supported",
-                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
+                                    "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
                                   },
                                   "message": {
                                     "type": "string"
@@ -117300,7 +118740,7 @@
                             "detail": {
                               "type": "object",
                               "additionalProperties": true,
-                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`)."
+                              "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). Expedia: `propertyId`, `roomTypeId`, `propertyWide: true` and `unitListingIds` (every listing that shares the times), and the Partner Central `jobId`."
                             }
                           }
                         }
@@ -118768,7 +120208,7 @@
                                     "code": {
                                       "type": "string",
                                       "example": "setting_not_supported",
-                                      "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
+                                      "description": "`setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`)."
                                     },
                                     "message": {
                                       "type": "string"
@@ -118788,7 +120228,7 @@
                               "detail": {
                                 "type": "object",
                                 "additionalProperties": true,
-                                "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`)."
+                                "description": "Booking.com: `targets` — each Booking.com property and room the window was written to, with `pushed` and Booking.com's `reason` when refused — and the values sent (`minAdvanceRes`, `maxAdvanceRes`, e.g. `24H`, `360D`). Airbnb: `groups` written (`bookingSettings`, `availabilityRules`, `propertyAttributes`). Expedia: `propertyId`, `roomTypeId`, `propertyWide: true` and `unitListingIds` (every listing that shares the times), and the Partner Central `jobId`."
                               }
                             }
                           },
