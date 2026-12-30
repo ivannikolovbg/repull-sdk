@@ -625,7 +625,9 @@ export interface paths {
          *
          *     **Which account.** Pass `accountId` — for Airbnb the host id (`accounts[].externalAccountId` from `GET /v1/connect/airbnb`), for Booking.com the hotel id, for `booking-extranet-login` the login's Booking.com account id (`accounts[].externalAccountId` from `GET /v1/connect/booking-extranet-login`), for `vrbo-login` the sign-in's Vrbo account id (`accounts[].externalAccountId` from `GET /v1/connect/vrbo-login`; the old sign-in id still works until 2027-02-12). It is optional only when the workspace has exactly one account for the provider. With several and no `accountId`, the call returns `422` with the account ids in `valid_values` instead of guessing. An `accountId` that is not connected to this workspace returns `404`. Disconnecting one account leaves the others connected.
          *
-         *     **What happens.** The account's stored authorization is removed and it stops syncing. Its listings are **deactivated**, not deleted: they stop counting toward your plan's listing limit, their data is kept, and they are returned in `listingsDeactivated`. A listing that is still connected through another account or channel stays active. Reconnect the account, then activate the listings with `POST /v1/listings/status`.
+         *     **What happens.** The account's stored authorization is removed and it stops syncing. Its listings are **deactivated**, not deleted: they stop counting toward your plan's listing limit, their data is kept, and they are returned in `listingsDeactivated`. A listing that is still connected through another account or channel stays active.
+         *
+         *     **Reconnecting.** Reconnect the same account through Connect — the same Airbnb host, Booking.com property or PMS account, in the same workspace — and the listings this disconnect deactivated are switched back on automatically. Only those: a listing that was already inactive before the disconnect (held back by your plan, unlisted on Airbnb, or switched off by you) stays inactive, and so does one you activated and deactivated again in between. Your plan's listing limit still applies: listings past it stay inactive with `inactiveReason: plan_limit`. Connecting a different account restores nothing. For a Vrbo login or a Booking.com Extranet login, activate the listings after reconnecting with `POST /v1/listings/status`.
          *
          *     The change is all or nothing. For Airbnb, the host can also revoke access on Airbnb's side (Account → Privacy & sharing → Connected apps); that alone does not update this workspace, so call this endpoint as well.
          *
@@ -10866,27 +10868,28 @@ export interface components {
              *     }
              */
             address?: components["schemas"]["PostalAddress"] | null;
-            /** @description Airbnb reservations only: the guest's Airbnb reputation as Airbnb last reported it — reviews from hosts, verified, joined. `null` when Airbnb has not given it (Airbnb shares guest details only for reservations that end after the host connected). Absent on other channels. */
+            /** @description Airbnb and Booking.com. **Airbnb:** the guest's Airbnb reputation as Airbnb last reported it — reviews from hosts, verified, joined. `null` when Airbnb has not given it (Airbnb shares guest details only for reservations that end after the host connected). **Booking.com:** on a reservation that came in as a Request to Book (or inquiry), the guest's trust details Booking.com sent with the request — email and phone verified, completed stays, year joined, no-shows, past misconduct, domestic, stayed with you before (`channel: "booking"`). Absent on a Booking.com reservation booked directly, and on other channels. */
             reputation?: components["schemas"]["GuestReputation"] | null;
-            /** @description Airbnb reservations only: the same, as it was when this reservation first came in with it (kept, not refreshed). `null` when unknown. Absent on other channels. */
+            /** @description The same, as it was when this reservation first came in with it (kept, not refreshed). `null` when unknown. On a Booking.com request it equals `reputation`: Booking.com gives the details only with the request. Absent where `reputation` is. */
             reputationAtBooking?: components["schemas"]["GuestReputation"] | null;
         };
-        /** @description A guest's Airbnb reputation, from Airbnb's reservation data (`guest_reputation`, `guest_joined_at`, `is_guest_verified`). */
+        /** @description What the channel says about the guest. `channel` says which fields apply. **Airbnb** (`channel: "airbnb"`): from Airbnb's reservation data (`guest_reputation`, `guest_joined_at`, `is_guest_verified`) — `verified`, `reviewScore`, `reviewCount`, `categoryRatings`. **Booking.com** (`channel: "booking"`): from the guest's Request to Book (`guestInfo`) — `emailVerified`, `phoneVerified`, `completedStays`, `hasNoShow`, `hasPastMisconduct`, `domestic`, `stayedWithHostBefore`; Booking.com sends no reviews. `joinedAt` and `observedAt` apply to both. A signal the channel did not give is `null`. Never contains the guest's email address or phone number. */
         GuestReputation: {
             /** @enum {string} */
-            channel?: "airbnb";
-            /** @description Airbnb's `is_guest_verified`; `null` when Airbnb did not say. */
+            channel?: "airbnb" | "booking";
+            /** @description Airbnb only: Airbnb's `is_guest_verified`; `null` when Airbnb did not say. */
             verified?: boolean | null;
             /**
-             * @description Average of the category ratings (1–5). `null` when the guest has no ratings.
+             * @description Airbnb only: average of the category ratings (1–5). `null` when the guest has no ratings.
              * @example 4.9
              */
             reviewScore?: number | null;
             /**
-             * @description Reviews the guest received as the primary booker. `0` when Airbnb reports none.
+             * @description Airbnb only: reviews the guest received as the primary booker. `0` when Airbnb reports none.
              * @example 7
              */
             reviewCount?: number;
+            /** @description Airbnb only. */
             categoryRatings?: {
                 /**
                  * @description e.g. `cleanliness`, `communication`, `respect_house_rules`.
@@ -10902,13 +10905,48 @@ export interface components {
                 count?: number;
             }[];
             /**
-             * @description Year and month the guest joined Airbnb.
+             * @description Booking.com only: the guest verified their email address with Booking.com.
+             * @example true
+             */
+            emailVerified?: boolean | null;
+            /**
+             * @description Booking.com only: the guest verified their phone number with Booking.com.
+             * @example false
+             */
+            phoneVerified?: boolean | null;
+            /**
+             * @description Booking.com only: completed stays on Booking.com, as Booking.com states it. `"5+"` means at least five; `null` when Booking.com gives no count.
+             * @example 5+
+             */
+            completedStays?: string | null;
+            /**
+             * @description Booking.com only: the guest has a no-show on record.
+             * @example false
+             */
+            hasNoShow?: boolean | null;
+            /**
+             * @description Booking.com only: the guest has past misconduct on record.
+             * @example false
+             */
+            hasPastMisconduct?: boolean | null;
+            /**
+             * @description Booking.com only: the guest lives in the property's country.
+             * @example true
+             */
+            domestic?: boolean | null;
+            /**
+             * @description Booking.com only: the guest stayed with you before (Booking.com's `hasStayWithPartnerBefore`).
+             * @example false
+             */
+            stayedWithHostBefore?: boolean | null;
+            /**
+             * @description When the guest joined the channel: year and month on Airbnb (`2021-04`), the year on Booking.com (`2018`).
              * @example 2021-04
              */
             joinedAt?: string | null;
             /**
              * Format: date-time
-             * @description When Repull read it from Airbnb.
+             * @description When Repull read it from Airbnb; on Booking.com, when Booking.com last updated the request.
              */
             observedAt?: string | null;
         };
@@ -11241,7 +11279,7 @@ export interface components {
              */
             checkOutTime?: string | null;
             /**
-             * @description What the guest wrote with the booking, as the channel sent it. Booking.com puts the estimated arrival time and special requests here. Free text, never parsed. `null` when the guest left none.
+             * @description What the guest wrote with the booking, as the channel sent it. Booking.com puts the estimated arrival time and special requests here; on a Booking.com Request to Book (or inquiry) it is the message the guest asked with. Free text, never parsed. `null` when the guest left none.
              * @example Approximate time of arrival: between 15:00 and 16:00
              */
             guestNotes?: string | null;
@@ -12693,7 +12731,7 @@ export interface components {
              */
             checkOutTime?: string | null;
             /**
-             * @description What the guest wrote with the booking — on Booking.com, the estimated arrival time and special requests. Free text. `null` when there were none.
+             * @description What the guest wrote with the booking — on Booking.com, the estimated arrival time and special requests, or on a Request to Book the message the guest asked with. Free text. `null` when there were none.
              * @example Approximate time of arrival: between 15:00 and 16:00
              */
             guestNotes?: string | null;
@@ -12724,6 +12762,13 @@ export interface components {
             specialRequests?: string[];
             /** @description Same as `paymentCollection` on `GET /v1/reservations/{id}`. */
             paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
+            /** @description Who booked, as `primaryGuest` on `GET /v1/reservations/{id}` but without the guest's email or phone. Omitted when the reservation has no guest. On a `reservation.request.*` event it carries what the channel says about the guest, so the host can decide when the request lands. */
+            primaryGuest?: {
+                /** @description Same as `primaryGuest.reputation` on `GET /v1/reservations/{id}`: Airbnb reputation, or the Booking.com trust details of a Request to Book. */
+                reputation?: components["schemas"]["GuestReputation"] | null;
+                /** @description Same as `primaryGuest.reputationAtBooking` on `GET /v1/reservations/{id}`. */
+                reputationAtBooking?: components["schemas"]["GuestReputation"] | null;
+            };
         };
         /** @description Payload for `reservation.created`. A new reservation arrived from any connected channel or direct booking. Stripe-pattern envelope: `data.object` carries the reservation snapshot. */
         ReservationCreatedPayload: {

@@ -1479,7 +1479,7 @@
               }
             ],
             "nullable": true,
-            "description": "Airbnb reservations only: the guest's Airbnb reputation as Airbnb last reported it — reviews from hosts, verified, joined. `null` when Airbnb has not given it (Airbnb shares guest details only for reservations that end after the host connected). Absent on other channels."
+            "description": "Airbnb and Booking.com. **Airbnb:** the guest's Airbnb reputation as Airbnb last reported it — reviews from hosts, verified, joined. `null` when Airbnb has not given it (Airbnb shares guest details only for reservations that end after the host connected). **Booking.com:** on a reservation that came in as a Request to Book (or inquiry), the guest's trust details Booking.com sent with the request — email and phone verified, completed stays, year joined, no-shows, past misconduct, domestic, stayed with you before (`channel: \"booking\"`). Absent on a Booking.com reservation booked directly, and on other channels."
           },
           "reputationAtBooking": {
             "allOf": [
@@ -1488,38 +1488,40 @@
               }
             ],
             "nullable": true,
-            "description": "Airbnb reservations only: the same, as it was when this reservation first came in with it (kept, not refreshed). `null` when unknown. Absent on other channels."
+            "description": "The same, as it was when this reservation first came in with it (kept, not refreshed). `null` when unknown. On a Booking.com request it equals `reputation`: Booking.com gives the details only with the request. Absent where `reputation` is."
           }
         }
       },
       "GuestReputation": {
         "type": "object",
-        "description": "A guest's Airbnb reputation, from Airbnb's reservation data (`guest_reputation`, `guest_joined_at`, `is_guest_verified`).",
+        "description": "What the channel says about the guest. `channel` says which fields apply. **Airbnb** (`channel: \"airbnb\"`): from Airbnb's reservation data (`guest_reputation`, `guest_joined_at`, `is_guest_verified`) — `verified`, `reviewScore`, `reviewCount`, `categoryRatings`. **Booking.com** (`channel: \"booking\"`): from the guest's Request to Book (`guestInfo`) — `emailVerified`, `phoneVerified`, `completedStays`, `hasNoShow`, `hasPastMisconduct`, `domestic`, `stayedWithHostBefore`; Booking.com sends no reviews. `joinedAt` and `observedAt` apply to both. A signal the channel did not give is `null`. Never contains the guest's email address or phone number.",
         "properties": {
           "channel": {
             "type": "string",
             "enum": [
-              "airbnb"
+              "airbnb",
+              "booking"
             ]
           },
           "verified": {
             "type": "boolean",
             "nullable": true,
-            "description": "Airbnb's `is_guest_verified`; `null` when Airbnb did not say."
+            "description": "Airbnb only: Airbnb's `is_guest_verified`; `null` when Airbnb did not say."
           },
           "reviewScore": {
             "type": "number",
             "nullable": true,
-            "description": "Average of the category ratings (1–5). `null` when the guest has no ratings.",
+            "description": "Airbnb only: average of the category ratings (1–5). `null` when the guest has no ratings.",
             "example": 4.9
           },
           "reviewCount": {
             "type": "integer",
-            "description": "Reviews the guest received as the primary booker. `0` when Airbnb reports none.",
+            "description": "Airbnb only: reviews the guest received as the primary booker. `0` when Airbnb reports none.",
             "example": 7
           },
           "categoryRatings": {
             "type": "array",
+            "description": "Airbnb only.",
             "items": {
               "type": "object",
               "properties": {
@@ -1540,17 +1542,59 @@
               }
             }
           },
+          "emailVerified": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest verified their email address with Booking.com.",
+            "example": true
+          },
+          "phoneVerified": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest verified their phone number with Booking.com.",
+            "example": false
+          },
+          "completedStays": {
+            "type": "string",
+            "nullable": true,
+            "description": "Booking.com only: completed stays on Booking.com, as Booking.com states it. `\"5+\"` means at least five; `null` when Booking.com gives no count.",
+            "example": "5+"
+          },
+          "hasNoShow": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest has a no-show on record.",
+            "example": false
+          },
+          "hasPastMisconduct": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest has past misconduct on record.",
+            "example": false
+          },
+          "domestic": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest lives in the property's country.",
+            "example": true
+          },
+          "stayedWithHostBefore": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Booking.com only: the guest stayed with you before (Booking.com's `hasStayWithPartnerBefore`).",
+            "example": false
+          },
           "joinedAt": {
             "type": "string",
             "nullable": true,
-            "description": "Year and month the guest joined Airbnb.",
+            "description": "When the guest joined the channel: year and month on Airbnb (`2021-04`), the year on Booking.com (`2018`).",
             "example": "2021-04"
           },
           "observedAt": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When Repull read it from Airbnb."
+            "description": "When Repull read it from Airbnb; on Booking.com, when Booking.com last updated the request."
           }
         }
       },
@@ -2093,7 +2137,7 @@
           "guestNotes": {
             "type": "string",
             "nullable": true,
-            "description": "What the guest wrote with the booking, as the channel sent it. Booking.com puts the estimated arrival time and special requests here. Free text, never parsed. `null` when the guest left none.",
+            "description": "What the guest wrote with the booking, as the channel sent it. Booking.com puts the estimated arrival time and special requests here; on a Booking.com Request to Book (or inquiry) it is the message the guest asked with. Free text, never parsed. `null` when the guest left none.",
             "example": "Approximate time of arrival: between 15:00 and 16:00"
           },
           "conversationId": {
@@ -5188,7 +5232,7 @@
           "guestNotes": {
             "type": "string",
             "nullable": true,
-            "description": "What the guest wrote with the booking — on Booking.com, the estimated arrival time and special requests. Free text. `null` when there were none.",
+            "description": "What the guest wrote with the booking — on Booking.com, the estimated arrival time and special requests, or on a Request to Book the message the guest asked with. Free text. `null` when there were none.",
             "example": "Approximate time of arrival: between 15:00 and 16:00"
           },
           "conversationId": {
@@ -5258,6 +5302,30 @@
             ],
             "nullable": true,
             "description": "Same as `paymentCollection` on `GET /v1/reservations/{id}`."
+          },
+          "primaryGuest": {
+            "type": "object",
+            "description": "Who booked, as `primaryGuest` on `GET /v1/reservations/{id}` but without the guest's email or phone. Omitted when the reservation has no guest. On a `reservation.request.*` event it carries what the channel says about the guest, so the host can decide when the request lands.",
+            "properties": {
+              "reputation": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GuestReputation"
+                  }
+                ],
+                "nullable": true,
+                "description": "Same as `primaryGuest.reputation` on `GET /v1/reservations/{id}`: Airbnb reputation, or the Booking.com trust details of a Request to Book."
+              },
+              "reputationAtBooking": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GuestReputation"
+                  }
+                ],
+                "nullable": true,
+                "description": "Same as `primaryGuest.reputationAtBooking` on `GET /v1/reservations/{id}`."
+              }
+            }
           }
         }
       },
@@ -35299,7 +35367,7 @@
       "delete": {
         "operationId": "delete_connection",
         "summary": "Disconnect provider",
-        "description": "Disconnect ONE connected account of a provider from this workspace. Supported for `airbnb`, `booking`, `booking-extranet-login`, `vrbo-login` and every PMS (`guesty`, `hostaway`, `hospitable`, …). `vrbo` works the same as `vrbo-login` when the workspace's Vrbo connection is a Vrbo login (sign-in); the official Vrbo connection answers `501`.\n\n**Which account.** Pass `accountId` — for Airbnb the host id (`accounts[].externalAccountId` from `GET /v1/connect/airbnb`), for Booking.com the hotel id, for `booking-extranet-login` the login's Booking.com account id (`accounts[].externalAccountId` from `GET /v1/connect/booking-extranet-login`), for `vrbo-login` the sign-in's Vrbo account id (`accounts[].externalAccountId` from `GET /v1/connect/vrbo-login`; the old sign-in id still works until 2027-02-12). It is optional only when the workspace has exactly one account for the provider. With several and no `accountId`, the call returns `422` with the account ids in `valid_values` instead of guessing. An `accountId` that is not connected to this workspace returns `404`. Disconnecting one account leaves the others connected.\n\n**What happens.** The account's stored authorization is removed and it stops syncing. Its listings are **deactivated**, not deleted: they stop counting toward your plan's listing limit, their data is kept, and they are returned in `listingsDeactivated`. A listing that is still connected through another account or channel stays active. Reconnect the account, then activate the listings with `POST /v1/listings/status`.\n\nThe change is all or nothing. For Airbnb, the host can also revoke access on Airbnb's side (Account → Privacy & sharing → Connected apps); that alone does not update this workspace, so call this endpoint as well.\n\n**Booking.com Extranet login.** The login stops syncing, its hotels are kept but made inactive, and its listings are deactivated as above. Its connection record stays, with status `disconnected`; the response carries its `connectionId`. Sends `account.disconnected` with reason `manual_disconnect`. Nothing changes on Booking.com: the user the host invited stays in their Extranet until the host removes it there (Account → Users). To connect again, start a new Connect session.\n\n**PMS.** A workspace has one connection per PMS, so no `accountId` is needed. Disconnecting stops syncing, clears the stored credentials and deactivates the connection's listings; nothing is deleted, and reservations and messages stay. The response also carries `connectionId`. The PMS's own webhook subscription is left in place, because the same PMS account can be connected to another workspace (such as a Repull Migrate workspace). Reconnect with a new Connect session.\n\nOther providers return `501 not_implemented` with instructions for disconnecting on the provider's side. That answer depends only on the provider, not on your workspace: an unsupported provider returns `501` whether or not you have a connection to it. `404 not_found` on a supported provider means this workspace has no connection to it (or, with `accountId`, that the account is not connected here).\n\n**PriceLabs (an app).** Revokes one PriceLabs connection (its key): PriceLabs loses access at once; nothing it already pushed changes and no listing is deactivated. Pass `id` (an `accounts[].id` from `GET /v1/connect/pricelabs`); it is optional only when the workspace has one connected. Sends `account.disconnected` with reason `manual_disconnect`.",
+        "description": "Disconnect ONE connected account of a provider from this workspace. Supported for `airbnb`, `booking`, `booking-extranet-login`, `vrbo-login` and every PMS (`guesty`, `hostaway`, `hospitable`, …). `vrbo` works the same as `vrbo-login` when the workspace's Vrbo connection is a Vrbo login (sign-in); the official Vrbo connection answers `501`.\n\n**Which account.** Pass `accountId` — for Airbnb the host id (`accounts[].externalAccountId` from `GET /v1/connect/airbnb`), for Booking.com the hotel id, for `booking-extranet-login` the login's Booking.com account id (`accounts[].externalAccountId` from `GET /v1/connect/booking-extranet-login`), for `vrbo-login` the sign-in's Vrbo account id (`accounts[].externalAccountId` from `GET /v1/connect/vrbo-login`; the old sign-in id still works until 2027-02-12). It is optional only when the workspace has exactly one account for the provider. With several and no `accountId`, the call returns `422` with the account ids in `valid_values` instead of guessing. An `accountId` that is not connected to this workspace returns `404`. Disconnecting one account leaves the others connected.\n\n**What happens.** The account's stored authorization is removed and it stops syncing. Its listings are **deactivated**, not deleted: they stop counting toward your plan's listing limit, their data is kept, and they are returned in `listingsDeactivated`. A listing that is still connected through another account or channel stays active.\n\n**Reconnecting.** Reconnect the same account through Connect — the same Airbnb host, Booking.com property or PMS account, in the same workspace — and the listings this disconnect deactivated are switched back on automatically. Only those: a listing that was already inactive before the disconnect (held back by your plan, unlisted on Airbnb, or switched off by you) stays inactive, and so does one you activated and deactivated again in between. Your plan's listing limit still applies: listings past it stay inactive with `inactiveReason: plan_limit`. Connecting a different account restores nothing. For a Vrbo login or a Booking.com Extranet login, activate the listings after reconnecting with `POST /v1/listings/status`.\n\nThe change is all or nothing. For Airbnb, the host can also revoke access on Airbnb's side (Account → Privacy & sharing → Connected apps); that alone does not update this workspace, so call this endpoint as well.\n\n**Booking.com Extranet login.** The login stops syncing, its hotels are kept but made inactive, and its listings are deactivated as above. Its connection record stays, with status `disconnected`; the response carries its `connectionId`. Sends `account.disconnected` with reason `manual_disconnect`. Nothing changes on Booking.com: the user the host invited stays in their Extranet until the host removes it there (Account → Users). To connect again, start a new Connect session.\n\n**PMS.** A workspace has one connection per PMS, so no `accountId` is needed. Disconnecting stops syncing, clears the stored credentials and deactivates the connection's listings; nothing is deleted, and reservations and messages stay. The response also carries `connectionId`. The PMS's own webhook subscription is left in place, because the same PMS account can be connected to another workspace (such as a Repull Migrate workspace). Reconnect with a new Connect session.\n\nOther providers return `501 not_implemented` with instructions for disconnecting on the provider's side. That answer depends only on the provider, not on your workspace: an unsupported provider returns `501` whether or not you have a connection to it. `404 not_found` on a supported provider means this workspace has no connection to it (or, with `accountId`, that the account is not connected here).\n\n**PriceLabs (an app).** Revokes one PriceLabs connection (its key): PriceLabs loses access at once; nothing it already pushed changes and no listing is deactivated. Pass `id` (an `accounts[].id` from `GET /v1/connect/pricelabs`); it is optional only when the workspace has one connected. Sends `account.disconnected` with reason `manual_disconnect`.",
         "tags": [
           "Connect"
         ],
