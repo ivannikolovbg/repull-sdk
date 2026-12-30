@@ -20146,6 +20146,13 @@
             },
             "description": "Expedia, only on the answer to a derived-plan write that changed the discount: the other plans of the same kind on the room type, which Partner Central moved to the same discount."
           },
+          "alsoCreated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Expedia, only on the answer to a create of a `non_refundable` derived plan: the other plans Partner Central made with it (the non-refundable copy of the room type's package plan)."
+          },
           "cancellationPolicy": {
             "type": "object",
             "nullable": true,

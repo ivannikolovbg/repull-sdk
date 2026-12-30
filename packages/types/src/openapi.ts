@@ -20038,6 +20038,8 @@ export interface components {
             } | null;
             /** @description Expedia, only on the answer to a derived-plan write that changed the discount: the other plans of the same kind on the room type, which Partner Central moved to the same discount. */
             alsoChanged?: string[];
+            /** @description Expedia, only on the answer to a create of a `non_refundable` derived plan: the other plans Partner Central made with it (the non-refundable copy of the room type's package plan). */
+            alsoCreated?: string[];
             cancellationPolicy?: {
                 /** @enum {string|null} */
                 code?: "free_cancellation" | "flexible" | "moderate" | "strict" | "super_strict_30" | "super_strict_60" | "non_refundable" | null;
