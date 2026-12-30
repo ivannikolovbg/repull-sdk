@@ -59,6 +59,10 @@
       "description": "Query, create, update, and cancel reservations"
     },
     {
+      "name": "Card vault",
+      "description": "Card tokens for the cards on your reservations (opt-in, $0.03 per card): masked cards, a one-time reveal link, delete. Turn it on with `PATCH /v1/workspace/settings`."
+    },
+    {
       "name": "Transactions",
       "description": "Unified transactions & payments ledger across channels — payouts, reservation charges, refunds. `booking` covers Booking.com however it was connected."
     },
@@ -2105,6 +2109,99 @@
           }
         }
       },
+      "VaultCard": {
+        "type": "object",
+        "description": "A card in the card vault, masked. Never carries the card number or security code: see it once through `POST /v1/cards/{token}/reveal`.",
+        "required": [
+          "token",
+          "brand",
+          "last4",
+          "expMonth",
+          "expYear",
+          "holderName",
+          "isVirtual",
+          "chargeableFrom",
+          "status",
+          "reservationId",
+          "tokenizedAt",
+          "deletedAt"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "nullable": true,
+            "description": "The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: \"vault_suspended\"`).",
+            "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "description": "Card brand as the channel reports it.",
+            "example": "mastercard"
+          },
+          "last4": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last 4 digits.",
+            "example": "4444"
+          },
+          "expMonth": {
+            "type": "integer",
+            "nullable": true,
+            "example": 3
+          },
+          "expYear": {
+            "type": "integer",
+            "nullable": true,
+            "example": 2027
+          },
+          "holderName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Expedia VirtualCard"
+          },
+          "isVirtual": {
+            "type": "boolean",
+            "description": "A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).",
+            "example": true
+          },
+          "chargeableFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day a virtual card can be charged (YYYY-MM-DD).",
+            "example": "2027-01-10"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deleted",
+              "expired",
+              "vault_suspended"
+            ],
+            "description": "`active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.",
+            "example": "active"
+          },
+          "reservationId": {
+            "type": "string",
+            "nullable": true,
+            "example": "700501"
+          },
+          "tokenizedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-30T17:00:00.000Z"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          }
+        }
+      },
       "Reservation": {
         "type": "object",
         "description": "A booking/reservation from a connected PMS. Identical shape between list-row (`GET /v1/reservations`) and detail (`GET /v1/reservations/{id}`) — SDK consumers can use the same type for both.\n\nThe canonical (post-2026-05) shape uses nested `primaryGuest`, `occupancy`, `financials` blocks. The legacy flat fields (`guestId`, `totalPrice`, `currency`, `guestDetails`) remain populated for back-compat and are marked `deprecated` here. New consumers should read from the nested blocks; existing consumers continue to work unchanged.",
@@ -2470,6 +2567,15 @@
             ],
             "nullable": true,
             "description": "Who collects the guest's payment, and the virtual card the channel pays with. Filled for Expedia reservations paid by an Expedia virtual card (Expedia Collect → `channel` with the card's summary; the full card is at `virtualCard.detailsUrl`) and Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; a virtual card's fields are `null` when Booking.com did not share its details). `null` when the channel did not state it."
+          },
+          "card": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VaultCard"
+              }
+            ],
+            "nullable": true,
+            "description": "Only for workspaces with the card vault on (`PATCH /v1/workspace/settings`); absent otherwise. The card stored on the reservation, masked, with its token: show it once with `POST /v1/cards/{token}/reveal`, wipe it with `DELETE /v1/cards/{token}`. Never the number or security code. `null` when the reservation has no stored card."
           },
           "capabilities": {
             "allOf": [
@@ -5153,6 +5259,8 @@
           "reservation.request.created",
           "reservation.request.updated",
           "reservation.card.status_changed",
+          "reservation.card.tokenized",
+          "reservation.card.deleted",
           "booking.unacknowledged",
           "channel.sync.failed",
           "channel.degraded",
@@ -5181,6 +5289,8 @@
           "account.units.added",
           "account.calendar_access_changed",
           "account.notifications_missing",
+          "account.card_vault.suspended",
+          "account.card_vault.resumed",
           "review.created",
           "review.responded",
           "ai.operation.completed",
@@ -5346,6 +5456,15 @@
             ],
             "nullable": true,
             "description": "Same as `paymentCollection` on `GET /v1/reservations/{id}`."
+          },
+          "card": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VaultCard"
+              }
+            ],
+            "nullable": true,
+            "description": "Same as `card` on `GET /v1/reservations/{id}`: only with the card vault on."
           },
           "primaryGuest": {
             "type": "object",
@@ -7955,6 +8074,256 @@
           },
           "data": {
             "$ref": "#/components/schemas/ReservationRequestUpdatedPayload"
+          }
+        }
+      },
+      "ReservationCardTokenizedPayload": {
+        "type": "object",
+        "description": "Payload for `reservation.card.tokenized`. `object` is the reservation as `GET /v1/reservations/{id}` returns it (with `card`); `card` is the masked card. Never the number or security code.",
+        "required": [
+          "object",
+          "card"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ReservationWebhookObject"
+          },
+          "card": {
+            "$ref": "#/components/schemas/VaultCard"
+          }
+        }
+      },
+      "ReservationCardTokenizedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "reservation.card.tokenized"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReservationCardTokenizedPayload"
+          }
+        }
+      },
+      "ReservationCardDeletedPayload": {
+        "type": "object",
+        "description": "Payload for `reservation.card.deleted`. `object` is the reservation as `GET /v1/reservations/{id}` returns it (with `card`); `card` is the masked card. Never the number or security code.",
+        "required": [
+          "object",
+          "card"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ReservationWebhookObject"
+          },
+          "card": {
+            "$ref": "#/components/schemas/VaultCard"
+          }
+        }
+      },
+      "ReservationCardDeletedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "reservation.card.deleted"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReservationCardDeletedPayload"
+          }
+        }
+      },
+      "AccountCardVaultSuspendedPayload": {
+        "type": "object",
+        "description": "Payload for the account.card_vault.suspended event.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "payment_failed",
+              "subscription_cancelled"
+            ]
+          },
+          "payUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where to pay the unpaid invoice."
+          },
+          "docsUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountCardVaultSuspendedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "account.card_vault.suspended"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AccountCardVaultSuspendedPayload"
+          }
+        }
+      },
+      "AccountCardVaultResumedPayload": {
+        "type": "object",
+        "description": "Payload for the account.card_vault.resumed event.",
+        "required": [
+          "tokenized"
+        ],
+        "properties": {
+          "tokenized": {
+            "type": "integer",
+            "description": "Cards that arrived while suspended and were tokenized now."
+          },
+          "suspendedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AccountCardVaultResumedEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "eventId",
+          "apiVersion",
+          "timestamp",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "enum": [
+              "account.card_vault.resumed"
+            ],
+            "description": "The event name. This field is `event`, not `type`."
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable across every delivery and replay of this logical event — dedupe on it."
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "2026-04"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this delivery was built."
+          },
+          "account": {
+            "$ref": "#/components/schemas/WebhookEventAccount"
+          },
+          "workspaceId": {
+            "type": "integer",
+            "description": "The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`\"2042\"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.",
+            "example": 2042
+          },
+          "data": {
+            "$ref": "#/components/schemas/AccountCardVaultResumedPayload"
           }
         }
       },
@@ -11227,6 +11596,18 @@
             "$ref": "#/components/schemas/ReservationCardStatusChangedEvent"
           },
           {
+            "$ref": "#/components/schemas/ReservationCardTokenizedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ReservationCardDeletedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AccountCardVaultSuspendedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AccountCardVaultResumedEvent"
+          },
+          {
             "$ref": "#/components/schemas/BookingUnacknowledgedEvent"
           },
           {
@@ -11361,6 +11742,10 @@
             "reservation.request.created": "#/components/schemas/ReservationRequestCreatedEvent",
             "reservation.request.updated": "#/components/schemas/ReservationRequestUpdatedEvent",
             "reservation.card.status_changed": "#/components/schemas/ReservationCardStatusChangedEvent",
+            "reservation.card.tokenized": "#/components/schemas/ReservationCardTokenizedEvent",
+            "reservation.card.deleted": "#/components/schemas/ReservationCardDeletedEvent",
+            "account.card_vault.suspended": "#/components/schemas/AccountCardVaultSuspendedEvent",
+            "account.card_vault.resumed": "#/components/schemas/AccountCardVaultResumedEvent",
             "booking.unacknowledged": "#/components/schemas/BookingUnacknowledgedEvent",
             "channel.sync.failed": "#/components/schemas/ChannelSyncFailedEvent",
             "channel.degraded": "#/components/schemas/ChannelDegradedEvent",
@@ -124826,6 +125211,1369 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/cards": {
+      "get": {
+        "operationId": "list_cards",
+        "summary": "List vaulted cards",
+        "description": "The cards in this workspace's card vault, newest first, masked (never a number or security code). Filter by `reservationId` or `status`. Every reservation also carries its card as `card`. Needs the card vault on (`403 card_vault_disabled` otherwise).",
+        "tags": [
+          "Card vault"
+        ],
+        "parameters": [
+          {
+            "name": "reservationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Only the cards of this reservation."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "deleted",
+                "expired"
+              ]
+            },
+            "description": "Only cards in this state."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The cursor from the previous page (`pagination`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of cards.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A card in the card vault, masked. Never carries the card number or security code: see it once through `POST /v1/cards/{token}/reveal`.",
+                        "required": [
+                          "token",
+                          "brand",
+                          "last4",
+                          "expMonth",
+                          "expYear",
+                          "holderName",
+                          "isVirtual",
+                          "chargeableFrom",
+                          "status",
+                          "reservationId",
+                          "tokenizedAt",
+                          "deletedAt"
+                        ],
+                        "properties": {
+                          "token": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: \"vault_suspended\"`).",
+                            "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+                          },
+                          "brand": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Card brand as the channel reports it.",
+                            "example": "mastercard"
+                          },
+                          "last4": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Last 4 digits.",
+                            "example": "4444"
+                          },
+                          "expMonth": {
+                            "type": "integer",
+                            "nullable": true,
+                            "example": 3
+                          },
+                          "expYear": {
+                            "type": "integer",
+                            "nullable": true,
+                            "example": 2027
+                          },
+                          "holderName": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "Expedia VirtualCard"
+                          },
+                          "isVirtual": {
+                            "type": "boolean",
+                            "description": "A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).",
+                            "example": true
+                          },
+                          "chargeableFrom": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true,
+                            "description": "First day a virtual card can be charged (YYYY-MM-DD).",
+                            "example": "2027-01-10"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "deleted",
+                              "expired",
+                              "vault_suspended"
+                            ],
+                            "description": "`active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.",
+                            "example": "active"
+                          },
+                          "reservationId": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "700501"
+                          },
+                          "tokenizedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true,
+                            "example": "2026-12-30T17:00:00.000Z"
+                          },
+                          "deletedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true,
+                            "example": null
+                          }
+                        }
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  }
+                },
+                "example": {
+                  "data": [
+                    {
+                      "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                      "brand": "mastercard",
+                      "last4": "4444",
+                      "expMonth": 3,
+                      "expYear": 2027,
+                      "holderName": "Expedia VirtualCard",
+                      "isVirtual": true,
+                      "chargeableFrom": "2027-01-10",
+                      "status": "active",
+                      "reservationId": "700501",
+                      "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                      "deletedAt": null
+                    }
+                  ],
+                  "pagination": {
+                    "next_cursor": null,
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`card_vault_disabled` — the card vault is off for this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultDisabled": {
+                    "summary": "Card vault off",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_disabled",
+                        "message": "The card vault is off for this workspace.",
+                        "fix": "Turn it on with `PATCH /v1/workspace/settings` `{ \"cardVault\": { \"enabled\": true } }`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_disabled"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/cards/{token}": {
+      "get": {
+        "operationId": "get_card",
+        "summary": "Get a vaulted card",
+        "description": "One card from the card vault, masked, with its reveal history (who asked for a reveal link, when, and when and from where it was opened). Never the number or security code.",
+        "tags": [
+          "Card vault"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^card_[0-9A-Za-z]{24}$"
+            },
+            "description": "The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.",
+            "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card and its reveal history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "description": "A card in the card vault, masked. Never carries the card number or security code: see it once through `POST /v1/cards/{token}/reveal`.",
+                      "required": [
+                        "token",
+                        "brand",
+                        "last4",
+                        "expMonth",
+                        "expYear",
+                        "holderName",
+                        "isVirtual",
+                        "chargeableFrom",
+                        "status",
+                        "reservationId",
+                        "tokenizedAt",
+                        "deletedAt"
+                      ],
+                      "properties": {
+                        "token": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: \"vault_suspended\"`).",
+                          "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+                        },
+                        "brand": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Card brand as the channel reports it.",
+                          "example": "mastercard"
+                        },
+                        "last4": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Last 4 digits.",
+                          "example": "4444"
+                        },
+                        "expMonth": {
+                          "type": "integer",
+                          "nullable": true,
+                          "example": 3
+                        },
+                        "expYear": {
+                          "type": "integer",
+                          "nullable": true,
+                          "example": 2027
+                        },
+                        "holderName": {
+                          "type": "string",
+                          "nullable": true,
+                          "example": "Expedia VirtualCard"
+                        },
+                        "isVirtual": {
+                          "type": "boolean",
+                          "description": "A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).",
+                          "example": true
+                        },
+                        "chargeableFrom": {
+                          "type": "string",
+                          "format": "date",
+                          "nullable": true,
+                          "description": "First day a virtual card can be charged (YYYY-MM-DD).",
+                          "example": "2027-01-10"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "deleted",
+                            "expired",
+                            "vault_suspended"
+                          ],
+                          "description": "`active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.",
+                          "example": "active"
+                        },
+                        "reservationId": {
+                          "type": "string",
+                          "nullable": true,
+                          "example": "700501"
+                        },
+                        "tokenizedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "example": "2026-12-30T17:00:00.000Z"
+                        },
+                        "deletedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "example": null
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "reveals"
+                      ],
+                      "properties": {
+                        "reveals": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "createdAt",
+                              "createdBy",
+                              "kind",
+                              "scopes",
+                              "openedAt",
+                              "openedByIp",
+                              "cvcShown"
+                            ],
+                            "properties": {
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the link (or PCI session) was created."
+                              },
+                              "createdBy": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Who asked for it: `apiKey:<id>`, `user:<id>` (dashboard) or `pci_session`.",
+                                "example": "apiKey:412"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "reveal",
+                                  "pci_session"
+                                ]
+                              },
+                              "scopes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "card",
+                                    "cvc"
+                                  ]
+                                }
+                              },
+                              "openedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true,
+                                "description": "When the link was used; `null` if never opened."
+                              },
+                              "openedByIp": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The IP address that opened it."
+                              },
+                              "cvcShown": {
+                                "type": "boolean",
+                                "description": "Whether this view showed the security code (shown once per card)."
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                  "brand": "mastercard",
+                  "last4": "4444",
+                  "expMonth": 3,
+                  "expYear": 2027,
+                  "holderName": "Expedia VirtualCard",
+                  "isVirtual": true,
+                  "chargeableFrom": "2027-01-10",
+                  "status": "active",
+                  "reservationId": "700501",
+                  "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                  "deletedAt": null,
+                  "reveals": [
+                    {
+                      "createdAt": "2026-12-30T17:05:00.000Z",
+                      "createdBy": "apiKey:412",
+                      "kind": "reveal",
+                      "scopes": [
+                        "card",
+                        "cvc"
+                      ],
+                      "openedAt": "2026-12-30T17:06:10.000Z",
+                      "openedByIp": "203.0.113.7",
+                      "cvcShown": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`card_vault_disabled` — the card vault is off for this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultDisabled": {
+                    "summary": "Card vault off",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_disabled",
+                        "message": "The card vault is off for this workspace.",
+                        "fix": "Turn it on with `PATCH /v1/workspace/settings` `{ \"cardVault\": { \"enabled\": true } }`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_disabled"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`card_not_found` — no card with this token in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardNotFound": {
+                    "summary": "Unknown token",
+                    "value": {
+                      "error": {
+                        "code": "card_not_found",
+                        "message": "No card card_7Hq2LmX9pR4tVb8KzN3wYc6D in this workspace.",
+                        "fix": "Read the token from the reservation (`card.token`) or `GET /v1/cards`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_not_found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_card",
+        "summary": "Delete a vaulted card",
+        "description": "Wipes the card's number and security code from storage. The masked card stays (`status: \"deleted\"`), the reservation's `card.status` becomes `deleted`, and `reservation.card.deleted` fires. Reveal links already issued stop working. A second delete answers `410 card_deleted`. Free. Cards are also deleted automatically `deleteAfterDays` after check-out (`PATCH /v1/workspace/settings`).",
+        "tags": [
+          "Card vault"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^card_[0-9A-Za-z]{24}$"
+            },
+            "description": "The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.",
+            "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted. The masked card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "A card in the card vault, masked. Never carries the card number or security code: see it once through `POST /v1/cards/{token}/reveal`.",
+                  "required": [
+                    "token",
+                    "brand",
+                    "last4",
+                    "expMonth",
+                    "expYear",
+                    "holderName",
+                    "isVirtual",
+                    "chargeableFrom",
+                    "status",
+                    "reservationId",
+                    "tokenizedAt",
+                    "deletedAt"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: \"vault_suspended\"`).",
+                      "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+                    },
+                    "brand": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Card brand as the channel reports it.",
+                      "example": "mastercard"
+                    },
+                    "last4": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Last 4 digits.",
+                      "example": "4444"
+                    },
+                    "expMonth": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 3
+                    },
+                    "expYear": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 2027
+                    },
+                    "holderName": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "Expedia VirtualCard"
+                    },
+                    "isVirtual": {
+                      "type": "boolean",
+                      "description": "A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).",
+                      "example": true
+                    },
+                    "chargeableFrom": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true,
+                      "description": "First day a virtual card can be charged (YYYY-MM-DD).",
+                      "example": "2027-01-10"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "deleted",
+                        "expired",
+                        "vault_suspended"
+                      ],
+                      "description": "`active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.",
+                      "example": "active"
+                    },
+                    "reservationId": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "700501"
+                    },
+                    "tokenizedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "example": "2026-12-30T17:00:00.000Z"
+                    },
+                    "deletedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "example": null
+                    }
+                  }
+                },
+                "example": {
+                  "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                  "brand": "mastercard",
+                  "last4": "4444",
+                  "expMonth": 3,
+                  "expYear": 2027,
+                  "holderName": "Expedia VirtualCard",
+                  "isVirtual": true,
+                  "chargeableFrom": "2027-01-10",
+                  "status": "deleted",
+                  "reservationId": "700501",
+                  "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                  "deletedAt": "2027-01-15T10:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`card_vault_disabled` — the card vault is off for this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultDisabled": {
+                    "summary": "Card vault off",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_disabled",
+                        "message": "The card vault is off for this workspace.",
+                        "fix": "Turn it on with `PATCH /v1/workspace/settings` `{ \"cardVault\": { \"enabled\": true } }`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_disabled"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`card_not_found` — no card with this token in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardNotFound": {
+                    "summary": "Unknown token",
+                    "value": {
+                      "error": {
+                        "code": "card_not_found",
+                        "message": "No card card_7Hq2LmX9pR4tVb8KzN3wYc6D in this workspace.",
+                        "fix": "Read the token from the reservation (`card.token`) or `GET /v1/cards`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_not_found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`card_deleted` — the card was deleted; its number is no longer stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardDeleted": {
+                    "summary": "Deleted card",
+                    "value": {
+                      "error": {
+                        "code": "card_deleted",
+                        "message": "Card card_7Hq2LmX9pR4tVb8KzN3wYc6D was deleted; its number is no longer stored.",
+                        "fix": "Only the masked card (`GET /v1/cards/{token}`) remains.",
+                        "docs_url": "https://repull.dev/docs/errors/card_deleted"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/cards/{token}/reveal": {
+      "post": {
+        "operationId": "reveal_card",
+        "summary": "Create a one-time reveal link",
+        "description": "A single-use link, valid 10 minutes, to a page on `vault.repull.dev` that shows the card number, expiry, holder and — once per card — the security code. Open it in a browser (or an iframe) and press **Show card**; after that the link answers `410`. The API never returns the card number itself. Every reveal is logged (`GET /v1/cards/{token}` → `reveals`). Free. Optional body `{ \"show\": [\"card\"] }` to leave the security code out (default `[\"card\", \"cvc\"]`).",
+        "tags": [
+          "Card vault"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^card_[0-9A-Za-z]{24}$"
+            },
+            "description": "The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.",
+            "example": "card_7Hq2LmX9pR4tVb8KzN3wYc6D"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "show": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "card",
+                        "cvc"
+                      ]
+                    },
+                    "description": "What the page shows. `card` = number, expiry, holder; `cvc` = the security code (shown once per card).",
+                    "example": [
+                      "card",
+                      "cvc"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Single-use page. Valid until `expiresAt`.",
+                      "example": "https://vault.repull.dev/r/Xq8LmN2pR4tVb7KzW3wYc6DhJ9sF1gAe"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-30T17:15:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "`card_vault_suspended` — a Repull invoice is unpaid; `payUrl` pays it. The vault resumes within a minute of payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultSuspended": {
+                    "summary": "Unpaid invoice",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_suspended",
+                        "message": "The card vault is suspended because a Repull invoice is unpaid. Cards are not revealed until it is paid.",
+                        "fix": "Pay the invoice (`payUrl`).",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_suspended",
+                        "payUrl": "https://invoice.stripe.com/i/acct_example/test_example",
+                        "reason": "payment_failed"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`card_vault_disabled` — the card vault is off for this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultDisabled": {
+                    "summary": "Card vault off",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_disabled",
+                        "message": "The card vault is off for this workspace.",
+                        "fix": "Turn it on with `PATCH /v1/workspace/settings` `{ \"cardVault\": { \"enabled\": true } }`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_disabled"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`card_not_found` — no card with this token in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardNotFound": {
+                    "summary": "Unknown token",
+                    "value": {
+                      "error": {
+                        "code": "card_not_found",
+                        "message": "No card card_7Hq2LmX9pR4tVb8KzN3wYc6D in this workspace.",
+                        "fix": "Read the token from the reservation (`card.token`) or `GET /v1/cards`.",
+                        "docs_url": "https://repull.dev/docs/errors/card_not_found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`card_deleted` — the card was deleted; its number is no longer stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardDeleted": {
+                    "summary": "Deleted card",
+                    "value": {
+                      "error": {
+                        "code": "card_deleted",
+                        "message": "Card card_7Hq2LmX9pR4tVb8KzN3wYc6D was deleted; its number is no longer stored.",
+                        "fix": "Only the masked card (`GET /v1/cards/{token}`) remains.",
+                        "docs_url": "https://repull.dev/docs/errors/card_deleted"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/workspace/settings": {
+      "get": {
+        "operationId": "get_workspace_settings",
+        "summary": "Get workspace settings",
+        "description": "The workspace's settings. Today: the card vault (`cardVault`) — whether it is on, its status, the auto-delete window, its price and usage. A sub-workspace (`X-Workspace-Id`) reads its parent's setting.",
+        "tags": [
+          "Card vault"
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cardVault"
+                  ],
+                  "properties": {
+                    "cardVault": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "status",
+                        "enabledAt",
+                        "enabledBy",
+                        "deleteAfterDays",
+                        "suspendedReason",
+                        "payUrl",
+                        "pricePerCard",
+                        "docsUrl"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the card vault is on for this workspace (and its sub-workspaces)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "off",
+                            "active",
+                            "suspended"
+                          ],
+                          "description": "`suspended`: a Repull invoice is unpaid — no new cards are tokenized and reveals are refused until it is paid."
+                        },
+                        "enabledAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "enabledBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "`apiKey:<id>` or `user:<id>`."
+                        },
+                        "deleteAfterDays": {
+                          "type": "integer",
+                          "nullable": true,
+                          "description": "Days after check-out before a card is deleted automatically. `null` keeps cards. Default 30.",
+                          "example": 30
+                        },
+                        "suspendedReason": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "payment_failed",
+                            "subscription_cancelled",
+                            null
+                          ]
+                        },
+                        "payUrl": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Where to pay the unpaid invoice, while suspended."
+                        },
+                        "pricePerCard": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "number",
+                              "example": 0.03
+                            },
+                            "currency": {
+                              "type": "string",
+                              "example": "USD"
+                            }
+                          },
+                          "description": "Billed once per tokenized card on the monthly Repull invoice. Reveals and deletes are free."
+                        },
+                        "cardsToTokenize": {
+                          "type": "integer",
+                          "description": "While off: how many stored cards (current and future stays) turning it on would tokenize now, billed once each.",
+                          "example": 20
+                        },
+                        "tokenizedNow": {
+                          "type": "integer",
+                          "description": "On the PATCH that turned it on: how many stored cards were tokenized at once.",
+                          "example": 20
+                        },
+                        "usage": {
+                          "type": "object",
+                          "description": "While on: this month (UTC) and all time.",
+                          "properties": {
+                            "periodStart": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "tokenizedThisPeriod": {
+                              "type": "integer"
+                            },
+                            "tokenizedAllTime": {
+                              "type": "integer"
+                            },
+                            "revealsLast30Days": {
+                              "type": "integer"
+                            },
+                            "lastRevealAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "costThisPeriodUsd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "docsUrl": {
+                          "type": "string",
+                          "example": "https://repull.dev/docs/card-vault"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "cardVault": {
+                    "enabled": true,
+                    "status": "active",
+                    "enabledAt": "2026-12-30T17:00:00.000Z",
+                    "enabledBy": "apiKey:412",
+                    "deleteAfterDays": 30,
+                    "suspendedReason": null,
+                    "payUrl": null,
+                    "pricePerCard": {
+                      "amount": 0.03,
+                      "currency": "USD"
+                    },
+                    "usage": {
+                      "periodStart": "2026-12-01T00:00:00.000Z",
+                      "tokenizedThisPeriod": 20,
+                      "tokenizedAllTime": 20,
+                      "revealsLast30Days": 1,
+                      "lastRevealAt": "2026-12-30T17:06:10.000Z",
+                      "costThisPeriodUsd": 0.6
+                    },
+                    "docsUrl": "https://repull.dev/docs/card-vault"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_workspace_settings",
+        "summary": "Update workspace settings",
+        "description": "Turn the card vault on or off, or set how long cards are kept after check-out.\n\n`{ \"cardVault\": { \"enabled\": true } }` turns it on: every card that arrives on this workspace's (and its sub-workspaces') reservations from then on is tokenized, and the stored cards for current and future stays are tokenized at once (`tokenizedNow`; `GET` shows `cardsToTokenize` beforehand). **$0.03 per tokenized card**, once, on the monthly Repull invoice; reveals and deletes are free. It needs a paid Repull plan (`409 plan_required`) with a saved payment method (`409 payment_method_required`); nothing is created or billed when refused. `{ \"cardVault\": { \"enabled\": false } }` stops new tokens and charges; existing tokens stay and can still be deleted. `deleteAfterDays`: days after check-out before a card is deleted automatically (default 30, `null` = keep). Set on the parent workspace: a sub-workspace answers `403 forbidden`.",
+        "tags": [
+          "Card vault"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cardVault"
+                ],
+                "properties": {
+                  "cardVault": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "deleteAfterDays": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 3650
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "cardVault": {
+                  "enabled": true,
+                  "deleteAfterDays": 30
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cardVault"
+                  ],
+                  "properties": {
+                    "cardVault": {
+                      "type": "object",
+                      "required": [
+                        "enabled",
+                        "status",
+                        "enabledAt",
+                        "enabledBy",
+                        "deleteAfterDays",
+                        "suspendedReason",
+                        "payUrl",
+                        "pricePerCard",
+                        "docsUrl"
+                      ],
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the card vault is on for this workspace (and its sub-workspaces)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "off",
+                            "active",
+                            "suspended"
+                          ],
+                          "description": "`suspended`: a Repull invoice is unpaid — no new cards are tokenized and reveals are refused until it is paid."
+                        },
+                        "enabledAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "enabledBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "`apiKey:<id>` or `user:<id>`."
+                        },
+                        "deleteAfterDays": {
+                          "type": "integer",
+                          "nullable": true,
+                          "description": "Days after check-out before a card is deleted automatically. `null` keeps cards. Default 30.",
+                          "example": 30
+                        },
+                        "suspendedReason": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "payment_failed",
+                            "subscription_cancelled",
+                            null
+                          ]
+                        },
+                        "payUrl": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Where to pay the unpaid invoice, while suspended."
+                        },
+                        "pricePerCard": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "number",
+                              "example": 0.03
+                            },
+                            "currency": {
+                              "type": "string",
+                              "example": "USD"
+                            }
+                          },
+                          "description": "Billed once per tokenized card on the monthly Repull invoice. Reveals and deletes are free."
+                        },
+                        "cardsToTokenize": {
+                          "type": "integer",
+                          "description": "While off: how many stored cards (current and future stays) turning it on would tokenize now, billed once each.",
+                          "example": 20
+                        },
+                        "tokenizedNow": {
+                          "type": "integer",
+                          "description": "On the PATCH that turned it on: how many stored cards were tokenized at once.",
+                          "example": 20
+                        },
+                        "usage": {
+                          "type": "object",
+                          "description": "While on: this month (UTC) and all time.",
+                          "properties": {
+                            "periodStart": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "tokenizedThisPeriod": {
+                              "type": "integer"
+                            },
+                            "tokenizedAllTime": {
+                              "type": "integer"
+                            },
+                            "revealsLast30Days": {
+                              "type": "integer"
+                            },
+                            "lastRevealAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "costThisPeriodUsd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "docsUrl": {
+                          "type": "string",
+                          "example": "https://repull.dev/docs/card-vault"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "cardVault": {
+                    "enabled": true,
+                    "status": "active",
+                    "enabledAt": "2026-12-30T17:00:00.000Z",
+                    "enabledBy": "apiKey:412",
+                    "deleteAfterDays": 30,
+                    "suspendedReason": null,
+                    "payUrl": null,
+                    "pricePerCard": {
+                      "amount": 0.03,
+                      "currency": "USD"
+                    },
+                    "usage": {
+                      "periodStart": "2026-12-01T00:00:00.000Z",
+                      "tokenizedThisPeriod": 20,
+                      "tokenizedAllTime": 20,
+                      "revealsLast30Days": 1,
+                      "lastRevealAt": "2026-12-30T17:06:10.000Z",
+                      "costThisPeriodUsd": 0.6
+                    },
+                    "docsUrl": "https://repull.dev/docs/card-vault"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "`card_vault_suspended` — a Repull invoice is unpaid; `payUrl` pays it. The vault resumes within a minute of payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "cardVaultSuspended": {
+                    "summary": "Unpaid invoice",
+                    "value": {
+                      "error": {
+                        "code": "card_vault_suspended",
+                        "message": "The card vault is suspended because a Repull invoice is unpaid. Cards are not revealed until it is paid.",
+                        "fix": "Pay the invoice (`payUrl`).",
+                        "docs_url": "https://repull.dev/docs/errors/card_vault_suspended",
+                        "payUrl": "https://invoice.stripe.com/i/acct_example/test_example",
+                        "reason": "payment_failed"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` — a sub-workspace cannot change the setting its parent holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "subWorkspace": {
+                    "summary": "Sub-workspace",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "The card vault is set on the parent workspace; this sub-workspace follows it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`plan_required` — the workspace is on the free plan. `payment_method_required` — the plan has no saved payment method. `addPaymentMethodUrl` says where to fix it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "planRequired": {
+                    "summary": "Free plan",
+                    "value": {
+                      "error": {
+                        "code": "plan_required",
+                        "message": "The card vault needs a paid Repull plan. This workspace is on the free plan.",
+                        "fix": "Choose a paid Repull plan at https://repull.dev/dashboard/billing, then turn the card vault on again.",
+                        "docs_url": "https://repull.dev/docs/errors/plan_required",
+                        "addPaymentMethodUrl": "https://repull.dev/dashboard/billing"
+                      }
+                    }
+                  },
+                  "paymentMethodRequired": {
+                    "summary": "No payment method",
+                    "value": {
+                      "error": {
+                        "code": "payment_method_required",
+                        "message": "The card vault bills $0.03 per card on your monthly invoice, so a payment method must be saved first.",
+                        "fix": "Add a card at https://repull.dev/dashboard/billing (it becomes the plan's payment method), then turn the card vault on again.",
+                        "docs_url": "https://repull.dev/docs/errors/payment_method_required",
+                        "addPaymentMethodUrl": "https://repull.dev/dashboard/billing"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
