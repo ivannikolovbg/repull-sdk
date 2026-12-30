@@ -7892,7 +7892,7 @@ export interface paths {
         get: operations["getExpediaListingBookingSettings"];
         /**
          * Update the booking settings
-         * @description Check-in window / check-out time (`checkInOut`) and cutoff times (`cutoffTimes`).
+         * @description Check-in window / check-out time (`checkInOut`) and cutoff times (`cutoffTimes`). The same-day booking cut-off (`cutoffTimes.bookingCutoffTime` / `bookingCutoffDay`) is a deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`: same Partner Central write.
          */
         put: operations["updateExpediaListingBookingSettings"];
         post?: never;
@@ -10021,11 +10021,11 @@ export interface paths {
         };
         /**
          * Get a listing's booking settings
-         * @description A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in and check-out.
+         * @description A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in, check-out and the same-day booking cut-off (`sameDayCutoff`).
          *
          *     `settings` holds the listing's own values. `channels.<channel>` gives, per setting, the value the channel has (`value`), whether this endpoint can change it there (`supported`), and where it comes from (`source`): `listing` (the listing's own value), `channel` (a value set for that channel only) or `channel_default` (nothing set — the channel keeps its own, for example what was set in the Booking.com Extranet).
          *
-         *     Values are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast. Expedia's check-in and check-out are read from Partner Central (the property's times) and kept for 10 minutes, so the first read of a property can take up to about 25 seconds; when Partner Central does not answer in time they read `null`. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.
+         *     Values are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast. Expedia's check-in, check-out and same-day booking cut-off are read from Partner Central (the property's) and kept for 10 minutes, so the first read of a property can take up to about 25 seconds; when Partner Central does not answer in time they read `null`. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.
          *
          *     Returns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.
          */
@@ -10044,7 +10044,8 @@ export interface paths {
          *     **Each channel gets only what you sent, right away, through its own narrow call:**
          *     - **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.
          *     - **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.
-         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
+         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
+         *     - **Same-day booking cut-off** (`sameDayCutoff`, e.g. `{"sameDayCutoff": {"time": "20:00"}}` — no same-day bookings after 8 PM): Expedia gets Partner Central's same-day booking cut-off (any minute; `next_day` for times after midnight). Airbnb gets it as its advance notice (`20:00` = 4 hours) and Booking.com as its minimum advance reservation (`4H`), both counted back from midnight ending the check-in day, so they take whole hours. On those two it is the same setting as `advanceNotice`: send one of the two per channel. It replaces whatever notice they hold, also a longer one (48 hours becomes 4). On Booking.com one minimum advance reservation goes to every rate plan sold on the room, replacing per-rate values. On Expedia, check-in/out and the cut-off are two Partner Central calls: each field reports its own result, and a cut-off after a failed check-in/out call is rejected as `not_sent`.
          *     - **Vrbo** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`).
          *
          *     **Nothing is dropped silently.** A setting a channel does not have (Instant Book or preparation time on Booking.com), or a value it cannot hold (36 hours of advance notice on Airbnb, more than 360 days on Booking.com), is listed under `channels.<channel>.rejected` with the reason and a `fix`, and the other settings and channels still apply. The answer is `200` when anything was applied, with `status` per channel (`applied`, `partially_applied`, `rejected`); when nothing was applied it is `422 settings_not_applied` with the same `channels` detail.
@@ -11092,10 +11093,10 @@ export interface components {
              * @example 2026-12-18T22:00:00.000Z
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan the booking was sold on. `null` when the channel did not state it. Filled for Booking.com Extranet reservations; `id` is the Booking.com rate id, or `null` when the rate plan no longer exists on the property. */
+            /** @description The rate plan the booking was sold on. `null` when the source did not state it. Filled for Booking.com Extranet and Expedia reservations, and for bookings through Cloudbeds; `id` is `null` when the rate plan no longer exists on the property. */
             ratePlan?: {
                 /**
-                 * @description Channel rate plan id (Booking.com rate id).
+                 * @description The rate plan id from the source the booking was read from: the channel's (the Booking.com rate id, the Expedia rate plan id), or the PMS's rate id for a booking through a PMS (Cloudbeds) — `pmsReservationId` is set on those.
                  * @example 70403228
                  */
                 id: string | null;
@@ -11117,12 +11118,12 @@ export interface components {
         /** @description The rate plan the booking was sold on, with the inclusions the channel lists for it. */
         ReservationBookingRatePlan: {
             /**
-             * @description The channel's rate plan id.
+             * @description The rate plan id from the source the booking was read from: the channel's own rate plan id for a booking read from the channel (Booking.com, Expedia), or the PMS's rate id for a booking that came through a PMS (Cloudbeds) — see the reservation's `pmsReservationId` to tell them apart.
              * @example 9589912
              */
             id: string | null;
             /**
-             * @description Rate plan name as the channel shows it.
+             * @description Rate plan name as that source shows it (for a booking through Cloudbeds, the rate plan's public name in Cloudbeds).
              * @example Breakfast
              */
             name: string | null;
@@ -11134,6 +11135,22 @@ export interface components {
              *     ]
              */
             benefits: string[];
+            /** @description The meals the booking includes. `null` when the channel did not state them. Booking.com: the booked room's meal plan. Expedia: the booked rate plan's meal value-adds (a plan with none is `none`). Bookings through Cloudbeds: the reservation's meal plans. */
+            mealPlan: components["schemas"]["ReservationMealPlan"] | null;
+        };
+        /** @description The meals a booking includes, as a code you can branch on and the channel's own words. */
+        ReservationMealPlan: {
+            /**
+             * @description What is included. `none` = no meals (room only, or meals offered at extra cost). `half_board` = breakfast and dinner; `full_board` = breakfast, lunch and dinner. `other` = the channel stated a meal plan in words Repull can't map — read `label`. The same codes as `mealPlan` on listing rate plans, plus `other`.
+             * @example breakfast
+             * @enum {string}
+             */
+            code: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner" | "other";
+            /**
+             * @description The channel's own words, in the language the channel used (Booking.com writes it in the property contact's language). `null` when the channel gave none.
+             * @example Breakfast is included in the room rate.
+             */
+            label: string | null;
         };
         /** @description The channel's own sales sub-channel the booking came through — for example its mobile app, or a member-only or wholesale rate channel. This is not the platform: the platform is `source`. */
         ReservationSalesChannel: {
@@ -11413,7 +11430,7 @@ export interface components {
             bookedAt?: string | null;
             /** @description Pre-resolved display name (`firstName lastName`) from the joined guest row. Undefined when no first name is available. */
             guestName?: string | null;
-            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`). `financials.ratePlan` keeps serving the id and name. */
+            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`), and whenever the channel stated a meal plan (`mealPlan`: Booking.com, Expedia, bookings through Cloudbeds) — then `id` and `name` may be null. `financials.ratePlan` keeps serving the id and name. */
             ratePlan?: components["schemas"]["ReservationBookingRatePlan"] | null;
             /** @description The channel's own sales sub-channel the booking came through (e.g. its mobile app). Not the platform — that is `source`. `null` when the channel does not report one. */
             salesChannel?: components["schemas"]["ReservationSalesChannel"] | null;
@@ -16278,7 +16295,7 @@ export interface components {
              * @description The last moment the guest can cancel free of charge; null when not stated. Same value as `financials.freeCancellationUntil` on `GET /v1/reservations/{id}`.
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan id the booking was sold on; null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
+            /** @description The rate plan id the booking was sold on, from the source it was read from (the channel, or the PMS for a booking through a PMS); null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
             ratePlanId?: string | null;
             /** @description The rate plan's name; null when not stated. Same as `financials.ratePlan.name` on `GET /v1/reservations/{id}`. */
             ratePlanName?: string | null;
@@ -52415,9 +52432,17 @@ export interface operations {
                     cutoffTimes?: {
                         /** @example 18:00 */
                         cancellationTime?: string;
-                        /** @example 23:00 */
+                        /**
+                         * @deprecated
+                         * @description The same-day booking cut-off, "HH:MM". Deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`, which sets the same Partner Central cut-off and the Airbnb and Booking.com equivalents in one call. Still works.
+                         * @example 23:00
+                         */
                         bookingCutoffTime?: string;
-                        /** @enum {string} */
+                        /**
+                         * @deprecated
+                         * @description `SameDay` (default) or `NextDay` (after midnight). Deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`, which sets the same Partner Central cut-off and the Airbnb and Booking.com equivalents in one call. Still works.
+                         * @enum {string}
+                         */
                         bookingCutoffDay?: "SameDay" | "NextDay";
                     };
                 };
@@ -65377,6 +65402,25 @@ export interface operations {
                                     /** @description Present when `supported` is false: where to change it instead. */
                                     fix?: string;
                                 };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
                                 /**
                                  * Format: date-time
                                  * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -65473,6 +65517,25 @@ export interface operations {
                                     supported: boolean;
                                     value: {
                                         time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
                                     } | null;
                                     /**
                                      * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -65591,6 +65654,25 @@ export interface operations {
                                     /** @description Present when `supported` is false: where to change it instead. */
                                     fix?: string;
                                 };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
                                 /**
                                  * Format: date-time
                                  * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -65687,6 +65769,25 @@ export interface operations {
                                     supported: boolean;
                                     value: {
                                         time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
                                     } | null;
                                     /**
                                      * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -65760,6 +65861,20 @@ export interface operations {
                     checkOut?: {
                         time: number;
                     };
+                    /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                    sameDayCutoff?: {
+                        /**
+                         * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                         * @example 20:00
+                         */
+                        time: string;
+                        /**
+                         * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                         * @default same_day
+                         * @enum {string}
+                         */
+                        day?: "same_day" | "next_day";
+                    };
                     channels?: {
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
                         airbnb?: {
@@ -65790,6 +65905,20 @@ export interface operations {
                             /** @description Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit. */
                             checkOut?: {
                                 time: number;
+                            } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
                             } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
@@ -65822,6 +65951,20 @@ export interface operations {
                             checkOut?: {
                                 time: number;
                             } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
+                            } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
                         vrbo?: {
@@ -65852,6 +65995,20 @@ export interface operations {
                             /** @description Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit. */
                             checkOut?: {
                                 time: number;
+                            } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
                             } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
@@ -65884,6 +66041,20 @@ export interface operations {
                             checkOut?: {
                                 time: number;
                             } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
+                            } | null;
                         };
                     };
                 };
@@ -65905,13 +66076,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -65931,13 +66102,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -65957,13 +66128,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -65983,13 +66154,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -66007,7 +66178,7 @@ export interface operations {
                             };
                         };
                         listing: {
-                            /** @description The listing's own values that changed. */
+                            /** @description The listing's own values that changed. A `sameDayCutoff` that Airbnb or Booking.com took is listed as `advanceNotice`, the listing value it sets. */
                             updated?: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
                         };
                         /**
@@ -66174,6 +66345,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66270,6 +66460,25 @@ export interface operations {
                                         supported: boolean;
                                         value: {
                                             time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
                                         } | null;
                                         /**
                                          * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -66388,6 +66597,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66495,6 +66723,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66533,13 +66780,13 @@ export interface operations {
                                     /** @enum {string} */
                                     status: "applied" | "partially_applied" | "rejected";
                                     /** @description Settings the channel now holds. */
-                                    applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                    applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                     /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                     rejected: {
                                         /** @enum {string} */
-                                        field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                        field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                         /**
-                                         * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                         * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                          * @example setting_not_supported
                                          */
                                         code: string;
