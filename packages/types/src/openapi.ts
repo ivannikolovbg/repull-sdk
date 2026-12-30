@@ -7894,7 +7894,7 @@ export interface paths {
         get: operations["getExpediaListingBookingSettings"];
         /**
          * Update the booking settings
-         * @description Check-in window / check-out time (`checkInOut`) and cutoff times (`cutoffTimes`).
+         * @description Check-in window / check-out time (`checkInOut`) and cutoff times (`cutoffTimes`). The same-day booking cut-off (`cutoffTimes.bookingCutoffTime` / `bookingCutoffDay`) is a deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`: same Partner Central write.
          */
         put: operations["updateExpediaListingBookingSettings"];
         post?: never;
@@ -10023,11 +10023,11 @@ export interface paths {
         };
         /**
          * Get a listing's booking settings
-         * @description A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in and check-out.
+         * @description A listing's booking settings on every channel it is connected to: advance notice, booking window, Instant Book, preparation time, check-in, check-out and the same-day booking cut-off (`sameDayCutoff`).
          *
          *     `settings` holds the listing's own values. `channels.<channel>` gives, per setting, the value the channel has (`value`), whether this endpoint can change it there (`supported`), and where it comes from (`source`): `listing` (the listing's own value), `channel` (a value set for that channel only) or `channel_default` (nothing set — the channel keeps its own, for example what was set in the Booking.com Extranet).
          *
-         *     Values are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast. Expedia's check-in and check-out are read from Partner Central (the property's times) and kept for 10 minutes, so the first read of a property can take up to about 25 seconds; when Partner Central does not answer in time they read `null`. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.
+         *     Values are Repull's stored copies — Airbnb's synced settings, and the Booking.com advance booking window Repull sends — so the call is fast. Expedia's check-in, check-out and same-day booking cut-off are read from Partner Central (the property's) and kept for 10 minutes, so the first read of a property can take up to about 25 seconds; when Partner Central does not answer in time they read `null`. For Booking.com, `lastPushedAt` and `lastPushError` say whether the window reached every Booking.com room.
          *
          *     Returns `403 listing_inactive` when the listing is inactive, `404` when it is not in this workspace.
          */
@@ -10046,7 +10046,8 @@ export interface paths {
          *     **Each channel gets only what you sent, right away, through its own narrow call:**
          *     - **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.
          *     - **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.
-         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
+         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
+         *     - **Same-day booking cut-off** (`sameDayCutoff`, e.g. `{"sameDayCutoff": {"time": "20:00"}}` — no same-day bookings after 8 PM): Expedia gets Partner Central's same-day booking cut-off (any minute; `next_day` for times after midnight). Airbnb gets it as its advance notice (`20:00` = 4 hours) and Booking.com as its minimum advance reservation (`4H`), both counted back from midnight ending the check-in day, so they take whole hours. On those two it is the same setting as `advanceNotice`: send one of the two per channel. It replaces whatever notice they hold, also a longer one (48 hours becomes 4). On Booking.com one minimum advance reservation goes to every rate plan sold on the room, replacing per-rate values. On Expedia, check-in/out and the cut-off are two Partner Central calls: each field reports its own result, and a cut-off after a failed check-in/out call is rejected as `not_sent`.
          *     - **Vrbo** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`).
          *
          *     **Nothing is dropped silently.** A setting a channel does not have (Instant Book or preparation time on Booking.com), or a value it cannot hold (36 hours of advance notice on Airbnb, more than 360 days on Booking.com), is listed under `channels.<channel>.rejected` with the reason and a `fix`, and the other settings and channels still apply. The answer is `200` when anything was applied, with `status` per channel (`applied`, `partially_applied`, `rejected`); when nothing was applied it is `422 settings_not_applied` with the same `channels` detail.
@@ -10178,6 +10179,96 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List vaulted cards
+         * @description The cards in this workspace's card vault, newest first, masked (never a number or security code). Filter by `reservationId` or `status`. Every reservation also carries its card as `card`. Needs the card vault on (`403 card_vault_disabled` otherwise).
+         */
+        get: operations["list_cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a vaulted card
+         * @description One card from the card vault, masked, with its reveal history (who asked for a reveal link, when, and when and from where it was opened). Never the number or security code.
+         */
+        get: operations["get_card"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a vaulted card
+         * @description Wipes the card's number and security code from storage. The masked card stays (`status: "deleted"`), the reservation's `card.status` becomes `deleted`, and `reservation.card.deleted` fires. Reveal links already issued stop working. A second delete answers `410 card_deleted`. Free. Cards are also deleted automatically `deleteAfterDays` after check-out (`PATCH /v1/workspace/settings`).
+         */
+        delete: operations["delete_card"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{token}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a one-time reveal link
+         * @description A single-use link, valid 10 minutes, to a page on `vault.repull.dev` that shows the card number, expiry, holder and — once per card — the security code. Open it in a browser (or an iframe) and press **Show card**; after that the link answers `410`. The API never returns the card number itself. Every reveal is logged (`GET /v1/cards/{token}` → `reveals`). Free. Optional body `{ "show": ["card"] }` to leave the security code out (default `["card", "cvc"]`).
+         */
+        post: operations["reveal_card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get workspace settings
+         * @description The workspace's settings. Today: the card vault (`cardVault`) — whether it is on, its status, the auto-delete window, its price and usage. A sub-workspace (`X-Workspace-Id`) reads its parent's setting.
+         */
+        get: operations["get_workspace_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update workspace settings
+         * @description Turn the card vault on or off, or set how long cards are kept after check-out.
+         *
+         *     `{ "cardVault": { "enabled": true } }` turns it on: every card that arrives on this workspace's (and its sub-workspaces') reservations from then on is tokenized, and the stored cards for current and future stays are tokenized at once (`tokenizedNow`; `GET` shows `cardsToTokenize` beforehand). **$0.03 per tokenized card**, once, on the monthly Repull invoice; reveals and deletes are free. It needs a paid Repull plan (`409 plan_required`) with a saved payment method (`409 payment_method_required`); nothing is created or billed when refused. `{ "cardVault": { "enabled": false } }` stops new tokens and charges; existing tokens stay and can still be deleted. `deleteAfterDays`: days after check-out before a card is deleted automatically (default 30, `null` = keep). Set on the parent workspace: a sub-workspace answers `403 forbidden`.
+         */
+        patch: operations["update_workspace_settings"];
         trace?: never;
     };
 }
@@ -11094,10 +11185,10 @@ export interface components {
              * @example 2026-12-18T22:00:00.000Z
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan the booking was sold on. `null` when the channel did not state it. Filled for Booking.com Extranet reservations; `id` is the Booking.com rate id, or `null` when the rate plan no longer exists on the property. */
+            /** @description The rate plan the booking was sold on. `null` when the source did not state it. Filled for Booking.com Extranet and Expedia reservations, and for bookings through Cloudbeds; `id` is `null` when the rate plan no longer exists on the property. */
             ratePlan?: {
                 /**
-                 * @description Channel rate plan id (Booking.com rate id).
+                 * @description The rate plan id from the source the booking was read from: the channel's (the Booking.com rate id, the Expedia rate plan id), or the PMS's rate id for a booking through a PMS (Cloudbeds) — `pmsReservationId` is set on those.
                  * @example 70403228
                  */
                 id: string | null;
@@ -11119,12 +11210,12 @@ export interface components {
         /** @description The rate plan the booking was sold on, with the inclusions the channel lists for it. */
         ReservationBookingRatePlan: {
             /**
-             * @description The channel's rate plan id.
+             * @description The rate plan id from the source the booking was read from: the channel's own rate plan id for a booking read from the channel (Booking.com, Expedia), or the PMS's rate id for a booking that came through a PMS (Cloudbeds) — see the reservation's `pmsReservationId` to tell them apart.
              * @example 9589912
              */
             id: string | null;
             /**
-             * @description Rate plan name as the channel shows it.
+             * @description Rate plan name as that source shows it (for a booking through Cloudbeds, the rate plan's public name in Cloudbeds).
              * @example Breakfast
              */
             name: string | null;
@@ -11136,6 +11227,22 @@ export interface components {
              *     ]
              */
             benefits: string[];
+            /** @description The meals the booking includes. `null` when the channel did not state them. Booking.com: the booked room's meal plan. Expedia: the booked rate plan's meal value-adds (a plan with none is `none`). Bookings through Cloudbeds: the reservation's meal plans. */
+            mealPlan: components["schemas"]["ReservationMealPlan"] | null;
+        };
+        /** @description The meals a booking includes, as a code you can branch on and the channel's own words. */
+        ReservationMealPlan: {
+            /**
+             * @description What is included. `none` = no meals (room only, or meals offered at extra cost). `half_board` = breakfast and dinner; `full_board` = breakfast, lunch and dinner. `other` = the channel stated a meal plan in words Repull can't map — read `label`. The same codes as `mealPlan` on listing rate plans, plus `other`.
+             * @example breakfast
+             * @enum {string}
+             */
+            code: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner" | "other";
+            /**
+             * @description The channel's own words, in the language the channel used (Booking.com writes it in the property contact's language). `null` when the channel gave none.
+             * @example Breakfast is included in the room rate.
+             */
+            label: string | null;
         };
         /** @description The channel's own sales sub-channel the booking came through — for example its mobile app, or a member-only or wholesale rate channel. This is not the platform: the platform is `source`. */
         ReservationSalesChannel: {
@@ -11229,6 +11336,59 @@ export interface components {
             collectedBy: "channel" | "property";
             /** @description The virtual card the channel pays the property with. `null` when payment is not by virtual card. */
             virtualCard: components["schemas"]["ReservationVirtualCard"] | null;
+        };
+        /** @description A card in the card vault, masked. Never carries the card number or security code: see it once through `POST /v1/cards/{token}/reveal`. */
+        VaultCard: {
+            /**
+             * @description The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: "vault_suspended"`).
+             * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+             */
+            token: string | null;
+            /**
+             * @description Card brand as the channel reports it.
+             * @example mastercard
+             */
+            brand: string | null;
+            /**
+             * @description Last 4 digits.
+             * @example 4444
+             */
+            last4: string | null;
+            /** @example 3 */
+            expMonth: number | null;
+            /** @example 2027 */
+            expYear: number | null;
+            /** @example Expedia VirtualCard */
+            holderName: string | null;
+            /**
+             * @description A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).
+             * @example true
+             */
+            isVirtual: boolean;
+            /**
+             * Format: date
+             * @description First day a virtual card can be charged (YYYY-MM-DD).
+             * @example 2027-01-10
+             */
+            chargeableFrom: string | null;
+            /**
+             * @description `active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.
+             * @example active
+             * @enum {string}
+             */
+            status: "active" | "deleted" | "expired" | "vault_suspended";
+            /** @example 700501 */
+            reservationId: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-30T17:00:00.000Z
+             */
+            tokenizedAt: string | null;
+            /**
+             * Format: date-time
+             * @example null
+             */
+            deletedAt: string | null;
         };
         /**
          * @description A booking/reservation from a connected PMS. Identical shape between list-row (`GET /v1/reservations`) and detail (`GET /v1/reservations/{id}`) — SDK consumers can use the same type for both.
@@ -11415,7 +11575,7 @@ export interface components {
             bookedAt?: string | null;
             /** @description Pre-resolved display name (`firstName lastName`) from the joined guest row. Undefined when no first name is available. */
             guestName?: string | null;
-            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`). `financials.ratePlan` keeps serving the id and name. */
+            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`), and whenever the channel stated a meal plan (`mealPlan`: Booking.com, Expedia, bookings through Cloudbeds) — then `id` and `name` may be null. `financials.ratePlan` keeps serving the id and name. */
             ratePlan?: components["schemas"]["ReservationBookingRatePlan"] | null;
             /** @description The channel's own sales sub-channel the booking came through (e.g. its mobile app). Not the platform — that is `source`. `null` when the channel does not report one. */
             salesChannel?: components["schemas"]["ReservationSalesChannel"] | null;
@@ -11433,6 +11593,8 @@ export interface components {
             specialRequests?: string[];
             /** @description Who collects the guest's payment, and the virtual card the channel pays with. Filled for Expedia reservations paid by an Expedia virtual card (Expedia Collect → `channel` with the card's summary; the full card is at `virtualCard.detailsUrl`) and Booking.com reservations (Payments by Booking.com or a virtual card → `channel`; paid to the property → `property`; a virtual card's fields are `null` when Booking.com did not share its details). `null` when the channel did not state it. */
             paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
+            /** @description Only for workspaces with the card vault on (`PATCH /v1/workspace/settings`); absent otherwise. The card stored on the reservation, masked, with its token: show it once with `POST /v1/cards/{token}/reveal`, wipe it with `DELETE /v1/cards/{token}`. Never the number or security code. `null` when the reservation has no stored card. */
+            card?: components["schemas"]["VaultCard"] | null;
             /** @description Only on `GET /v1/reservations/{id}` (absent on list rows and webhooks): which reservation actions work on it right now, and when the window-bound ones open and close. */
             capabilities?: components["schemas"]["ReservationActionCapabilities"];
         };
@@ -12656,7 +12818,7 @@ export interface components {
          * @description Canonical event type identifier. Every webhook delivery declares one of these in its `type` field; SDKs key the discriminated `WebhookEvent` union on this value.
          * @enum {string}
          */
-        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "listing.content_review.status_changed" | "listing.contract.status_changed" | "airbnb.optimize.opportunities_refreshed" | "airbnb.optimize.window_started" | "airbnb.optimize.window_ended" | "airbnb.seamless_entry.disconnected" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
+        WebhookEventType: "reservation.created" | "reservation.updated" | "reservation.cancelled" | "reservation.message.received" | "conversation.message.status_changed" | "reservation.message.sent" | "reservation.message.updated" | "reservation.message.read" | "reservation.message.reaction" | "reservation.alteration.created" | "reservation.alteration.responded" | "reservation.request.created" | "reservation.request.updated" | "reservation.card.status_changed" | "reservation.card.tokenized" | "reservation.card.deleted" | "booking.unacknowledged" | "channel.sync.failed" | "channel.degraded" | "reservation.thread.assigned" | "inquiry.created" | "inquiry.updated" | "listing.created" | "listing.updated" | "listing.deleted" | "listing.suspended" | "listing.reactivated" | "listing.ical_feed_changed" | "listing.content_review.status_changed" | "listing.contract.status_changed" | "airbnb.optimize.opportunities_refreshed" | "airbnb.optimize.window_started" | "airbnb.optimize.window_ended" | "airbnb.seamless_entry.disconnected" | "account.created" | "connect.session.completed" | "connect.session.abandoned" | "account.disconnected" | "account.import.started" | "account.import.completed" | "account.import.failed" | "account.units.added" | "account.calendar_access_changed" | "account.notifications_missing" | "account.card_vault.suspended" | "account.card_vault.resumed" | "review.created" | "review.responded" | "ai.operation.completed" | "ai.operation.failed" | "payment.completed" | "payment.refunded" | "payout.completed" | "migration.completed" | "migration.failed" | "repull.ping" | "usage.quota.warning";
         /**
          * @description Lightweight reservation snapshot delivered as `data.object` on every reservation webhook event. Stable across `reservation.created`, `reservation.updated`, and `reservation.cancelled`. Fetch the full reservation via `GET /v1/reservations/{id}` if you need pricing, guest contact info, or audit history — those are deliberately omitted to keep deliveries small.
          *
@@ -12764,6 +12926,8 @@ export interface components {
             specialRequests?: string[];
             /** @description Same as `paymentCollection` on `GET /v1/reservations/{id}`. */
             paymentCollection?: components["schemas"]["ReservationPaymentCollection"] | null;
+            /** @description Same as `card` on `GET /v1/reservations/{id}`: only with the card vault on. */
+            card?: components["schemas"]["VaultCard"] | null;
             /** @description Who booked, as `primaryGuest` on `GET /v1/reservations/{id}` but without the guest's email or phone. Omitted when the reservation has no guest. On a `reservation.request.*` event it carries what the channel says about the guest, so the host can decide when the request lands. */
             primaryGuest?: {
                 /** @description Same as `primaryGuest.reputation` on `GET /v1/reservations/{id}`: Airbnb reputation, or the Booking.com trust details of a Request to Book. */
@@ -14232,6 +14396,135 @@ export interface components {
              */
             workspaceId?: number;
             data: components["schemas"]["ReservationRequestUpdatedPayload"];
+        };
+        /** @description Payload for `reservation.card.tokenized`. `object` is the reservation as `GET /v1/reservations/{id}` returns it (with `card`); `card` is the masked card. Never the number or security code. */
+        ReservationCardTokenizedPayload: {
+            object: components["schemas"]["ReservationWebhookObject"];
+            card: components["schemas"]["VaultCard"];
+        };
+        ReservationCardTokenizedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "reservation.card.tokenized";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["ReservationCardTokenizedPayload"];
+        };
+        /** @description Payload for `reservation.card.deleted`. `object` is the reservation as `GET /v1/reservations/{id}` returns it (with `card`); `card` is the masked card. Never the number or security code. */
+        ReservationCardDeletedPayload: {
+            object: components["schemas"]["ReservationWebhookObject"];
+            card: components["schemas"]["VaultCard"];
+        };
+        ReservationCardDeletedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "reservation.card.deleted";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["ReservationCardDeletedPayload"];
+        };
+        /** @description Payload for the account.card_vault.suspended event. */
+        AccountCardVaultSuspendedPayload: {
+            /** @enum {string} */
+            reason: "payment_failed" | "subscription_cancelled";
+            /** @description Where to pay the unpaid invoice. */
+            payUrl?: string | null;
+            docsUrl?: string;
+        };
+        AccountCardVaultSuspendedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "account.card_vault.suspended";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["AccountCardVaultSuspendedPayload"];
+        };
+        /** @description Payload for the account.card_vault.resumed event. */
+        AccountCardVaultResumedPayload: {
+            /** @description Cards that arrived while suspended and were tokenized now. */
+            tokenized: number;
+            /** Format: date-time */
+            suspendedAt?: string | null;
+        };
+        AccountCardVaultResumedEvent: {
+            /**
+             * @description The event name. This field is `event`, not `type`. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            event: "account.card_vault.resumed";
+            /**
+             * Format: uuid
+             * @description Stable across every delivery and replay of this logical event — dedupe on it.
+             */
+            eventId: string;
+            /** @example 2026-04 */
+            apiVersion: string;
+            /**
+             * Format: date-time
+             * @description When this delivery was built.
+             */
+            timestamp: string;
+            account?: components["schemas"]["WebhookEventAccount"];
+            /**
+             * @description The sub-workspace this event happened in. Present only on events from a sub-workspace your workspace opened (`POST /v1/connect` with `workspace`, or Repull Migrate); omitted on your own workspace's events. It is the same workspace as `workspaceId` on `POST /v1/connect` and `GET /v1/workspaces` and the `X-Workspace-Id` header, but those return it as a string (`"2042"`) while the event carries a JSON number (`2042`): compare as strings, e.g. `String(event.workspaceId) === workspace.workspaceId`.
+             * @example 2042
+             */
+            workspaceId?: number;
+            data: components["schemas"]["AccountCardVaultResumedPayload"];
         };
         /** @description Payload for `reservation.card.status_changed`. Booking.com changed its view of the guest's card on a booking (Smart Pay at Property). `data.object` is the reservation, filled out to the shape `GET /v1/reservations/{id}` returns; its `financials.cardStatus` is the new value. */
         ReservationCardStatusChangedPayload: {
@@ -15897,7 +16190,7 @@ export interface components {
             data: components["schemas"]["MigrationImportPayload"];
         };
         /** @description The full event envelope POSTed to your webhook URL. Discriminated on `type` — narrow `event.data` by switching on `event.type`. Use the matching `*Event` variant directly if your SDK lacks discriminator support. Events about an inactive listing (reservations, messages, alterations, reviews, payments, calendar and listing events) are not delivered. The data keeps syncing while the listing is inactive, but its events are never sent — including after you reactivate it; webhooks resume for events that happen from reactivation on. Account-level events are always delivered. */
-        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["ListingContentReviewStatusChangedEvent"] | components["schemas"]["ListingContractStatusChangedEvent"] | components["schemas"]["AirbnbOptimizeOpportunitiesRefreshedEvent"] | components["schemas"]["AirbnbOptimizeWindowStartedEvent"] | components["schemas"]["AirbnbOptimizeWindowEndedEvent"] | components["schemas"]["AirbnbSeamlessEntryDisconnectedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
+        WebhookEvent: components["schemas"]["ReservationCreatedEvent"] | components["schemas"]["ReservationUpdatedEvent"] | components["schemas"]["ReservationCancelledEvent"] | components["schemas"]["ReservationMessageReceivedEvent"] | components["schemas"]["ConversationMessageStatusChangedEvent"] | components["schemas"]["ReservationMessageSentEvent"] | components["schemas"]["ReservationMessageUpdatedEvent"] | components["schemas"]["ReservationMessageReadEvent"] | components["schemas"]["ReservationMessageReactionEvent"] | components["schemas"]["ReservationAlterationCreatedEvent"] | components["schemas"]["ReservationAlterationRespondedEvent"] | components["schemas"]["ReservationRequestCreatedEvent"] | components["schemas"]["ReservationRequestUpdatedEvent"] | components["schemas"]["ReservationCardStatusChangedEvent"] | components["schemas"]["ReservationCardTokenizedEvent"] | components["schemas"]["ReservationCardDeletedEvent"] | components["schemas"]["AccountCardVaultSuspendedEvent"] | components["schemas"]["AccountCardVaultResumedEvent"] | components["schemas"]["BookingUnacknowledgedEvent"] | components["schemas"]["ChannelSyncFailedEvent"] | components["schemas"]["ChannelDegradedEvent"] | components["schemas"]["ReservationThreadAssignedEvent"] | components["schemas"]["InquiryCreatedEvent"] | components["schemas"]["InquiryUpdatedEvent"] | components["schemas"]["ListingCreatedEvent"] | components["schemas"]["ListingUpdatedEvent"] | components["schemas"]["ListingDeletedEvent"] | components["schemas"]["ListingSuspendedEvent"] | components["schemas"]["ListingReactivatedEvent"] | components["schemas"]["ListingIcalFeedChangedEvent"] | components["schemas"]["ListingContentReviewStatusChangedEvent"] | components["schemas"]["ListingContractStatusChangedEvent"] | components["schemas"]["AirbnbOptimizeOpportunitiesRefreshedEvent"] | components["schemas"]["AirbnbOptimizeWindowStartedEvent"] | components["schemas"]["AirbnbOptimizeWindowEndedEvent"] | components["schemas"]["AirbnbSeamlessEntryDisconnectedEvent"] | components["schemas"]["AccountCreatedEvent"] | components["schemas"]["ConnectSessionCompletedEvent"] | components["schemas"]["ConnectSessionAbandonedEvent"] | components["schemas"]["AccountDisconnectedEvent"] | components["schemas"]["AccountImportStartedEvent"] | components["schemas"]["AccountImportCompletedEvent"] | components["schemas"]["AccountImportFailedEvent"] | components["schemas"]["AccountUnitsAddedEvent"] | components["schemas"]["AccountCalendarAccessChangedEvent"] | components["schemas"]["AccountNotificationsMissingEvent"] | components["schemas"]["ReviewCreatedEvent"] | components["schemas"]["ReviewRespondedEvent"] | components["schemas"]["AiOperationCompletedEvent"] | components["schemas"]["AiOperationFailedEvent"] | components["schemas"]["PaymentCompletedEvent"] | components["schemas"]["PaymentRefundedEvent"] | components["schemas"]["PayoutCompletedEvent"] | components["schemas"]["RepullPingEvent"] | components["schemas"]["UsageQuotaWarningEvent"] | components["schemas"]["MigrationCompletedEvent"] | components["schemas"]["MigrationFailedEvent"];
         /** @description A listing paired with its Airbnb connections. The list endpoint groups every Airbnb connection of the same `listingId` under a single `connections[]` array. */
         AirbnbListing: {
             /**
@@ -16280,7 +16573,7 @@ export interface components {
              * @description The last moment the guest can cancel free of charge; null when not stated. Same value as `financials.freeCancellationUntil` on `GET /v1/reservations/{id}`.
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan id the booking was sold on; null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
+            /** @description The rate plan id the booking was sold on, from the source it was read from (the channel, or the PMS for a booking through a PMS); null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
             ratePlanId?: string | null;
             /** @description The rate plan's name; null when not stated. Same as `financials.ratePlan.name` on `GET /v1/reservations/{id}`. */
             ratePlanName?: string | null;
@@ -20040,6 +20333,8 @@ export interface components {
             alsoChanged?: string[];
             /** @description Expedia, only on the answer to a create of a `non_refundable` derived plan: the other plans Partner Central made with it (the non-refundable copy of the room type's package plan). */
             alsoCreated?: string[];
+            /** @description Expedia, only on the answer to a derived-plan create that Partner Central already held at that discount (a retried request): the existing plan is returned with `200` and nothing was written. */
+            alreadyExisted?: boolean;
             cancellationPolicy?: {
                 /** @enum {string|null} */
                 code?: "free_cancellation" | "flexible" | "moderate" | "strict" | "super_strict_30" | "super_strict_60" | "non_refundable" | null;
@@ -52457,9 +52752,17 @@ export interface operations {
                     cutoffTimes?: {
                         /** @example 18:00 */
                         cancellationTime?: string;
-                        /** @example 23:00 */
+                        /**
+                         * @deprecated
+                         * @description The same-day booking cut-off, "HH:MM". Deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`, which sets the same Partner Central cut-off and the Airbnb and Booking.com equivalents in one call. Still works.
+                         * @example 23:00
+                         */
                         bookingCutoffTime?: string;
-                        /** @enum {string} */
+                        /**
+                         * @deprecated
+                         * @description `SameDay` (default) or `NextDay` (after midnight). Deprecated alias of `sameDayCutoff` on `PATCH /v1/listings/{id}/settings`, which sets the same Partner Central cut-off and the Airbnb and Booking.com equivalents in one call. Still works.
+                         * @enum {string}
+                         */
                         bookingCutoffDay?: "SameDay" | "NextDay";
                     };
                 };
@@ -61786,6 +62089,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Expedia: a retried derived-plan create that Partner Central already holds — the existing plan, with `alreadyExisted: true`. Nothing was written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatePlanResponse"];
+                };
+            };
             /** @description The new rate plan */
             201: {
                 headers: {
@@ -65419,6 +65731,25 @@ export interface operations {
                                     /** @description Present when `supported` is false: where to change it instead. */
                                     fix?: string;
                                 };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
                                 /**
                                  * Format: date-time
                                  * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -65515,6 +65846,25 @@ export interface operations {
                                     supported: boolean;
                                     value: {
                                         time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
                                     } | null;
                                     /**
                                      * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -65633,6 +65983,25 @@ export interface operations {
                                     /** @description Present when `supported` is false: where to change it instead. */
                                     fix?: string;
                                 };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
                                 /**
                                  * Format: date-time
                                  * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -65729,6 +66098,25 @@ export interface operations {
                                     supported: boolean;
                                     value: {
                                         time?: number;
+                                    } | null;
+                                    /**
+                                     * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                     * @enum {string|null}
+                                     */
+                                    source: "listing" | "channel" | "channel_default" | null;
+                                    /** @description Present when `supported` is false: why. */
+                                    reason?: string;
+                                    /** @description Present when `supported` is false: where to change it instead. */
+                                    fix?: string;
+                                };
+                                sameDayCutoff?: {
+                                    /** @description Whether this endpoint can change this setting on this channel. */
+                                    supported: boolean;
+                                    value: {
+                                        /** @example 20:00 */
+                                        time?: string;
+                                        /** @enum {string} */
+                                        day?: "same_day" | "next_day";
                                     } | null;
                                     /**
                                      * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -65802,6 +66190,20 @@ export interface operations {
                     checkOut?: {
                         time: number;
                     };
+                    /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                    sameDayCutoff?: {
+                        /**
+                         * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                         * @example 20:00
+                         */
+                        time: string;
+                        /**
+                         * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                         * @default same_day
+                         * @enum {string}
+                         */
+                        day?: "same_day" | "next_day";
+                    };
                     channels?: {
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
                         airbnb?: {
@@ -65832,6 +66234,20 @@ export interface operations {
                             /** @description Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit. */
                             checkOut?: {
                                 time: number;
+                            } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
                             } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
@@ -65864,6 +66280,20 @@ export interface operations {
                             checkOut?: {
                                 time: number;
                             } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
+                            } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
                         vrbo?: {
@@ -65894,6 +66324,20 @@ export interface operations {
                             /** @description Airbnb and Expedia: the check-out time, an hour of the day (0-23). On Expedia it is the property's check-out time, shared by every unit. */
                             checkOut?: {
                                 time: number;
+                            } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
                             } | null;
                         };
                         /** @description Settings for this channel only. They win over the top-level values for this channel. On Booking.com, `null` for `advanceNotice` or `bookingWindow` removes the Booking.com value, so Booking.com follows the listing again. */
@@ -65926,6 +66370,20 @@ export interface operations {
                             checkOut?: {
                                 time: number;
                             } | null;
+                            /** @description The same-day booking cut-off: guests can book a stay starting today until this time. **Expedia**: Partner Central's same-day booking cut-off (any minute, `same_day` or `next_day`; the property's, shared by every unit). **Airbnb**: its advance notice, whole hours counted back from midnight ending the check-in day (`20:00` = 4 hours; `next_day` only as midnight). **Booking.com**: the minimum advance reservation, counted back from 24:00 of the stay date (`20:00` = `4H`; whole hours). On Airbnb and Booking.com it is the same setting as `advanceNotice`, so sending both for one channel refuses `sameDayCutoff` there (`conflicting_settings`). A value a channel cannot hold is refused for that channel (`value_not_supported`), never rounded. On Booking.com the cut-off is written as ONE minimum advance reservation to every rate plan sold on the room (derived rates follow their parent), replacing any per-rate values set in the Extranet. A top-level `sameDayCutoff` replaces a longer advance notice on Airbnb and Booking.com: a listing with 48 hours of notice gets 4 hours from `{"time": "20:00"}`, and its same-day bookings open; send it as `channels.expedia.sameDayCutoff` to change Expedia only. Vrbo: not supported yet. */
+                            sameDayCutoff?: {
+                                /**
+                                 * @description The last time a same-day booking is taken, "HH:MM" (24-hour), in the property's local time.
+                                 * @example 20:00
+                                 */
+                                time: string;
+                                /**
+                                 * @description `same_day` — on the check-in day. `next_day` — in the early hours after it (e.g. `02:00` for late arrivals). Midnight ending the check-in day is `{"time": "00:00", "day": "next_day"}`; `{"time": "00:00", "day": "same_day"}` takes no same-day bookings.
+                                 * @default same_day
+                                 * @enum {string}
+                                 */
+                                day?: "same_day" | "next_day";
+                            } | null;
                         };
                     };
                 };
@@ -65947,13 +66405,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -65973,13 +66431,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -65999,13 +66457,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -66025,13 +66483,13 @@ export interface operations {
                                 /** @enum {string} */
                                 status: "applied" | "partially_applied" | "rejected";
                                 /** @description Settings the channel now holds. */
-                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                 /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                 rejected: {
                                     /** @enum {string} */
-                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                    field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                     /**
-                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                     * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                      * @example setting_not_supported
                                      */
                                     code: string;
@@ -66049,7 +66507,7 @@ export interface operations {
                             };
                         };
                         listing: {
-                            /** @description The listing's own values that changed. */
+                            /** @description The listing's own values that changed. A `sameDayCutoff` that Airbnb or Booking.com took is listed as `advanceNotice`, the listing value it sets. */
                             updated?: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
                         };
                         /**
@@ -66216,6 +66674,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66312,6 +66789,25 @@ export interface operations {
                                         supported: boolean;
                                         value: {
                                             time?: number;
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
                                         } | null;
                                         /**
                                          * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
@@ -66430,6 +66926,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66537,6 +67052,25 @@ export interface operations {
                                         /** @description Present when `supported` is false: where to change it instead. */
                                         fix?: string;
                                     };
+                                    sameDayCutoff?: {
+                                        /** @description Whether this endpoint can change this setting on this channel. */
+                                        supported: boolean;
+                                        value: {
+                                            /** @example 20:00 */
+                                            time?: string;
+                                            /** @enum {string} */
+                                            day?: "same_day" | "next_day";
+                                        } | null;
+                                        /**
+                                         * @description `listing` — the channel holds the listing's own value (`settings`). `channel` — a value set for this channel only. `channel_default` — Repull holds no value; the channel keeps its own (for example what was set in the Booking.com Extranet). `null` when not supported.
+                                         * @enum {string|null}
+                                         */
+                                        source: "listing" | "channel" | "channel_default" | null;
+                                        /** @description Present when `supported` is false: why. */
+                                        reason?: string;
+                                        /** @description Present when `supported` is false: where to change it instead. */
+                                        fix?: string;
+                                    };
                                     /**
                                      * Format: date-time
                                      * @description Booking.com only: when the advance booking window last reached every Booking.com room of the listing.
@@ -66575,13 +67109,13 @@ export interface operations {
                                     /** @enum {string} */
                                     status: "applied" | "partially_applied" | "rejected";
                                     /** @description Settings the channel now holds. */
-                                    applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut")[];
+                                    applied: ("advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff")[];
                                     /** @description Settings the channel did not take, each with the reason and the fix. Never dropped silently. */
                                     rejected: {
                                         /** @enum {string} */
-                                        field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut";
+                                        field: "advanceNotice" | "bookingWindow" | "instantBook" | "preparationTime" | "checkIn" | "checkOut" | "sameDayCutoff";
                                         /**
-                                         * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
+                                         * @description `setting_not_supported` — the channel has no such setting. `value_not_supported` — it has the setting but not this value. `conflicting_settings` — `sameDayCutoff` and `advanceNotice` were both sent for Airbnb or Booking.com, where they are one setting (`advanceNotice` is applied). `not_sent` — Expedia: check-in/out and the cut-off are two Partner Central calls, and the check-in/out call before the cut-off failed, so the cut-off was not sent. `channel_not_supported` — this endpoint does not change that channel yet (`fix` names the one that does). `channel_not_connected` — the listing is not on that channel. `booking_push_failed` — saved for Booking.com but Booking.com did not take it. `expedia_pending` — Partner Central was still applying it when the answer was sent (`detail.jobId`). Otherwise the channel's own error code (for example `listing_not_api_connected`, `airbnb_rejected`).
                                          * @example setting_not_supported
                                          */
                                         code: string;
@@ -67170,6 +67704,737 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    list_cards: {
+        parameters: {
+            query?: {
+                /** @description Only the cards of this reservation. */
+                reservationId?: number;
+                /** @description Only cards in this state. */
+                status?: "active" | "deleted" | "expired";
+                limit?: number;
+                /** @description The cursor from the previous page (`pagination`). */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of cards. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                     *           "brand": "mastercard",
+                     *           "last4": "4444",
+                     *           "expMonth": 3,
+                     *           "expYear": 2027,
+                     *           "holderName": "Expedia VirtualCard",
+                     *           "isVirtual": true,
+                     *           "chargeableFrom": "2027-01-10",
+                     *           "status": "active",
+                     *           "reservationId": "700501",
+                     *           "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                     *           "deletedAt": null
+                     *         }
+                     *       ],
+                     *       "pagination": {
+                     *         "next_cursor": null,
+                     *         "has_more": false
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: "vault_suspended"`).
+                             * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                             */
+                            token: string | null;
+                            /**
+                             * @description Card brand as the channel reports it.
+                             * @example mastercard
+                             */
+                            brand: string | null;
+                            /**
+                             * @description Last 4 digits.
+                             * @example 4444
+                             */
+                            last4: string | null;
+                            /** @example 3 */
+                            expMonth: number | null;
+                            /** @example 2027 */
+                            expYear: number | null;
+                            /** @example Expedia VirtualCard */
+                            holderName: string | null;
+                            /**
+                             * @description A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).
+                             * @example true
+                             */
+                            isVirtual: boolean;
+                            /**
+                             * Format: date
+                             * @description First day a virtual card can be charged (YYYY-MM-DD).
+                             * @example 2027-01-10
+                             */
+                            chargeableFrom: string | null;
+                            /**
+                             * @description `active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.
+                             * @example active
+                             * @enum {string}
+                             */
+                            status: "active" | "deleted" | "expired" | "vault_suspended";
+                            /** @example 700501 */
+                            reservationId: string | null;
+                            /**
+                             * Format: date-time
+                             * @example 2026-12-30T17:00:00.000Z
+                             */
+                            tokenizedAt: string | null;
+                            /**
+                             * Format: date-time
+                             * @example null
+                             */
+                            deletedAt: string | null;
+                        }[];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_vault_disabled` — the card vault is off for this workspace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    get_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.
+                 * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card and its reveal history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                     *       "brand": "mastercard",
+                     *       "last4": "4444",
+                     *       "expMonth": 3,
+                     *       "expYear": 2027,
+                     *       "holderName": "Expedia VirtualCard",
+                     *       "isVirtual": true,
+                     *       "chargeableFrom": "2027-01-10",
+                     *       "status": "active",
+                     *       "reservationId": "700501",
+                     *       "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                     *       "deletedAt": null,
+                     *       "reveals": [
+                     *         {
+                     *           "createdAt": "2026-12-30T17:05:00.000Z",
+                     *           "createdBy": "apiKey:412",
+                     *           "kind": "reveal",
+                     *           "scopes": [
+                     *             "card",
+                     *             "cvc"
+                     *           ],
+                     *           "openedAt": "2026-12-30T17:06:10.000Z",
+                     *           "openedByIp": "203.0.113.7",
+                     *           "cvcShown": true
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: "vault_suspended"`).
+                         * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                         */
+                        token: string | null;
+                        /**
+                         * @description Card brand as the channel reports it.
+                         * @example mastercard
+                         */
+                        brand: string | null;
+                        /**
+                         * @description Last 4 digits.
+                         * @example 4444
+                         */
+                        last4: string | null;
+                        /** @example 3 */
+                        expMonth: number | null;
+                        /** @example 2027 */
+                        expYear: number | null;
+                        /** @example Expedia VirtualCard */
+                        holderName: string | null;
+                        /**
+                         * @description A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).
+                         * @example true
+                         */
+                        isVirtual: boolean;
+                        /**
+                         * Format: date
+                         * @description First day a virtual card can be charged (YYYY-MM-DD).
+                         * @example 2027-01-10
+                         */
+                        chargeableFrom: string | null;
+                        /**
+                         * @description `active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.
+                         * @example active
+                         * @enum {string}
+                         */
+                        status: "active" | "deleted" | "expired" | "vault_suspended";
+                        /** @example 700501 */
+                        reservationId: string | null;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-30T17:00:00.000Z
+                         */
+                        tokenizedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @example null
+                         */
+                        deletedAt: string | null;
+                    } & {
+                        reveals: {
+                            /**
+                             * Format: date-time
+                             * @description When the link (or PCI session) was created.
+                             */
+                            createdAt: string;
+                            /**
+                             * @description Who asked for it: `apiKey:<id>`, `user:<id>` (dashboard) or `pci_session`.
+                             * @example apiKey:412
+                             */
+                            createdBy: string | null;
+                            /** @enum {string} */
+                            kind: "reveal" | "pci_session";
+                            scopes: ("card" | "cvc")[];
+                            /**
+                             * Format: date-time
+                             * @description When the link was used; `null` if never opened.
+                             */
+                            openedAt: string | null;
+                            /** @description The IP address that opened it. */
+                            openedByIp: string | null;
+                            /** @description Whether this view showed the security code (shown once per card). */
+                            cvcShown: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_vault_disabled` — the card vault is off for this workspace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_not_found` — no card with this token in this workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    delete_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.
+                 * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. The masked card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "card_7Hq2LmX9pR4tVb8KzN3wYc6D",
+                     *       "brand": "mastercard",
+                     *       "last4": "4444",
+                     *       "expMonth": 3,
+                     *       "expYear": 2027,
+                     *       "holderName": "Expedia VirtualCard",
+                     *       "isVirtual": true,
+                     *       "chargeableFrom": "2027-01-10",
+                     *       "status": "deleted",
+                     *       "reservationId": "700501",
+                     *       "tokenizedAt": "2026-12-30T17:00:00.000Z",
+                     *       "deletedAt": "2027-01-15T10:00:00.000Z"
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description The card token (`card_…`). `null` only while the vault is suspended and the card has not been tokenized yet (`status: "vault_suspended"`).
+                         * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                         */
+                        token: string | null;
+                        /**
+                         * @description Card brand as the channel reports it.
+                         * @example mastercard
+                         */
+                        brand: string | null;
+                        /**
+                         * @description Last 4 digits.
+                         * @example 4444
+                         */
+                        last4: string | null;
+                        /** @example 3 */
+                        expMonth: number | null;
+                        /** @example 2027 */
+                        expYear: number | null;
+                        /** @example Expedia VirtualCard */
+                        holderName: string | null;
+                        /**
+                         * @description A channel's one-off virtual card (for example Expedia Collect or a Booking.com virtual card).
+                         * @example true
+                         */
+                        isVirtual: boolean;
+                        /**
+                         * Format: date
+                         * @description First day a virtual card can be charged (YYYY-MM-DD).
+                         * @example 2027-01-10
+                         */
+                        chargeableFrom: string | null;
+                        /**
+                         * @description `active` — stored, can be revealed. `deleted` — number and security code wiped (`DELETE /v1/cards/{token}` or `deleteAfterDays` after check-out). `expired` — the card's expiry month has passed. `vault_suspended` — the card arrived while the vault was suspended for an unpaid invoice; it is tokenized when the invoice is paid.
+                         * @example active
+                         * @enum {string}
+                         */
+                        status: "active" | "deleted" | "expired" | "vault_suspended";
+                        /** @example 700501 */
+                        reservationId: string | null;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-30T17:00:00.000Z
+                         */
+                        tokenizedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @example null
+                         */
+                        deletedAt: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_vault_disabled` — the card vault is off for this workspace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_not_found` — no card with this token in this workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_deleted` — the card was deleted; its number is no longer stored. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reveal_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The card token: `card.token` on `GET /v1/reservations/{id}`, or from `GET /v1/cards`.
+                 * @example card_7Hq2LmX9pR4tVb8KzN3wYc6D
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description What the page shows. `card` = number, expiry, holder; `cvc` = the security code (shown once per card).
+                     * @example [
+                     *       "card",
+                     *       "cvc"
+                     *     ]
+                     */
+                    show?: ("card" | "cvc")[];
+                };
+            };
+        };
+        responses: {
+            /** @description The link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uri
+                         * @description Single-use page. Valid until `expiresAt`.
+                         * @example https://vault.repull.dev/r/Xq8LmN2pR4tVb7KzW3wYc6DhJ9sF1gAe
+                         */
+                        url: string;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-30T17:15:00.000Z
+                         */
+                        expiresAt: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_vault_suspended` — a Repull invoice is unpaid; `payUrl` pays it. The vault resumes within a minute of payment. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_vault_disabled` — the card vault is off for this workspace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_not_found` — no card with this token in this workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `card_deleted` — the card was deleted; its number is no longer stored. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    get_workspace_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "cardVault": {
+                     *         "enabled": true,
+                     *         "status": "active",
+                     *         "enabledAt": "2026-12-30T17:00:00.000Z",
+                     *         "enabledBy": "apiKey:412",
+                     *         "deleteAfterDays": 30,
+                     *         "suspendedReason": null,
+                     *         "payUrl": null,
+                     *         "pricePerCard": {
+                     *           "amount": 0.03,
+                     *           "currency": "USD"
+                     *         },
+                     *         "usage": {
+                     *           "periodStart": "2026-12-01T00:00:00.000Z",
+                     *           "tokenizedThisPeriod": 20,
+                     *           "tokenizedAllTime": 20,
+                     *           "revealsLast30Days": 1,
+                     *           "lastRevealAt": "2026-12-30T17:06:10.000Z",
+                     *           "costThisPeriodUsd": 0.6
+                     *         },
+                     *         "docsUrl": "https://repull.dev/docs/card-vault"
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        cardVault: {
+                            /** @description Whether the card vault is on for this workspace (and its sub-workspaces). */
+                            enabled: boolean;
+                            /**
+                             * @description `suspended`: a Repull invoice is unpaid — no new cards are tokenized and reveals are refused until it is paid.
+                             * @enum {string}
+                             */
+                            status: "off" | "active" | "suspended";
+                            /** Format: date-time */
+                            enabledAt: string | null;
+                            /** @description `apiKey:<id>` or `user:<id>`. */
+                            enabledBy: string | null;
+                            /**
+                             * @description Days after check-out before a card is deleted automatically. `null` keeps cards. Default 30.
+                             * @example 30
+                             */
+                            deleteAfterDays: number | null;
+                            /** @enum {string|null} */
+                            suspendedReason: "payment_failed" | "subscription_cancelled" | null;
+                            /** @description Where to pay the unpaid invoice, while suspended. */
+                            payUrl: string | null;
+                            /** @description Billed once per tokenized card on the monthly Repull invoice. Reveals and deletes are free. */
+                            pricePerCard: {
+                                /** @example 0.03 */
+                                amount?: number;
+                                /** @example USD */
+                                currency?: string;
+                            };
+                            /**
+                             * @description While off: how many stored cards (current and future stays) turning it on would tokenize now, billed once each.
+                             * @example 20
+                             */
+                            cardsToTokenize?: number;
+                            /**
+                             * @description On the PATCH that turned it on: how many stored cards were tokenized at once.
+                             * @example 20
+                             */
+                            tokenizedNow?: number;
+                            /** @description While on: this month (UTC) and all time. */
+                            usage?: {
+                                /** Format: date-time */
+                                periodStart?: string;
+                                tokenizedThisPeriod?: number;
+                                tokenizedAllTime?: number;
+                                revealsLast30Days?: number;
+                                /** Format: date-time */
+                                lastRevealAt?: string | null;
+                                costThisPeriodUsd?: number;
+                            };
+                            /** @example https://repull.dev/docs/card-vault */
+                            docsUrl: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    update_workspace_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "cardVault": {
+                 *         "enabled": true,
+                 *         "deleteAfterDays": 30
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    cardVault: {
+                        enabled?: boolean;
+                        deleteAfterDays?: number | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The workspace settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "cardVault": {
+                     *         "enabled": true,
+                     *         "status": "active",
+                     *         "enabledAt": "2026-12-30T17:00:00.000Z",
+                     *         "enabledBy": "apiKey:412",
+                     *         "deleteAfterDays": 30,
+                     *         "suspendedReason": null,
+                     *         "payUrl": null,
+                     *         "pricePerCard": {
+                     *           "amount": 0.03,
+                     *           "currency": "USD"
+                     *         },
+                     *         "usage": {
+                     *           "periodStart": "2026-12-01T00:00:00.000Z",
+                     *           "tokenizedThisPeriod": 20,
+                     *           "tokenizedAllTime": 20,
+                     *           "revealsLast30Days": 1,
+                     *           "lastRevealAt": "2026-12-30T17:06:10.000Z",
+                     *           "costThisPeriodUsd": 0.6
+                     *         },
+                     *         "docsUrl": "https://repull.dev/docs/card-vault"
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        cardVault: {
+                            /** @description Whether the card vault is on for this workspace (and its sub-workspaces). */
+                            enabled: boolean;
+                            /**
+                             * @description `suspended`: a Repull invoice is unpaid — no new cards are tokenized and reveals are refused until it is paid.
+                             * @enum {string}
+                             */
+                            status: "off" | "active" | "suspended";
+                            /** Format: date-time */
+                            enabledAt: string | null;
+                            /** @description `apiKey:<id>` or `user:<id>`. */
+                            enabledBy: string | null;
+                            /**
+                             * @description Days after check-out before a card is deleted automatically. `null` keeps cards. Default 30.
+                             * @example 30
+                             */
+                            deleteAfterDays: number | null;
+                            /** @enum {string|null} */
+                            suspendedReason: "payment_failed" | "subscription_cancelled" | null;
+                            /** @description Where to pay the unpaid invoice, while suspended. */
+                            payUrl: string | null;
+                            /** @description Billed once per tokenized card on the monthly Repull invoice. Reveals and deletes are free. */
+                            pricePerCard: {
+                                /** @example 0.03 */
+                                amount?: number;
+                                /** @example USD */
+                                currency?: string;
+                            };
+                            /**
+                             * @description While off: how many stored cards (current and future stays) turning it on would tokenize now, billed once each.
+                             * @example 20
+                             */
+                            cardsToTokenize?: number;
+                            /**
+                             * @description On the PATCH that turned it on: how many stored cards were tokenized at once.
+                             * @example 20
+                             */
+                            tokenizedNow?: number;
+                            /** @description While on: this month (UTC) and all time. */
+                            usage?: {
+                                /** Format: date-time */
+                                periodStart?: string;
+                                tokenizedThisPeriod?: number;
+                                tokenizedAllTime?: number;
+                                revealsLast30Days?: number;
+                                /** Format: date-time */
+                                lastRevealAt?: string | null;
+                                costThisPeriodUsd?: number;
+                            };
+                            /** @example https://repull.dev/docs/card-vault */
+                            docsUrl: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `card_vault_suspended` — a Repull invoice is unpaid; `payUrl` pays it. The vault resumes within a minute of payment. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `forbidden` — a sub-workspace cannot change the setting its parent holds. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `plan_required` — the workspace is on the free plan. `payment_method_required` — the plan has no saved payment method. `addPaymentMethodUrl` says where to fix it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
         };
     };
 }
