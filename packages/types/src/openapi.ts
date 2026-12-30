@@ -5235,7 +5235,7 @@ export interface paths {
          * List transactions & payments (unified ledger)
          * @description Every channel's money in one ledger: payouts that reached the host, the lines each payout paid (reservations, adjustments, resolutions, cancellation fees), reservation charges, refunds, unpaid lines and Expedia invoices — across Airbnb, Booking.com, Vrbo and Expedia. This is the one transactions read: the per-channel `/v1/channels/{airbnb,booking,vrbo,expedia}/transactions` endpoints are deprecated and return the same rows in their old shapes.
          *
-         *     **Platform.** Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them.
+         *     **Platform.** Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them. A property on the official connection only (no Extranet login) has one row per booking payout as Booking.com's Payments API reports it — `transactionId` `booking_api_<reservation number>`, `type: "Payout"`, `amount` the net payout, `grossAmount`, `fees.commission`, `fees.serviceFee` (payment charge), `payout.payoutId` the bank-transfer reference, status `COMPLETED` (paid) or `UPCOMING` (scheduled); cancelled bookings and bookings the guest pays at the property have no payout row. With the Extranet login connected, the Extranet payout import keeps the booking and carries the same Payments API numbers in `bookingPaymentsApi`.
          *
          *     **Channel fields.** Every row carries `details` with one block per channel — `airbnb`, `booking`, `vrbo`, `expedia` — and only the row's own channel is set (the others are `null`): Airbnb's host service fee, cleaning fee, guest, nights and line position; Booking.com's commission, payments service fee, statement and Payments API breakdown; Vrbo's property number, guest and bank account; Expedia's payment method and invoice balance. `account` is the connected account the row belongs to, the same block as on reservations and webhooks.
          *
@@ -13625,15 +13625,15 @@ export interface components {
             /** @description Emitted only where the source carries it. */
             netAmount?: string | null;
         };
-        /** @description Payload for `listing.updated`. Something about the listing changed on the channel — content, pricing, booking settings, house rules, availability, sync settings or promotions. */
+        /** @description Payload for `listing.updated`. Something about the listing changed on the channel — not only content: pricing, availability (open or closed nights), booking settings, house rules, sync settings, promotions or the listing's status on the channel. `area` says which. */
         ListingUpdatedPayload: {
             object: components["schemas"]["ListingWebhookObject"];
             /**
-             * @description Which part moved. Airbnb sends one notification per area rather than a diff, so this is the signal for what to re-read. `promotions`: the listing’s Airbnb or Booking.com promotions changed — re-read `GET /v1/listings/{id}/promotions`.
+             * @description Which part moved. Airbnb sends one notification per area rather than a diff, so this is the signal for what to re-read. `promotions`: the listing’s Airbnb or Booking.com promotions changed — re-read `GET /v1/listings/{id}/promotions`. `pricing` / `availability`: prices or open/closed nights changed — re-read the calendar. `status`: the listing's status on the channel changed (`channelStatus` names it).
              * @example content
              * @enum {string}
              */
-            area?: "content" | "pricing" | "booking_settings" | "rules" | "availability" | "sync_settings" | "promotions";
+            area?: "content" | "pricing" | "booking_settings" | "rules" | "availability" | "sync_settings" | "promotions" | "status";
             /** @description Fields that changed and their prior values, when the source reports them. */
             previousAttributes?: {
                 [key: string]: unknown;
