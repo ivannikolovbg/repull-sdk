@@ -3,6 +3,10 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.120 — 2026-12-30
+
+- Regenerated from the live spec (automated spec refresh).
+
 ## 0.2.119 — 2026-12-29
 
 New endpoints:
