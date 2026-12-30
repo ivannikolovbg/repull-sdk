@@ -10044,7 +10044,7 @@ export interface paths {
          *     **Each channel gets only what you sent, right away, through its own narrow call:**
          *     - **Booking.com** — `advanceNotice` is the minimum advance reservation and `bookingWindow` the maximum. They are saved as the listing's Booking.com values (the same ones `PUT /v1/listings/{id}/content` sets with `policies.booking.advanceBooking`) and pushed to every Booking.com room the listing is sold under, night by night, each night keeping its own open or closed status. `null` in `channels.booking` removes the Booking.com value so the channel follows the listing again.
          *     - **Airbnb** — Instant Book and check-in/out go to Airbnb's booking settings; advance notice, preparation time and booking window to its stay rules, merged onto what Airbnb holds so the other rules (minimum and maximum nights) are kept. Same write as `PUT /v1/channels/airbnb/listings/{id}/booking-settings`.
-         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
+         *     - **Expedia** — `checkIn` and `checkOut` go to Partner Central as the property's check-in and check-out times (hours of the day; `FLEXIBLE` is refused). They are the property's: every listing mapped to a unit of it shares them, and `detail` names the property, the room type and `unitListingIds`. The write waits up to 2 minutes for Partner Central; when it is still working the fields are rejected with `expedia_pending` and `detail.jobId` to poll (`GET /v1/channels/expedia/jobs/{jobId}`). Expedia keeps the booking window and advance notice on each rate plan (`advanceBooking` on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}`), so `advanceNotice`, `bookingWindow`, `instantBook` and `preparationTime` are rejected for Expedia with where to change them.
          *     - **Same-day booking cut-off** (`sameDayCutoff`, e.g. `{"sameDayCutoff": {"time": "20:00"}}` — no same-day bookings after 8 PM): Expedia gets Partner Central's same-day booking cut-off (any minute; `next_day` for times after midnight). Airbnb gets it as its advance notice (`20:00` = 4 hours) and Booking.com as its minimum advance reservation (`4H`), both counted back from midnight ending the check-in day, so they take whole hours. On those two it is the same setting as `advanceNotice`: send one of the two per channel. It replaces whatever notice they hold, also a longer one (48 hours becomes 4). On Booking.com one minimum advance reservation goes to every rate plan sold on the room, replacing per-rate values. On Expedia, check-in/out and the cut-off are two Partner Central calls: each field reports its own result, and a cut-off after a failed check-in/out call is rejected as `not_sent`.
          *     - **Vrbo** — not changed here yet; each setting is reported as rejected with the endpoint to use (`/v1/channels/vrbo/listings/{id}/booking-settings`).
          *
@@ -11093,10 +11093,10 @@ export interface components {
              * @example 2026-12-18T22:00:00.000Z
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan the booking was sold on. `null` when the channel did not state it. Filled for Booking.com Extranet reservations; `id` is the Booking.com rate id, or `null` when the rate plan no longer exists on the property. */
+            /** @description The rate plan the booking was sold on. `null` when the source did not state it. Filled for Booking.com Extranet and Expedia reservations, and for bookings through Cloudbeds; `id` is `null` when the rate plan no longer exists on the property. */
             ratePlan?: {
                 /**
-                 * @description Channel rate plan id (Booking.com rate id).
+                 * @description The rate plan id from the source the booking was read from: the channel's (the Booking.com rate id, the Expedia rate plan id), or the PMS's rate id for a booking through a PMS (Cloudbeds) — `pmsReservationId` is set on those.
                  * @example 70403228
                  */
                 id: string | null;
@@ -11118,12 +11118,12 @@ export interface components {
         /** @description The rate plan the booking was sold on, with the inclusions the channel lists for it. */
         ReservationBookingRatePlan: {
             /**
-             * @description The channel's rate plan id.
+             * @description The rate plan id from the source the booking was read from: the channel's own rate plan id for a booking read from the channel (Booking.com, Expedia), or the PMS's rate id for a booking that came through a PMS (Cloudbeds) — see the reservation's `pmsReservationId` to tell them apart.
              * @example 9589912
              */
             id: string | null;
             /**
-             * @description Rate plan name as the channel shows it.
+             * @description Rate plan name as that source shows it (for a booking through Cloudbeds, the rate plan's public name in Cloudbeds).
              * @example Breakfast
              */
             name: string | null;
@@ -11135,6 +11135,22 @@ export interface components {
              *     ]
              */
             benefits: string[];
+            /** @description The meals the booking includes. `null` when the channel did not state them. Booking.com: the booked room's meal plan. Expedia: the booked rate plan's meal value-adds (a plan with none is `none`). Bookings through Cloudbeds: the reservation's meal plans. */
+            mealPlan: components["schemas"]["ReservationMealPlan"] | null;
+        };
+        /** @description The meals a booking includes, as a code you can branch on and the channel's own words. */
+        ReservationMealPlan: {
+            /**
+             * @description What is included. `none` = no meals (room only, or meals offered at extra cost). `half_board` = breakfast and dinner; `full_board` = breakfast, lunch and dinner. `other` = the channel stated a meal plan in words Repull can't map — read `label`. The same codes as `mealPlan` on listing rate plans, plus `other`.
+             * @example breakfast
+             * @enum {string}
+             */
+            code: "none" | "breakfast" | "half_board" | "full_board" | "all_inclusive" | "lunch" | "dinner" | "breakfast_and_lunch" | "lunch_and_dinner" | "other";
+            /**
+             * @description The channel's own words, in the language the channel used (Booking.com writes it in the property contact's language). `null` when the channel gave none.
+             * @example Breakfast is included in the room rate.
+             */
+            label: string | null;
         };
         /** @description The channel's own sales sub-channel the booking came through — for example its mobile app, or a member-only or wholesale rate channel. This is not the platform: the platform is `source`. */
         ReservationSalesChannel: {
@@ -11414,7 +11430,7 @@ export interface components {
             bookedAt?: string | null;
             /** @description Pre-resolved display name (`firstName lastName`) from the joined guest row. Undefined when no first name is available. */
             guestName?: string | null;
-            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`). `financials.ratePlan` keeps serving the id and name. */
+            /** @description The rate plan the booking was sold on, with what it includes. `null` when the channel did not state it. Filled for Booking.com reservations that carry their rate plan (`benefits` is then `[]`), and whenever the channel stated a meal plan (`mealPlan`: Booking.com, Expedia, bookings through Cloudbeds) — then `id` and `name` may be null. `financials.ratePlan` keeps serving the id and name. */
             ratePlan?: components["schemas"]["ReservationBookingRatePlan"] | null;
             /** @description The channel's own sales sub-channel the booking came through (e.g. its mobile app). Not the platform — that is `source`. `null` when the channel does not report one. */
             salesChannel?: components["schemas"]["ReservationSalesChannel"] | null;
@@ -16279,7 +16295,7 @@ export interface components {
              * @description The last moment the guest can cancel free of charge; null when not stated. Same value as `financials.freeCancellationUntil` on `GET /v1/reservations/{id}`.
              */
             freeCancellationUntil?: string | null;
-            /** @description The channel rate plan id the booking was sold on; null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
+            /** @description The rate plan id the booking was sold on, from the source it was read from (the channel, or the PMS for a booking through a PMS); null when not stated. Same as `financials.ratePlan.id` on `GET /v1/reservations/{id}`. */
             ratePlanId?: string | null;
             /** @description The rate plan's name; null when not stated. Same as `financials.ratePlan.name` on `GET /v1/reservations/{id}`. */
             ratePlanName?: string | null;
