@@ -9250,7 +9250,7 @@ export interface paths {
          *
          *     **Booking.com:** `type: standalone` or `derived`. A derived plan follows its parent's price with `adjustPercent` (-10 = 10% cheaper) and, by default, its restrictions and closed dates; it can't derive from another derived plan. Set `mealPlan` and `cancellationPolicy` (a property holds at most 7 cancellation policies). The plan is linked to the rooms of `listingIds` (default: this listing) and is sold there right away. The calendar keeps pricing the plan it already priced: a new plan never takes over the listing calendar.
          *
-         *     **Expedia:** a standalone plan takes the fields of `POST /v1/channels/expedia/listings/{id}/rates` (`name`, `baseRate`, …). A derived plan takes the Booking.com shape — `type: derived`, `derived: { parentRatePlanId, adjustPercent, kind }` — and Partner Central makes it as a linked child of the parent (a standalone plan of the listing's room type): `kind: non_refundable` (sold to every traveler, non-refundable; `cancellationPolicy: "non_refundable"` alone means this kind) or `kind: package` (sold only in Expedia packages, under the parent's policy). It is priced at a percent off the parent (`adjustPercent` below 0, within Partner Central's limits for the property; there is no fixed-amount derived plan) and always follows the parent's rate, restrictions and closed dates. Partner Central names it after its parent (`name` is not applied; rename it with PATCH). **One discount per kind and room type:** a discount different from the one the room type's other plans of that kind use changes them too — send `confirm: true` (they are listed in `alsoChanged`), otherwise `422 confirmation_required`. Anything Partner Central can't do (a price above the parent, a fixed amount, unlinked restrictions, another cancellation policy, meal plans, other listings) is `422 invalid_params` naming the field; an ineligible parent is `422 parent_not_found`; a `non_refundable` plan on a room type with no refundable standalone plan is `422 no_refundable_parent`. When Partner Central can't say which plans are derived, `GET …/rate-plans` says so in `linkErrors` and `warnings`.
+         *     **Expedia:** a standalone plan takes the fields of `POST /v1/channels/expedia/listings/{id}/rates` (`name`, `baseRate`, …). A derived plan takes the Booking.com shape — `type: derived`, `derived: { parentRatePlanId, adjustPercent, kind }` — and Partner Central makes it as a linked child of the parent (a standalone plan of the listing's room type): `kind: non_refundable` (sold to every traveler, non-refundable; `cancellationPolicy: "non_refundable"` alone means this kind) or `kind: package` (sold only in Expedia packages, under the parent's policy). It is priced at a percent off the parent (`adjustPercent` below 0, within Partner Central's limits for the property; there is no fixed-amount derived plan) and always follows the parent's rate, restrictions and closed dates. Partner Central names it after its parent (`name` is not applied; rename it with PATCH). **One discount per kind and room type:** a discount different from the one the room type's other plans of that kind use changes them too — send `confirm: true` (they are listed in `alsoChanged`), otherwise `422 confirmation_required`. Anything Partner Central can't do (a price above the parent, a fixed amount, unlinked restrictions, another cancellation policy, meal plans, other listings) is `422 invalid_params` naming the field; an ineligible parent is `422 parent_not_found`; a `non_refundable` plan on a room type with no refundable standalone plan is `422 no_refundable_parent`. Where Partner Central doesn't offer linked plans on the property right now (it answers with its own error), a derived create is `422 derived_not_available` and the catalog says `capabilities.derived: false` with `derived.reason`; set the plan up in Partner Central or try again later. When Partner Central can't say which plans are derived, `GET …/rate-plans` says so in `linkErrors` and `warnings`.
          *
          *     Refusals: `409 rate_plan_name_taken`, `422 rate_plan_limit` (200 active plans), `422 cancellation_policy_limit`, `422 parent_not_found`, `422 parent_is_derived`, `422 listings_not_same_property`, `422 not_available_on_extranet`, `422 rate_plans_not_supported` (Airbnb, Vrbo). `502 rate_plan_partial`: the plan was created but a room link failed — the plan is in `ratePlan`.
          */
@@ -20398,10 +20398,22 @@ export interface components {
                 roomTypeId?: string;
                 /** @enum {string} */
                 kind?: "non_refundable" | "package";
+                /**
+                 * @description Partner Central does not offer linked plans on the property right now.
+                 * @enum {string}
+                 */
+                code?: "derived_not_available";
                 error?: string;
             }[];
             /** @description Set with `linkErrors`: what the caller should know about the list. */
             warnings?: string[];
+            /** @description Only when Partner Central does not offer linked plans on the listing's property right now. */
+            capabilities?: {
+                expedia?: {
+                    derived?: boolean;
+                    derivedReason?: string;
+                };
+            };
             importNotice?: components["schemas"]["ImportNotice"];
         };
         RatePlanResponse: {
@@ -20560,6 +20572,10 @@ export interface components {
                         followsRestrictions?: boolean;
                         followsClosed?: boolean;
                         sharedDiscount?: string;
+                        /** @description Whether Partner Central offers linked (derived) plans on this listing's room type right now; false on properties where it answers its sheet with an error (create is `422 derived_not_available`), null when it could not be checked. */
+                        available?: boolean | null;
+                        /** @description Set when `available` is false or null. */
+                        reason?: string;
                     };
                     note?: string;
                 }[];
