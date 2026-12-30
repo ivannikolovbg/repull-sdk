@@ -114,7 +114,7 @@ export interface paths {
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
-         *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, on every channel, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
+         *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, on every channel, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. **Room types with several rooms are counted, not closed:** on a Booking.com room type that sells more than one room, `availableUnits` is the rooms to sell that night, and Repull sends at most the rooms left (the room count minus the bookings Repull holds for that night). A night with a booking therefore still takes a lower or equal count and is not listed in `keptClosed`; a higher count is sent as the rooms left. Channels without a room count for the listing (Vrbo, Airbnb without multi-unit) get the night open while at least one room is left. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          *
          *     **Limiting the push (`channels`).** `channels: ["airbnb", "vrbo", …]` sends the change to those channels only. Repull's calendar is still written, so the other channels get the new values on their next push. A `price` on such a write is the price those channels show (their markup is not added). A channel the listing is not on is refused before anything is written. Airbnb-only fields: `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and `minNights` / `maxNights` of -1 (back to the listing default, with `channels: ["airbnb"]` only); `availableUnits` on Airbnb multi-unit listings.
          *
@@ -1014,7 +1014,7 @@ export interface paths {
          *
          *     Returns `403 listing_inactive` naming every inactive listing when any listing in the request is inactive; nothing is written.
          *
-         *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
+         *     **Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. **Room types with several rooms are counted, not closed:** on a Booking.com room type that sells more than one room, `availableUnits` is the rooms to sell that night, and Repull sends at most the rooms left (the room count minus the bookings Repull holds for that night). A night with a booking therefore still takes a lower or equal count and is not listed in `keptClosed`; a higher count is sent as the rooms left. Channels without a room count for the listing (Vrbo, Airbnb without multi-unit) get the night open while at least one room is left. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: "repull"` for a channel booking).
          */
         patch: operations["batchUpdateAvailability"];
         trace?: never;
@@ -5235,7 +5235,7 @@ export interface paths {
          * List transactions & payments (unified ledger)
          * @description Every channel's money in one ledger: payouts that reached the host, the lines each payout paid (reservations, adjustments, resolutions, cancellation fees), reservation charges, refunds, unpaid lines and Expedia invoices — across Airbnb, Booking.com, Vrbo and Expedia. This is the one transactions read: the per-channel `/v1/channels/{airbnb,booking,vrbo,expedia}/transactions` endpoints are deprecated and return the same rows in their old shapes.
          *
-         *     **Platform.** Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them.
+         *     **Platform.** Each row carries a normalized `platform` — `booking` always means Booking.com however the account was connected (official API or extranet); there is no `booking_extranet`, and `?platform=booking` matches all of them. A property on the official connection only (no Extranet login) has one row per booking payout as Booking.com's Payments API reports it — `transactionId` `booking_api_<reservation number>`, `type: "Payout"`, `amount` the net payout, `grossAmount`, `fees.commission`, `fees.serviceFee` (payment charge), `payout.payoutId` the bank-transfer reference, status `COMPLETED` (paid) or `UPCOMING` (scheduled); cancelled bookings and bookings the guest pays at the property have no payout row. With the Extranet login connected, the Extranet payout import keeps the booking and carries the same Payments API numbers in `bookingPaymentsApi`.
          *
          *     **Channel fields.** Every row carries `details` with one block per channel — `airbnb`, `booking`, `vrbo`, `expedia` — and only the row's own channel is set (the others are `null`): Airbnb's host service fee, cleaning fee, guest, nights and line position; Booking.com's commission, payments service fee, statement and Payments API breakdown; Vrbo's property number, guest and bank account; Expedia's payment method and invoice balance. `account` is the connected account the row belongs to, the same block as on reservations and webhooks.
          *
@@ -13625,15 +13625,15 @@ export interface components {
             /** @description Emitted only where the source carries it. */
             netAmount?: string | null;
         };
-        /** @description Payload for `listing.updated`. Something about the listing changed on the channel — content, pricing, booking settings, house rules, availability, sync settings or promotions. */
+        /** @description Payload for `listing.updated`. Something about the listing changed on the channel — not only content: pricing, availability (open or closed nights), booking settings, house rules, sync settings, promotions or the listing's status on the channel. `area` says which. */
         ListingUpdatedPayload: {
             object: components["schemas"]["ListingWebhookObject"];
             /**
-             * @description Which part moved. Airbnb sends one notification per area rather than a diff, so this is the signal for what to re-read. `promotions`: the listing’s Airbnb or Booking.com promotions changed — re-read `GET /v1/listings/{id}/promotions`.
+             * @description Which part moved. Airbnb sends one notification per area rather than a diff, so this is the signal for what to re-read. `promotions`: the listing’s Airbnb or Booking.com promotions changed — re-read `GET /v1/listings/{id}/promotions`. `pricing` / `availability`: prices or open/closed nights changed — re-read the calendar. `status`: the listing's status on the channel changed (`channelStatus` names it).
              * @example content
              * @enum {string}
              */
-            area?: "content" | "pricing" | "booking_settings" | "rules" | "availability" | "sync_settings" | "promotions";
+            area?: "content" | "pricing" | "booking_settings" | "rules" | "availability" | "sync_settings" | "promotions" | "status";
             /** @description Fields that changed and their prior values, when the source reports them. */
             previousAttributes?: {
                 [key: string]: unknown;
