@@ -20547,6 +20547,16 @@
                 "example": -10,
                 "description": "Price change against the parent in percent (-10 = 10% cheaper)."
               },
+              "kind": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "non_refundable",
+                  "package",
+                  null
+                ],
+                "description": "Expedia: which kind of derived plan Partner Central made — `non_refundable` (sold to every traveler, non-refundable) or `package` (sold only in Expedia packages). Null on Booking.com."
+              },
               "followsRestrictions": {
                 "type": "boolean"
               },
@@ -20554,9 +20564,28 @@
                 "type": "boolean"
               },
               "followsCancellationPolicy": {
-                "type": "boolean"
+                "type": "boolean",
+                "nullable": true
               }
             }
+          },
+          "alsoChanged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Expedia, only on the answer to a derived-plan write that changed the discount: the other plans of the same kind on the room type, which Partner Central moved to the same discount."
+          },
+          "alsoCreated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Expedia, only on the answer to a create of a `non_refundable` derived plan: the other plans Partner Central made with it (the non-refundable copy of the room type's package plan)."
+          },
+          "alreadyExisted": {
+            "type": "boolean",
+            "description": "Expedia, only on the answer to a derived-plan create that Partner Central already held at that discount (a retried request): the existing plan is returned with `200` and nothing was written."
           },
           "cancellationPolicy": {
             "type": "object",
@@ -20745,6 +20774,65 @@
             "nullable": true,
             "description": "A channel that could not be read (the others are listed); null when every channel answered."
           },
+          "linkErrors": {
+            "type": "array",
+            "description": "Expedia, only when Partner Central could not say which plans are derived from which (for example a room type with several standalone plans): the plans are listed, but derived plans may show as `type: standalone`.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "expedia"
+                  ]
+                },
+                "roomTypeId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "non_refundable",
+                    "package"
+                  ]
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "derived_not_available"
+                  ],
+                  "description": "Partner Central does not offer linked plans on the property right now."
+                },
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Set with `linkErrors`: what the caller should know about the list."
+          },
+          "capabilities": {
+            "type": "object",
+            "description": "Only when Partner Central does not offer linked plans on the listing's property right now.",
+            "properties": {
+              "expedia": {
+                "type": "object",
+                "properties": {
+                  "derived": {
+                    "type": "boolean"
+                  },
+                  "derivedReason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
           "importNotice": {
             "$ref": "#/components/schemas/ImportNotice"
           }
@@ -20782,7 +20870,7 @@
               "standalone",
               "derived"
             ],
-            "description": "Booking.com. Default: `derived` when `derived` is sent, else `standalone`."
+            "description": "Default: `derived` when `derived` is sent, else `standalone`."
           },
           "derived": {
             "type": "object",
@@ -20794,28 +20882,42 @@
               "parentRatePlanId": {
                 "type": "string",
                 "example": "booking:69393571",
-                "description": "An active standalone plan of the same property."
+                "description": "An active standalone plan of the same property (Booking.com) or of the listing's room type (Expedia, `expedia:<id>`)."
               },
               "adjustPercent": {
                 "type": "number",
                 "minimum": -99,
                 "maximum": 100,
                 "example": -10,
-                "description": "Price change against the parent in percent, not 0."
+                "description": "Price change against the parent in percent, not 0. Expedia: a discount only (below 0), within the limits Partner Central sets for the property."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "non_refundable",
+                  "package"
+                ],
+                "description": "Expedia, required there: `non_refundable` (sold to every traveler, non-refundable) or `package` (sold only in Expedia packages, under the parent's policy). `cancellationPolicy: \"non_refundable\"` alone means `non_refundable`."
               },
               "followsRestrictions": {
                 "type": "boolean",
-                "default": true
+                "default": true,
+                "description": "Expedia: always true."
               },
               "followsClosed": {
                 "type": "boolean",
-                "default": true
+                "default": true,
+                "description": "Expedia: always true."
               },
               "followsCancellationPolicy": {
                 "type": "boolean",
-                "description": "Default: true without `cancellationPolicy`, false with one."
+                "description": "Default: true without `cancellationPolicy`, false with one. Expedia: false for `non_refundable`, true for `package`."
               }
             }
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Expedia derived plans: Partner Central keeps one discount per kind and room type, so a discount that differs from the one the room type's other plans of that kind use changes them too. Send `true` to go ahead; without it that write is `422 confirmation_required` and nothing is sent."
           },
           "mealPlan": {
             "type": "string",
@@ -20873,12 +20975,20 @@
           },
           "derived": {
             "type": "object",
+            "description": "Expedia: `{ adjustPercent }` on a derived plan, sent on its own (with `confirm` at most). Its parent and kind can't change.",
             "properties": {
               "parentRatePlanId": {
                 "type": "string"
               },
               "adjustPercent": {
                 "type": "number"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "non_refundable",
+                  "package"
+                ]
               },
               "followsRestrictions": {
                 "type": "boolean"
@@ -20952,7 +21062,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "Required as `true` with a `pricingType` that changes a room-rate: you accept that Booking.com removes its prices. Without it the request is refused with `422 confirmation_required` and nothing is sent."
+            "description": "Required as `true` with a `pricingType` that changes a room-rate: you accept that Booking.com removes its prices. Without it the request is refused with `422 confirmation_required` and nothing is sent. Expedia: required as `true` with a derived plan's new `adjustPercent` while other plans of the same kind on the room type use the old one (Partner Central moves them all)."
           },
           "occupancyRules": {
             "type": "object",
@@ -21094,6 +21204,56 @@
                         "type": "string"
                       },
                       "description": "Expedia: the plan fields a create / update takes."
+                    },
+                    "derived": {
+                      "type": "object",
+                      "description": "Expedia: how its derived plans work.",
+                      "properties": {
+                        "kinds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "non_refundable",
+                              "package"
+                            ]
+                          }
+                        },
+                        "adjustPercent": {
+                          "type": "object",
+                          "properties": {
+                            "max": {
+                              "type": "number",
+                              "example": -1
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "adjustAmount": {
+                          "type": "boolean",
+                          "description": "false: no fixed-amount derived plan."
+                        },
+                        "followsRestrictions": {
+                          "type": "boolean"
+                        },
+                        "followsClosed": {
+                          "type": "boolean"
+                        },
+                        "sharedDiscount": {
+                          "type": "string"
+                        },
+                        "available": {
+                          "type": "boolean",
+                          "nullable": true,
+                          "description": "Whether Partner Central offers linked (derived) plans on this listing's room type right now; false on properties where it answers its sheet with an error (create is `422 derived_not_available`), null when it could not be checked."
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Set when `available` is false or null."
+                        }
+                      }
                     },
                     "note": {
                       "type": "string"
@@ -112982,7 +113142,7 @@
       "post": {
         "operationId": "create_listing_rate_plan",
         "summary": "Create a rate plan",
-        "description": "Creates a rate plan on the listing's Booking.com property or Expedia room type. Read `GET /v1/listings/{id}/rate-plans/catalog` first.\n\n**Booking.com:** `type: standalone` or `derived`. A derived plan follows its parent's price with `adjustPercent` (-10 = 10% cheaper) and, by default, its restrictions and closed dates; it can't derive from another derived plan. Set `mealPlan` and `cancellationPolicy` (a property holds at most 7 cancellation policies). The plan is linked to the rooms of `listingIds` (default: this listing) and is sold there right away. The calendar keeps pricing the plan it already priced: a new plan never takes over the listing calendar.\n\n**Expedia:** the fields of `POST /v1/channels/expedia/listings/{id}/rates` (`name`, `baseRate`, …).\n\nRefusals: `409 rate_plan_name_taken`, `422 rate_plan_limit` (200 active plans), `422 cancellation_policy_limit`, `422 parent_not_found`, `422 parent_is_derived`, `422 listings_not_same_property`, `422 not_available_on_extranet`, `422 rate_plans_not_supported` (Airbnb, Vrbo). `502 rate_plan_partial`: the plan was created but a room link failed — the plan is in `ratePlan`.",
+        "description": "Creates a rate plan on the listing's Booking.com property or Expedia room type. Read `GET /v1/listings/{id}/rate-plans/catalog` first.\n\n**Booking.com:** `type: standalone` or `derived`. A derived plan follows its parent's price with `adjustPercent` (-10 = 10% cheaper) and, by default, its restrictions and closed dates; it can't derive from another derived plan. Set `mealPlan` and `cancellationPolicy` (a property holds at most 7 cancellation policies). The plan is linked to the rooms of `listingIds` (default: this listing) and is sold there right away. The calendar keeps pricing the plan it already priced: a new plan never takes over the listing calendar.\n\n**Expedia:** a standalone plan takes the fields of `POST /v1/channels/expedia/listings/{id}/rates` (`name`, `baseRate`, …). A derived plan takes the Booking.com shape — `type: derived`, `derived: { parentRatePlanId, adjustPercent, kind }` — and Partner Central makes it as a linked child of the parent (a standalone plan of the listing's room type): `kind: non_refundable` (sold to every traveler, non-refundable; `cancellationPolicy: \"non_refundable\"` alone means this kind) or `kind: package` (sold only in Expedia packages, under the parent's policy). It is priced at a percent off the parent (`adjustPercent` below 0, within Partner Central's limits for the property; there is no fixed-amount derived plan) and always follows the parent's rate, restrictions and closed dates. Partner Central names it after its parent (`name` is not applied; rename it with PATCH). **One discount per kind and room type:** a discount different from the one the room type's other plans of that kind use changes them too — send `confirm: true` (they are listed in `alsoChanged`), otherwise `422 confirmation_required`. Anything Partner Central can't do (a price above the parent, a fixed amount, unlinked restrictions, another cancellation policy, meal plans, other listings) is `422 invalid_params` naming the field; an ineligible parent is `422 parent_not_found`; a `non_refundable` plan on a room type with no refundable standalone plan is `422 no_refundable_parent`. Where Partner Central doesn't offer linked plans on the property right now (it answers with its own error), a derived create is `422 derived_not_available` and the catalog says `capabilities.derived: false` with `derived.reason`; set the plan up in Partner Central or try again later. When Partner Central can't say which plans are derived, `GET …/rate-plans` says so in `linkErrors` and `warnings`.\n\nRefusals: `409 rate_plan_name_taken`, `422 rate_plan_limit` (200 active plans), `422 cancellation_policy_limit`, `422 parent_not_found`, `422 parent_is_derived`, `422 listings_not_same_property`, `422 not_available_on_extranet`, `422 rate_plans_not_supported` (Airbnb, Vrbo). `502 rate_plan_partial`: the plan was created but a room link failed — the plan is in `ratePlan`.",
         "tags": [
           "Rate plans"
         ],
@@ -113008,6 +113168,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Expedia: a retried derived-plan create that Partner Central already holds — the existing plan, with `alreadyExisted: true`. Nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatePlanResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "The new rate plan",
             "content": {
@@ -113173,7 +113343,7 @@
       "patch": {
         "operationId": "update_listing_rate_plan",
         "summary": "Update a rate plan",
-        "description": "Changes what you send. **Booking.com:** `name`; `derived` (merged into the current settings; a standalone plan other than the calendar plan becomes derived with `parentRatePlanId` and `adjustPercent`); `mealPlan` and `cancellationPolicy` (applied on every room the plan is sold on); `listingIds` (the full set of linked listings: new ones are linked, missing ones unlinked); `active` (`false` deactivates like DELETE, `true` reactivates and links the plan to its rooms again); `pricingType` (`standard`, `rlo`, `obp`, `los`, with `maxOccupancy` for `rlo`) on every room the plan is sold on.\n\n**Changing the pricing type removes the plan's prices on Booking.com.** Booking.com deletes the existing prices of each room-rate whose pricing type changes. Send `\"confirm\": true` to go ahead; without it the request is refused with `422 confirmation_required` and nothing is sent. The answer's `pricingTypeChange` says which rooms changed and `pricesRemoved`; send the prices again afterwards (`PUT /v1/availability/{propertyId}`). `rlo` is one price with occupancy offsets (Booking.com sets it with the room-rate's max occupancy — the room's max adults unless you send `maxOccupancy`); `obp` and `los` work only where Booking.com has enabled them for the property (otherwise `422 booking_rejected` with Booking.com's reason). Sending the type a room already has changes nothing.\n\nThe calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.\n\n**Occupancy rules (Booking.com):** `occupancyRules: { leadingOccupancy, occupancies: [{ persons, additional | percentage, round? }] }`, sent on its own, sets the prices for fewer guests (derived pricing) — the write `PUT /v1/channels/booking/availability` with `type: \"derived-pricing\"` makes. The list replaces the rate plan's rules; `leadingOccupancy` must be the rate plan's `maxPersons`. The answer has `applied` (`verified` when read back) and the rules Booking.com holds.\n\n**Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`.",
+        "description": "Changes what you send. **Booking.com:** `name`; `derived` (merged into the current settings; a standalone plan other than the calendar plan becomes derived with `parentRatePlanId` and `adjustPercent`); `mealPlan` and `cancellationPolicy` (applied on every room the plan is sold on); `listingIds` (the full set of linked listings: new ones are linked, missing ones unlinked); `active` (`false` deactivates like DELETE, `true` reactivates and links the plan to its rooms again); `pricingType` (`standard`, `rlo`, `obp`, `los`, with `maxOccupancy` for `rlo`) on every room the plan is sold on.\n\n**Changing the pricing type removes the plan's prices on Booking.com.** Booking.com deletes the existing prices of each room-rate whose pricing type changes. Send `\"confirm\": true` to go ahead; without it the request is refused with `422 confirmation_required` and nothing is sent. The answer's `pricingTypeChange` says which rooms changed and `pricesRemoved`; send the prices again afterwards (`PUT /v1/availability/{propertyId}`). `rlo` is one price with occupancy offsets (Booking.com sets it with the room-rate's max occupancy — the room's max adults unless you send `maxOccupancy`); `obp` and `los` work only where Booking.com has enabled them for the property (otherwise `422 booking_rejected` with Booking.com's reason). Sending the type a room already has changes nothing.\n\nThe calendar plan can't be made derived, unlinked from its room or deactivated: `409 calendar_plan_protected`.\n\n**Occupancy rules (Booking.com):** `occupancyRules: { leadingOccupancy, occupancies: [{ persons, additional | percentage, round? }] }`, sent on its own, sets the prices for fewer guests (derived pricing) — the write `PUT /v1/channels/booking/availability` with `type: \"derived-pricing\"` makes. The list replaces the rate plan's rules; `leadingOccupancy` must be the rate plan's `maxPersons`. The answer has `applied` (`verified` when read back) and the rules Booking.com holds.\n\n**Expedia:** the fields of `PUT /v1/channels/expedia/listings/{id}/rates/{ratePlanId}`, and `active`. On a derived plan, `derived: { adjustPercent }` sent on its own (with `confirm` at most) changes its discount; Partner Central keeps one discount per kind and room type, so while other plans of that kind use the old one it needs `confirm: true` (they move too and are listed in `alsoChanged`). A derived plan can't change parent or kind, and a standalone plan can't become derived (`422`): create a new derived plan instead.",
         "tags": [
           "Rate plans"
         ],
