@@ -3,6 +3,10 @@
 All notable changes to `@repull/sdk` and `@repull/types` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.125 — 2026-12-31
+
+- Docs: spec examples use made-up ids (a real listing id had been copied into the `ListingPublishBookingAccepted` and listing-settings examples). Also picks up current descriptions for disconnecting a connection, applying mappings and deactivating a workspace.
+
 ## 0.2.124 — 2026-12-31
 
 - Fix: batch rate-plan write models no longer re-declare `channels` or `ratePlanId` (the Booking.com-only rule is in the description).
