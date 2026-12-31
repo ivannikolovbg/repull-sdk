@@ -2722,7 +2722,7 @@ export interface paths {
          *
          *     **Length-of-stay limits.** Booking.com keeps a maximum stay of 1–90 nights and a minimum of 1–91; `0` removes the limit. A value outside that is refused with `422 restriction_out_of_range` naming the field — Booking.com would acknowledge it and then store something else (a `maxStayArrival` of 365 is stored as no maximum), so send `0` for "no limit". `minStay`/`maxStay` are stay-through limits (any stay covering the night); `minStayArrival`/`maxStayArrival` apply only to stays that start on the night.
          *
-         *     **Occupancy-based pricing (`type: "derived-pricing"`).** The nightly price you write with `type: "rates"` is the price for `leadingOccupancy` guests (the rate plan's `maxPersons`). Each item in `occupancies` prices another party size relative to it: `additional` is a signed amount in the rate currency, `percentage` a signed percent. The rule applies to every night, date-specific prices included. A write replaces the rate plan's whole rule set; `"occupancies": []` removes every rule. Example — EUR 12.01 off for 1 and 2 guests on a 3-guest rate: `{"type":"derived-pricing","property_id":"17610853","updates":[{"roomId":"1761085301","rateId":"70596570","leadingOccupancy":3,"occupancies":[{"persons":2,"additional":-12.01},{"persons":1,"additional":-12.01}]}]}`. The rules are read back after the write, and at any time on `GET /v1/channels/booking/properties/{id}/rooms` (`rates[].occupancyPricing`). A wrong shape is `422 invalid_params` naming the field; a rule Booking.com refuses is `422 booking_rejected` with its code.
+         *     **Occupancy-based pricing (`type: "derived-pricing"`).** The nightly price you write with `type: "rates"` is the price for `leadingOccupancy` guests (the rate plan's `maxPersons`). Each item in `occupancies` prices another party size relative to it: `additional` is a signed amount in the rate currency, `percentage` a signed percent. The rule applies to every night, date-specific prices included. A write replaces the rate plan's whole rule set; `"occupancies": []` removes every rule. Example — EUR 12.01 off for 1 and 2 guests on a 3-guest rate: `{"type":"derived-pricing","property_id":"12340003","updates":[{"roomId":"1234000301","rateId":"30000002","leadingOccupancy":3,"occupancies":[{"persons":2,"additional":-12.01},{"persons":1,"additional":-12.01}]}]}`. The rules are read back after the write, and at any time on `GET /v1/channels/booking/properties/{id}/rooms` (`rates[].occupancyPricing`). A wrong shape is `422 invalid_params` naming the field; a rule Booking.com refuses is `422 booking_rejected` with its code.
          *
          *     **Inventory is not part of a rate update.** `roomsToSell` on a `rates` update returns `422 inventory_not_in_rate_update`; send it as `type: "availability"` instead.
          *
@@ -2966,7 +2966,7 @@ export interface paths {
          *     **Removing a charge:** send the charge with `configuration: null` on each period to clear, using the `from` date `GET` returns for that period:
          *
          *     ```json
-         *     {"property_id":"17734092","charges":{"property_charges":[{"charge_key":{"type":"PETFEE","guest_origin":"ANY","travel_purpose":"ANY"},"charge_periods":[{"applicable":{"from":"2026-11-26"},"configuration":null}]}]}}
+         *     {"property_id":"12340005","charges":{"property_charges":[{"charge_key":{"type":"PETFEE","guest_origin":"ANY","travel_purpose":"ANY"},"charge_periods":[{"applicable":{"from":"2026-11-26"},"configuration":null}]}]}}
          *     ```
          *
          *     An amount of `0` and an empty `charge_periods` do not remove a charge — Booking.com refuses both, and so does this endpoint, with `422 invalid_params` naming the field. A write Booking.com refuses is `422 booking_rejected` with Booking.com's own reason.
@@ -3044,7 +3044,7 @@ export interface paths {
          *
          *     **This does not change the listing in Repull.** `active` — what Repull bills and serves — is untouched by both actions and is deliberately not echoed in the response, so the two ideas can never be read as one field. To take a listing off the market on every channel at once, use `POST /v1/listings/{id}/offline`.
          *
-         *     **Opening and closing the property on Booking.com.** `open` runs Booking.com's readiness check and, only if it passes, opens the property. On a property that is not ready it changes nothing and answers **`422 booking_rejected`** with Booking.com's own reasons in `blockers` (for example "Room 1554900501 does not have kitchen or kitchenette"), so it is safe to ask. It opens a property Booking.com has in a build stage (`XML: Being built`, `XML: Ready to open`) or closed; an open property answers `changed: false`. `close` closes the property on Booking.com, with an optional `reason` (default `PROPERTY_NOT_AVAILABLE`). An inactive listing cannot be opened (`403 listing_inactive`), and neither can a property another inactive listing shares.
+         *     **Opening and closing the property on Booking.com.** `open` runs Booking.com's readiness check and, only if it passes, opens the property. On a property that is not ready it changes nothing and answers **`422 booking_rejected`** with Booking.com's own reasons in `blockers` (for example "Room 1234000701 does not have kitchen or kitchenette"), so it is safe to ask. It opens a property Booking.com has in a build stage (`XML: Being built`, `XML: Ready to open`) or closed; an open property answers `changed: false`. `close` closes the property on Booking.com, with an optional `reason` (default `PROPERTY_NOT_AVAILABLE`). An inactive listing cannot be opened (`403 listing_inactive`), and neither can a property another inactive listing shares.
          *
          *     **When Repull opens a property by itself.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. Activate with `POST /v1/listings/status` (or `PATCH /v1/listings/{id}`); its response has a `bookingProperties` entry per property saying whether it opened. Deactivating never closes a property that is already open — use `close` for that.
          *
@@ -3718,7 +3718,7 @@ export interface paths {
         put?: never;
         /**
          * Activate or deactivate listings in bulk
-         * @description Sets up to 500 listings active or inactive in one call. Send `{ "listingIds": ["4118", "4119"], "active": false }` to deactivate them, or `"active": true` to activate them.
+         * @description Sets up to 500 listings active or inactive in one call. Send `{ "listingIds": ["12345", "98701"], "active": false }` to deactivate them, or `"active": true` to activate them.
          *
          *     An inactive listing is not counted toward your plan's listing limit or billed. It is NOT deleted and nothing is pushed to the upstream channel (Airbnb / Booking.com / your PMS) — its data is kept, and activating it imports anything it is missing, including its calendar. Until then it cannot be read, changed, or receive webhooks.
          *
@@ -5269,7 +5269,7 @@ export interface paths {
         };
         /**
          * Download the original payout statement
-         * @description Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_5463377687_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). A statement is the channel's original document and cannot be redacted, so it is served only when every booking it lists is on an active listing: `404 not_found` when the payout paid only bookings on listings inactive in Repull (the ledger does not serve that payout either), and `403 listing_inactive` (with `reason: "statement_covers_inactive_listings"`) when it also paid some on active listings (the ledger shows those only).
+         * @description Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_1234567890_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). A statement is the channel's original document and cannot be redacted, so it is served only when every booking it lists is on an active listing: `404 not_found` when the payout paid only bookings on listings inactive in Repull (the ledger does not serve that payout either), and `403 listing_inactive` (with `reason: "statement_covers_inactive_listings"`) when it also paid some on active listings (the ledger shows those only).
          */
         get: operations["get_transaction_statement"];
         put?: never;
@@ -9244,7 +9244,7 @@ export interface paths {
          * List a listing's rate plans
          * @description The Booking.com and Expedia rate plans of the listing, in one model. A Booking.com plan belongs to the property (`scope: property`) and is sold on the rooms in `rooms`; `isCalendarPlan` marks the plan the listing calendar prices. Derived plans follow their parent's price; standalone plans other than the calendar plan are priced with `PUT /v1/channels/booking/availability` (`rateId` = `channelRatePlanId`).
          *
-         *     The id (`booking:70596571`) is the value reservations carry in `financials.ratePlan.id`.
+         *     The id (`booking:30000003`) is the value reservations carry in `financials.ratePlan.id`.
          *
          *     Airbnb and Vrbo have no rate plans: `channel=airbnb` or `channel=vrbo` is `422 rate_plans_not_supported`.
          */
@@ -10302,12 +10302,12 @@ export interface components {
             name?: string;
             /**
              * @description The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.
-             * @example Centre Oxford bright single room D
+             * @example Bright single room near the centre
              */
             publicName?: string | null;
             /**
              * @description Street line only, as stored on the listing — no unit, state or postal code. Kept for existing integrations; read `addressDetails` for the full postal address.
-             * @example 2700 Northwest 2nd Avenue
+             * @example 123 Example Street
              */
             address?: string | null;
             /**
@@ -10363,7 +10363,7 @@ export interface components {
         PostalAddress: {
             /**
              * @description Street address: number and street.
-             * @example 2700 Northwest 2nd Avenue
+             * @example 123 Example Street
              */
             line1: string | null;
             /**
@@ -10380,7 +10380,7 @@ export interface components {
             state: string | null;
             /**
              * @description Postal or ZIP code.
-             * @example 33127
+             * @example 33101
              */
             postalCode: string | null;
             /**
@@ -10521,7 +10521,7 @@ export interface components {
         PropertyAvailability: {
             /**
              * @description Repull property id (equal to `listings.id`), emitted as a string like every other id in the API.
-             * @example 4118
+             * @example 12345
              */
             propertyId: string;
             /**
@@ -10550,7 +10550,7 @@ export interface components {
         };
         /** @description `GET /v1/availability/{propertyId}?source=channel`: the calendar Booking.com holds right now for the listing's room, read live (one Booking.com call per 31 days of the window — Booking.com answers at most 31 days per read). Each day has the same fields as the stored calendar, plus `roomsToSell`, `booked` and one entry per rate plan in `rates`. */
         ChannelAvailability: {
-            /** @example 4118 */
+            /** @example 12345 */
             propertyId: string;
             /**
              * @description The listing's currency. Booking.com prices are in the Booking.com property's currency.
@@ -10563,12 +10563,12 @@ export interface components {
             channel: "booking";
             /**
              * @description The Booking.com property id.
-             * @example 17436439
+             * @example 12340002
              */
             hotelId: string;
             /**
              * @description The Booking.com room id this listing is mapped to.
-             * @example 1743643901
+             * @example 1234000201
              */
             roomId: string;
             days: components["schemas"]["ChannelAvailabilityDay"][];
@@ -10602,7 +10602,7 @@ export interface components {
         ChannelRatePlanNight: {
             /**
              * @description The id `PUT /v1/availability/{propertyId}` and `/v1/listings/{id}/rate-plans` take.
-             * @example booking:69881241
+             * @example booking:30000004
              */
             ratePlanId: string;
             /**
@@ -10627,7 +10627,7 @@ export interface components {
         };
         /** @description `GET /v1/availability/{propertyId}?source=channel` on a Vrbo listing: Vrbo's calendar, read live (one Vrbo read for the window). */
         VrboChannelAvailability: {
-            /** @example 50652 */
+            /** @example 98717 */
             propertyId: string;
             /** @example USD */
             currency?: string | null;
@@ -10635,7 +10635,7 @@ export interface components {
             source: "channel";
             /** @enum {string} */
             channel: "vrbo";
-            /** @example 5608138 */
+            /** @example 3210002 */
             vrboListingNumber: string;
             days: {
                 /** Format: date */
@@ -11326,7 +11326,7 @@ export interface components {
             detailsAvailable: boolean;
             /**
              * @description The path that returns the full card, when `detailsAvailable`. `null` otherwise.
-             * @example /v1/reservations/700501/virtual-card
+             * @example /v1/reservations/987610/virtual-card
              */
             detailsUrl: string | null;
         };
@@ -11381,7 +11381,7 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "deleted" | "expired" | "vault_suspended";
-            /** @example 700501 */
+            /** @example 987610 */
             reservationId: string | null;
             /**
              * Format: date-time
@@ -11451,7 +11451,7 @@ export interface components {
             guestNotes?: string | null;
             /**
              * @description The conversation with this guest — pass it to `GET /v1/conversations/{id}` and `/v1/conversations/{id}/messages`. It is the same conversation from inquiry through pre-approval to the confirmed booking, and the same id the message webhooks carry, so a booking links straight to the messages that led to it. `null` when the channel has no conversation for this booking.
-             * @example 164743
+             * @example 9870001
              */
             conversationId?: string | null;
             /**
@@ -11461,7 +11461,7 @@ export interface components {
             externalThreadId?: string | null;
             /**
              * @description The inquiry this booking came from (`GET /v1/inquiries`), when the guest asked before booking. When an inquiry turns into a booking, `inquiry.updated` fires with `status: "booked"` and this reservation's id. `null` for bookings with no inquiry.
-             * @example 25173
+             * @example 987001
              */
             inquiryId?: string | null;
             /**
@@ -12211,7 +12211,7 @@ export interface components {
                 at?: string;
                 /** @example PUT */
                 method?: string;
-                /** @example /calendar/batch/4118 */
+                /** @example /calendar/batch/12345 */
                 endpoint?: string;
                 /** @example 404 */
                 statusCode?: number;
@@ -12340,7 +12340,7 @@ export interface components {
         };
         /** @description A sub-workspace: one customer of yours, with its own connections, listings and data. Send its `workspaceId` as `X-Workspace-Id` to act on it. */
         Workspace: {
-            /** @example 1204 */
+            /** @example 87654 */
             workspaceId: string;
             /** @example Seaside Rentals */
             name: string;
@@ -12368,7 +12368,7 @@ export interface components {
         Migration: {
             /**
              * @description Pass as `X-Workspace-Id` to read this property manager's listings, reservations and conversations through the regular endpoints.
-             * @example 1204
+             * @example 87654
              */
             workspaceId: string;
             /** @example Seaside Rentals */
@@ -12500,7 +12500,7 @@ export interface components {
             includeRequestOnly?: boolean;
             /**
              * @description Present when the session lands on a sub-workspace (`workspace` or `X-Workspace-Id` on the request): the workspace the connection lands in. Read and write it with `X-Workspace-Id`; on a migrate session, track the import with `GET /v1/migrations/{workspaceId}`.
-             * @example 1204
+             * @example 87654
              */
             workspaceId?: string;
         };
@@ -12525,7 +12525,7 @@ export interface components {
             state?: string | null;
             /**
              * @description PriceLabs only, when the request opened a sub-workspace (`workspace.name`).
-             * @example 1204
+             * @example 87654
              */
             workspaceId?: string;
         };
@@ -12578,7 +12578,7 @@ export interface components {
             accounts?: {
                 /**
                  * @description Airbnb: the host id, as a string (it can exceed 2^53). Booking.com: the hotel id. Vrbo: Vrbo's own account id; `null` until it is captured at sign-in. Extranet: the Booking.com account id. PMS: the PMS account id.
-                 * @example 79730216
+                 * @example 11110001
                  */
                 externalAccountId?: string | null;
                 /**
@@ -12905,7 +12905,7 @@ export interface components {
             guestNotes?: string | null;
             /**
              * @description The conversation with this guest — pass it to `GET /v1/conversations/{id}` and `/v1/conversations/{id}/messages`. It is the same conversation from inquiry through pre-approval to the confirmed booking, and the same id the message webhooks carry, so a booking links straight to the messages that led to it. `null` when the channel has no conversation for this booking.
-             * @example 164743
+             * @example 9870001
              */
             conversationId?: string | null;
             /**
@@ -12915,7 +12915,7 @@ export interface components {
             externalThreadId?: string | null;
             /**
              * @description The inquiry this booking came from (`GET /v1/inquiries`), when the guest asked before booking. When an inquiry turns into a booking, `inquiry.updated` fires with `status: "booked"` and this reservation's id. `null` for bookings with no inquiry.
-             * @example 25173
+             * @example 987001
              */
             inquiryId?: string | null;
             /** @description Same as `ratePlan` on `GET /v1/reservations/{id}`. */
@@ -13005,7 +13005,7 @@ export interface components {
             reservationId?: number | null;
             /**
              * @description The Repull conversation id: the numeric id, as a string. Pass it as `{id}` to `GET /v1/conversations/{id}` and `GET /v1/conversations/{id}/messages`.
-             * @example 532457
+             * @example 9870004
              */
             threadId?: string;
             /**
@@ -13025,7 +13025,7 @@ export interface components {
             channel?: string;
             /**
              * @description Repull message id, as `GET /v1/conversations/{id}/messages` returns it (`id`).
-             * @example 1847801
+             * @example 987000001
              */
             messageId?: string;
             /**
@@ -13097,11 +13097,11 @@ export interface components {
              * @example 10433861
              */
             hotelId?: string | null;
-            /** @example 235970 */
+            /** @example 987603 */
             reservationId?: number | null;
             /**
              * @description The Repull conversation id (numeric, as a string), for `GET /v1/conversations/{id}`.
-             * @example 900301
+             * @example 9870006
              */
             threadId?: string;
             /**
@@ -13109,13 +13109,13 @@ export interface components {
              * @example 2648057088
              */
             externalThreadId?: string | null;
-            /** @example 23893 */
+            /** @example 98706 */
             listingId?: number | null;
             /** @example airbnb */
             channel?: string;
             /**
              * @description Repull message id, as `GET /v1/conversations/{id}/messages` returns it.
-             * @example 1854462
+             * @example 987000020
              */
             messageId?: string;
             /**
@@ -13123,7 +13123,7 @@ export interface components {
              * @example 32877308873
              */
             externalMessageId?: string | null;
-            /** @example HMJTFCEDFB */
+            /** @example HMEXAMPLE3 */
             confirmationCode?: string | null;
             /**
              * @description `channel`: sent in the channel's own app (e.g. the Airbnb app). `repull`: sent through Repull — the API, the dashboard, an automation or AI.
@@ -13173,24 +13173,24 @@ export interface components {
              * @example 10433861
              */
             hotelId?: string | null;
-            /** @example 235970 */
+            /** @example 987603 */
             reservationId?: number | null;
             /**
              * @description The Repull conversation id (numeric, as a string), for `GET /v1/conversations/{id}`.
-             * @example 900301
+             * @example 9870006
              */
             threadId?: string;
             /** @example 2648057088 */
             externalThreadId?: string | null;
-            /** @example 23893 */
+            /** @example 98706 */
             listingId?: number | null;
             /** @example airbnb */
             channel?: string;
-            /** @example 1854462 */
+            /** @example 987000020 */
             messageId?: string;
             /** @example 32877308873 */
             externalMessageId?: string | null;
-            /** @example HMJTFCEDFB */
+            /** @example HMEXAMPLE3 */
             confirmationCode?: string | null;
             from?: {
                 /** @example host */
@@ -13233,22 +13233,22 @@ export interface components {
         };
         /** @description Payload for `reservation.message.read`: the guest read the conversation up to and including `messageId`, a message from your side. Every earlier message in it was read by then too. Airbnb reports read receipts; other channels do not fire this event. */
         ReservationMessageReadPayload: {
-            /** @example 235970 */
+            /** @example 987603 */
             reservationId?: number | null;
             /**
              * @description The conversation id (`GET /v1/conversations/{id}`).
-             * @example 900301
+             * @example 9870006
              */
             threadId?: string;
             /** @example 2648057088 */
             externalThreadId?: string | null;
-            /** @example 23893 */
+            /** @example 98706 */
             listingId?: number | null;
             /** @example airbnb */
             channel?: string;
             /**
              * @description The newest message the guest has read. Its `readAt` is now set.
-             * @example 1854462
+             * @example 987000020
              */
             messageId?: string;
             /** @example 32877308873 */
@@ -13262,19 +13262,19 @@ export interface components {
         };
         /** @description Payload for `reservation.message.reaction`: someone on the conversation added or removed a reaction. Airbnb reports reactions; other channels do not fire this event. */
         ReservationMessageReactionPayload: {
-            /** @example 235970 */
+            /** @example 987603 */
             reservationId?: number | null;
-            /** @example 900301 */
+            /** @example 9870006 */
             threadId?: string;
             /** @example 2648057088 */
             externalThreadId?: string | null;
-            /** @example 23893 */
+            /** @example 98706 */
             listingId?: number | null;
             /** @example airbnb */
             channel?: string;
             /**
              * @description The message reacted to.
-             * @example 1854462
+             * @example 987000020
              */
             messageId?: string;
             /** @example 32877308873 */
@@ -13298,7 +13298,7 @@ export interface components {
         AlterationWebhookObject: {
             /**
              * @description Repull-internal alteration id (`reservation_alterations.id`).
-             * @example 4471
+             * @example 9871
              */
             id: number;
             /**
@@ -13432,15 +13432,15 @@ export interface components {
         InquiryWebhookObject: {
             /**
              * @description Repull inquiry id.
-             * @example 25173
+             * @example 987001
              */
             id: string;
             /**
              * @description Pass to `POST /v1/conversations/{id}/pre-approval` or `/special-offers`.
-             * @example 164743
+             * @example 9870001
              */
             conversationId?: string | null;
-            /** @example 23892 */
+            /** @example 98705 */
             listingId?: string | null;
             /** @example airbnb */
             channel?: string;
@@ -13590,7 +13590,7 @@ export interface components {
         };
         /** @description A money movement: a guest charge, a host payout, a refund, a tourist-tax pass-through, a resolution payout, or an adjustment that claws money back. */
         PaymentWebhookObject: {
-            /** @example 277919 */
+            /** @example 9876501 */
             id: number;
             /** @example 1 */
             customerId: number;
@@ -13767,12 +13767,12 @@ export interface components {
         AccountDisconnectedPayload: {
             /**
              * @description PriceLabs only: the workspace the revoked key belonged to, as a JSON number. Other providers do not send it — read the sub-workspace from the event's top-level `workspaceId`.
-             * @example 1204
+             * @example 87654
              */
             workspaceId?: number;
             /**
              * @description The disconnected account's `externalAccountId` — the platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id.
-             * @example 79730216
+             * @example 11110001
              */
             accountId?: string | null;
             /**
@@ -13798,7 +13798,7 @@ export interface components {
             reason?: "refresh_token_rejected" | "manual_disconnect" | "auth_expired" | "revoked_upstream";
             /** @description The listings this account holds in your workspace — the ones that stop syncing until it is reconnected. Identity only; inactive listings included. Matches `channels[].account` on `GET /v1/listings`. Empty when the account has no listings here. */
             listings?: {
-                /** @example 4118 */
+                /** @example 12345 */
                 id?: number;
                 /** @example Ocean View Villa */
                 name?: string | null;
@@ -14001,16 +14001,16 @@ export interface components {
         AirbnbAccess: {
             /**
              * @description The account that acts when none is named: the conversation's own account while connected, else the listing's owner, else a connected co-host. Null when none is connected.
-             * @example airbnb:483175841
+             * @example airbnb:11110006
              */
             defaultAccount: string | null;
             accounts: {
                 /**
                  * @description What `account` on a send takes.
-                 * @example airbnb:228981432
+                 * @example airbnb:11110005
                  */
                 account: string;
-                /** @example Team Co-Host */
+                /** @example Co-host */
                 name: string | null;
                 /** @enum {string} */
                 role: "owner" | "cohost" | "unknown";
@@ -14060,7 +14060,7 @@ export interface components {
             provider?: string;
             /**
              * @description The platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id.
-             * @example 79730216
+             * @example 11110001
              */
             externalAccountId?: string | null;
             /**
@@ -14085,7 +14085,7 @@ export interface components {
             provider?: string | null;
             /**
              * @description The platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id.
-             * @example 79730216
+             * @example 11110001
              */
             externalAccountId?: string | null;
         } | null;
@@ -15029,7 +15029,7 @@ export interface components {
              * @example 812
              */
             id: string;
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             opportunityId: string | null;
             /**
@@ -15611,12 +15611,12 @@ export interface components {
         ConversationMessageStatusChangedPayload: {
             /**
              * @description The conversation (`GET /v1/conversations/{id}`).
-             * @example 549555
+             * @example 9870005
              */
             conversationId: string;
             /**
              * @description The message, as `id` on the send response and on `GET /v1/conversations/{id}/messages`.
-             * @example 1861207
+             * @example 987000030
              */
             messageId: string;
             /**
@@ -16209,7 +16209,7 @@ export interface components {
             name?: string;
             /**
              * @description The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.
-             * @example Centre Oxford bright single room D
+             * @example Bright single room near the centre
              */
             publicName?: string | null;
             /** @example Malibu */
@@ -16373,12 +16373,12 @@ export interface components {
             confirmationCode: string | null;
             /**
              * @description The same stay on the unified reservations API: `GET /v1/reservations/{id}`. Null only while that record is still being created.
-             * @example 667929
+             * @example 987609
              */
             reservationId: string | null;
             /**
              * @description The Repull listing id (`GET /v1/listings/{id}`).
-             * @example 42343
+             * @example 98716
              */
             listingId: string | null;
             /**
@@ -16445,7 +16445,7 @@ export interface components {
             hostId?: string | null;
             /**
              * @description The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Not the same as `guestId`, which is the guest in Repull (`GET /v1/guests/{id}`). `null` when Airbnb has not given it.
-             * @example 248029928
+             * @example 22220001
              */
             guestAirbnbId?: string | null;
             guestFirstName?: string | null;
@@ -16501,19 +16501,19 @@ export interface components {
         AirbnbReservationDetail: {
             /**
              * @description The unified reservation id (same as `reservationId`).
-             * @example 667929
+             * @example 987609
              */
             id: string;
             /**
              * @description The unified reservation id: `GET /v1/reservations/{id}`.
-             * @example 667929
+             * @example 987609
              */
             reservationId: string;
-            /** @example HMAS8FEPJM */
+            /** @example HMEXAMPLE5 */
             confirmationCode: string;
             /**
              * @description The Repull listing id.
-             * @example 42343
+             * @example 98716
              */
             listingId: string;
             /** @description Airbnb's own listing id. */
@@ -16525,7 +16525,7 @@ export interface components {
             guestId?: string | null;
             /**
              * @description The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Same as `airbnb.guestAirbnbId`. `null` when Airbnb has not given it.
-             * @example 248029928
+             * @example 22220001
              */
             guestAirbnbId: string | null;
             /** @example airbnb */
@@ -16677,12 +16677,12 @@ export interface components {
             total_price?: number;
             /**
              * @description Move the reservation to this listing — a **listing transfer**. This is the **Repull** listing id (the `id` from `GET /v1/properties`), the same id every other Airbnb channel route takes; Repull verifies you own it, that it is active and connected to Airbnb, and translates it to the Airbnb listing id before sending it. Airbnb decides whether to honour the move.
-             * @example 4118
+             * @example 12345
              */
             listing_id?: number;
             /**
              * @description The transfer target as the **Airbnb** listing id, for callers who hold that instead of the Repull id. Prefer `listing_id`. Sending both is allowed only when they name the same listing.
-             * @example 18871326
+             * @example 11223345
              */
             airbnb_listing_id?: string;
             /** @description The new guest count broken down by type, for a change that involves children, infants or pets. `number_of_guests` is required inside it and must equal the top-level `number_of_guests` when both are sent. **Children need ages:** Airbnb refuses an alteration that sends `number_of_children` without `child_ages` (`422 airbnb_rejected`), so send one age per child. */
@@ -16781,12 +16781,12 @@ export interface components {
             newHostPayout?: number | null;
             /**
              * @description Repull listing id the alteration moves the reservation to — a **listing transfer**. `null` when the alteration does not change the listing, which is the usual case. Compare it with the reservation's current `listingId` to render the move. Like every id on this API it is a string.
-             * @example 4118
+             * @example 12345
              */
             newListingId?: string | null;
             /**
              * @description The same transfer target as Airbnb spells it (the Airbnb listing id). Present alongside `newListingId`; it is also the only one of the two that is set when the destination listing has not been imported into this workspace.
-             * @example 18871326
+             * @example 11223345
              */
             newAirbnbListingId?: string | null;
             /**
@@ -17258,25 +17258,25 @@ export interface components {
                 /**
                  * @description Every inactive listing the request involved. Present on `code: "listing_inactive"` (HTTP 403) — activate these ids and retry.
                  * @example [
-                 *       "4118"
+                 *       "12345"
                  *     ]
                  */
                 listing_ids?: string[];
                 /** @description The same inactive listings with their names, so you can show the user which ones to activate. Present on `code: "listing_inactive"` (HTTP 403). `name` is null only when the request did not resolve it. */
                 listings?: {
-                    /** @example 4118 */
+                    /** @example 12345 */
                     id: string;
                     /** @example Lakeview Loft */
                     name: string | null;
                 }[];
                 /**
                  * @description The single Repull listing the error is about. Present on `code: "listing_not_api_connected"` (HTTP 403).
-                 * @example 23901
+                 * @example 98707
                  */
                 listing_id?: string;
                 /**
                  * @description Airbnb's own id for that listing, so the host can find it in Airbnb. Present on `code: "listing_not_api_connected"` (HTTP 403).
-                 * @example 22616426
+                 * @example 11223344
                  */
                 airbnb_listing_id?: string;
                 /**
@@ -17554,7 +17554,7 @@ export interface components {
             airbnb: {
                 /**
                  * @description The line's id on the Airbnb ledger: the payout id for a payout, `<payoutId>:<type>:<confirmationCode>:<n>` for a line.
-                 * @example M-HQLLNSWKUWK7R:reservation:HMRQ8FC4YN:1
+                 * @example M-HQLLNSWKUWK7R:reservation:HMEXAMPLE4:1
                  */
                 transactionId?: string;
                 accountName?: string | null;
@@ -17719,7 +17719,7 @@ export interface components {
         AirbnbTransaction: {
             /**
              * @description Stable id. A Payout row: Airbnb's payout id. A settled line: `<payoutId>:<type>:<confirmationCode>:<n>`. An upcoming line: `upcoming:<accountId>:<type>:<confirmationCode>:<date>:<n>`. Identical on every refresh; upsert on it.
-             * @example M-HQLLNSWKUWK7R:reservation:HMRQ8FC4YN:1
+             * @example M-HQLLNSWKUWK7R:reservation:HMEXAMPLE4:1
              */
             transactionId: string;
             /**
@@ -17785,7 +17785,7 @@ export interface components {
                 /** @description On the Payout row only: the amount paid out. Its lines sum to it. When the payout also paid lines on listings inactive in Repull (not served), the sum of the lines served, not the bank transfer. */
                 paidOutAmount: number | null;
             };
-            /** @example HMRQ8FC4YN */
+            /** @example HMEXAMPLE4 */
             confirmationCode?: string | null;
             /** @description Repull reservation id when the confirmation code matches a reservation in this workspace; `null` when it does not (explicitly unlinked). */
             reservationId?: string | null;
@@ -17823,7 +17823,7 @@ export interface components {
         Transaction: {
             /**
              * @description Stable id of the transaction. Upsert on it. Airbnb rows: `c<workspace>:<the line's Airbnb ledger id>` (the ledger id alone is `details.airbnb.transactionId`); Expedia rows: `expedia:<property id>:payment:<id>` / `…:invoice:<number>`.
-             * @example booking_payout_5463377687_bank_transfer
+             * @example booking_payout_1234567890_bank_transfer
              */
             transactionId: string | null;
             /**
@@ -17904,7 +17904,7 @@ export interface components {
                  */
                 statementUnavailableReason?: "covers_inactive_listings" | null;
             };
-            /** @example 5463377687 */
+            /** @example 1234567890 */
             confirmationCode?: string | null;
             /**
              * @description The Repull reservation id, when the reservation is in the workspace. A string, like every id in API responses.
@@ -17913,7 +17913,7 @@ export interface components {
             reservationId?: string | null;
             /**
              * @description The Repull listing id. A string, like every id in API responses. The channel's own listing id is in `details` (e.g. `details.airbnb.airbnbListingId`).
-             * @example 4118
+             * @example 12345
              */
             listingId?: string | null;
             /**
@@ -18037,7 +18037,7 @@ export interface components {
             resolutionId: string;
             /**
              * @description Airbnb confirmation code of the reservation the case is on.
-             * @example HMZKMYCBC5
+             * @example HMEXAMPLE6
              */
             confirmationCode?: string | null;
             /** @description Repull's internal reservation id, when the reservation is in this workspace. */
@@ -18077,7 +18077,7 @@ export interface components {
         AirbnbConnectionHost: {
             /**
              * @description Upstream Airbnb user id.
-             * @example 719854265
+             * @example 11110003
              */
             airbnbUserId: string;
             /**
@@ -18572,7 +18572,7 @@ export interface components {
             outcome: "opened" | "refused" | "not_needed" | "listing_inactive" | "no_listing" | "failed";
             /** @description Booking.com's status for the property before anything was sent, e.g. `XML: Ready to open`, when it was read. */
             bookingStatus: string | null;
-            /** @description Booking.com's own reasons it will not open the property, e.g. "Room 1554900501 does not have kitchen or kitchenette". Empty unless `outcome` is `refused`. */
+            /** @description Booking.com's own reasons it will not open the property, e.g. "Room 1234000701 does not have kitchen or kitchenette". Empty unless `outcome` is `refused`. */
             blockers: string[];
         };
         ListingStatusBatchRequest: {
@@ -18864,7 +18864,7 @@ export interface components {
             vrbo?: {
                 /**
                  * @description Vrbo's internal "Property name" — hosts see it, guests never do. Without it Vrbo gets the listing `title`.
-                 * @example 202 Creekside
+                 * @example 101 Lakeview
                  */
                 propertyName?: string | null;
                 /** @description The Vrbo description, when it differs from the listing's own `description` (at least 200 characters; a paragraph naming another platform is left out, as Vrbo refuses it). Without it Vrbo gets `description`, then the summary sections. `policies.houseRules` follows it under HOUSE RULES unless it already contains them. */
@@ -19284,9 +19284,9 @@ export interface components {
              * @enum {boolean}
              */
             countsFinal: false;
-            /** @example An import is still running for Airbnb account 477790856 (started 17 minutes ago; listings, reservations, conversations still importing). Lists, totals and counts in this response are not final: items that have not been imported yet are missing, not absent. Read again once the import completes. */
+            /** @example An import is still running for Airbnb account 11110007 (started 17 minutes ago; listings, reservations, conversations still importing). Lists, totals and counts in this response are not final: items that have not been imported yet are missing, not absent. Read again once the import completes. */
             message: string;
-            /** @example Follow it on GET /v1/connections/airbnb:477790856/imports or wait for the account.import.completed webhook, then read again. Most accounts finish in 5 to 15 minutes; accounts with hundreds of listings can take an hour or more. */
+            /** @example Follow it on GET /v1/connections/airbnb:11110007/imports or wait for the account.import.completed webhook, then read again. Most accounts finish in 5 to 15 minutes; accounts with hundreds of listings can take an hour or more. */
             fix: string;
             /**
              * Format: uri
@@ -19302,7 +19302,7 @@ export interface components {
                 importId: string;
                 /**
                  * @description The `{id}` of `GET /v1/connections/{id}/imports`: `{provider}:{accountId}`.
-                 * @example airbnb:477790856
+                 * @example airbnb:11110007
                  */
                 connection: string;
                 /** @example airbnb */
@@ -19312,7 +19312,7 @@ export interface components {
                  * @example Airbnb
                  */
                 channel: string;
-                /** @example 477790856 */
+                /** @example 11110007 */
                 accountId: string;
                 /** @enum {string} */
                 trigger: "connect" | "mapping" | "reconnect";
@@ -19613,7 +19613,7 @@ export interface components {
             since?: string | null;
             /**
              * @description The listing's id on the channel — Airbnb listing id, Booking.com room/property id, VRBO listing number.
-             * @example 5121372
+             * @example 3210001
              */
             platformId?: string | null;
             /**
@@ -19917,7 +19917,7 @@ export interface components {
             hotel?: {
                 /**
                  * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property (listings Airbnb grouped by host and address).
-                 * @example booking:255832
+                 * @example booking:987608
                  */
                 id?: string;
                 name?: string | null;
@@ -19949,19 +19949,19 @@ export interface components {
             name?: string;
             /**
              * @description The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.
-             * @example Centre Oxford bright single room D
+             * @example Bright single room near the centre
              */
             publicName?: string | null;
             /** @description The listing's postal address, unit included. Each part is read from the listing first, then from the connected channels (Airbnb, Vrbo, Booking.com). On an inactive row only `city` is present. */
             address?: {
                 /**
                  * @description Street line as stored on the listing. Kept for existing integrations; same value as `line1` unless the listing has no street of its own.
-                 * @example 2700 Northwest 2nd Avenue
+                 * @example 123 Example Street
                  */
                 street?: string | null;
                 /**
                  * @description Street address: number and street.
-                 * @example 2700 Northwest 2nd Avenue
+                 * @example 123 Example Street
                  */
                 line1?: string | null;
                 /**
@@ -19978,7 +19978,7 @@ export interface components {
                 state?: string | null;
                 /**
                  * @description Postal or ZIP code.
-                 * @example 33127
+                 * @example 33101
                  */
                 postalCode?: string | null;
                 /**
@@ -20295,14 +20295,14 @@ export interface components {
         RatePlan: {
             /**
              * @description Channel and channel id. The same value as `financials.ratePlan.id` on reservations.
-             * @example booking:70596571
+             * @example booking:30000003
              */
             id?: string;
             /** @enum {string} */
             channel?: "booking" | "expedia";
             /**
              * @description The id on the channel (Booking.com: the `rateId` of availability writes).
-             * @example 70596571
+             * @example 30000003
              */
             channelRatePlanId?: string;
             name?: string | null;
@@ -20654,7 +20654,7 @@ export interface components {
              * @example f7d9c2a4-5b1e-4f0a-9c3d-2e8b6a1f4d70
              */
             id: string;
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             /** @example 1234567890123456789 */
             airbnbListingId: string;
@@ -20708,7 +20708,7 @@ export interface components {
         AirbnbOptimizeHold: {
             /** @example 812 */
             id: string;
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             opportunityId: string | null;
             /** @enum {string} */
@@ -20742,7 +20742,7 @@ export interface components {
         };
         AirbnbOptimizeListingResponse: {
             data?: {
-                /** @example 4118 */
+                /** @example 12345 */
                 listingId: string;
                 /** @example 1234567890123456789 */
                 airbnbListingId: string | null;
@@ -20771,7 +20771,7 @@ export interface components {
             exclusions?: components["schemas"]["AirbnbOptimizePeriod"][];
         };
         AirbnbOptimizeDecisionResult: {
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             opportunityId: string;
             activated: boolean;
@@ -20794,7 +20794,7 @@ export interface components {
         };
         AirbnbOptimizeWorkspaceResponse: {
             data?: {
-                /** @example 4118 */
+                /** @example 12345 */
                 listingId: string;
                 listingName: string | null;
                 airbnbListingId: string;
@@ -20807,7 +20807,7 @@ export interface components {
             /** @description `true` to opt every item in, `false` to opt every item out. */
             activated: boolean;
             items: {
-                /** @example 4118 */
+                /** @example 12345 */
                 listingId: number;
                 opportunityId: string;
                 exclusions?: components["schemas"]["AirbnbOptimizePeriod"][];
@@ -20864,7 +20864,7 @@ export interface components {
             message: string;
         };
         AirbnbSeamlessEntry: {
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             /** @example 1234567890123456789 */
             airbnbListingId: string | null;
@@ -20962,7 +20962,7 @@ export interface components {
             errors?: string[];
         };
         PromotionBulkRequest: {
-            /** @description Repull listing ids. The ids as reads return them (strings such as `"4118"`) are accepted too. */
+            /** @description Repull listing ids. The ids as reads return them (strings such as `"12345"`) are accepted too. */
             listingIds: number[];
             /**
              * @description `update`: change each listing’s running promotion of that channel and type — with `changes` (the fields of `PATCH /v1/listings/{id}/promotions/{promotionId}`, e.g. a Booking.com deal’s `discountPercent` or `rules`), or with `blackoutDates` (Airbnb top-rated guests or mobile-only). Expedia: `add` creates the promotion once per Expedia property (it belongs to the property) and answers it for each of that property’s listings; `remove` pauses the property’s running promotions of that type and audience.
@@ -21100,7 +21100,7 @@ export interface components {
         };
         /** @description A single (listingId, dates) pair in a bulk pricing request. The action in the parent request body applies to every date in `dates` for this listing. */
         BulkPricingItem: {
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: string;
             /**
              * @example [
@@ -21616,7 +21616,7 @@ export interface components {
         BookingHostProfile: {
             /**
              * @description Repull listing id echoed back.
-             * @example 30084
+             * @example 98708
              */
             listingId?: string;
             /**
@@ -21900,7 +21900,7 @@ export interface components {
         BookingRoomSettingsResponse: {
             /** @example 17319836 */
             hotelId?: string;
-            /** @example 30084 */
+            /** @example 98708 */
             listingId?: string;
             /** @example 1731983601 */
             roomId?: string;
@@ -21943,7 +21943,7 @@ export interface components {
         BookingPropertyRenameResponse: {
             /** @example 17319836 */
             hotelId?: string;
-            /** @example 30084 */
+            /** @example 98708 */
             listingId?: string;
             /**
              * @description The name Booking.com holds now, read back.
@@ -22058,11 +22058,11 @@ export interface components {
          * @description Body for `PUT /v1/channels/booking/availability`. `type` selects which of Booking.com's writes to perform. Date ranges are inclusive at both ends everywhere in this body.
          * @example {
          *       "type": "derived-pricing",
-         *       "property_id": "17610853",
+         *       "property_id": "12340003",
          *       "updates": [
          *         {
-         *           "roomId": "1761085301",
-         *           "rateId": "70596570",
+         *           "roomId": "1234000301",
+         *           "rateId": "30000002",
          *           "leadingOccupancy": 3,
          *           "occupancies": [
          *             {
@@ -22118,12 +22118,12 @@ export interface components {
         BookingDerivedPricingUpdate: {
             /**
              * @description Booking.com room id.
-             * @example 1761085301
+             * @example 1234000301
              */
             roomId: string;
             /**
              * @description Booking.com rate-plan id. Its `pricingType` must be `RLO` or `OBP`.
-             * @example 70596570
+             * @example 30000002
              */
             rateId: string;
             /**
@@ -22572,7 +22572,7 @@ export interface components {
         ReservationCreateRequest: {
             /**
              * @description Internal Repull property id — see `GET /v1/properties`. Required unless `units` is sent (then optional, and one of its lines).
-             * @example 4118
+             * @example 12345
              */
             listingId?: number;
             /** @description Several units (rooms) in ONE booking, all in one property — where `capabilities.reservations.multiUnit` is true. Each line is a listing (room type), how many units of it, and the guests in EACH of those units; a line with `unitId` books that one unit. Every unit becomes its own reservation (`reservations` in the response). Changing or cancelling one unit of such a booking is done in the PMS (`409 pms_group_booking`). */
@@ -22659,7 +22659,7 @@ export interface components {
         ReservationUnitLine: {
             /**
              * @description The listing (room type).
-             * @example 30908
+             * @example 98709
              */
             listingId: number;
             /**
@@ -22687,12 +22687,12 @@ export interface components {
         ReservationCreateResponse: {
             /**
              * @description Pass to `GET /v1/reservations/{id}` for the full record. A string, like every id in API responses.
-             * @example 215708
+             * @example 987605
              */
             id?: string;
             /** @example DIR-8H2K4N */
             confirmationCode?: string;
-            /** @example 4118 */
+            /** @example 12345 */
             listingId?: string;
             /** @example direct */
             platform?: string;
@@ -22717,11 +22717,11 @@ export interface components {
             } | null;
             /** @description Multi-unit bookings (`units`): every unit of the booking, each its own reservation — the first is the one described above. `pms.reservationId` is the one booking in the PMS. */
             reservations?: {
-                /** @example 215709 */
+                /** @example 987606 */
                 id?: string | null;
-                /** @example CB3279855914878-2 */
+                /** @example CB1234567890123-2 */
                 confirmationCode?: string | null;
-                /** @example 30909 */
+                /** @example 98710 */
                 listingId?: string | null;
                 /** @example confirmed */
                 status?: string | null;
@@ -22753,7 +22753,7 @@ export interface components {
             guestCount?: number;
             /**
              * @description Move the reservation to another property in this workspace. Combined with dates, it is applied as ONE move so the access code is re-issued once.
-             * @example 4119
+             * @example 98701
              */
             listingId?: number;
             /**
@@ -22861,7 +22861,7 @@ export interface components {
             message?: string;
         };
         ReservationQuoteRequest: {
-            /** @example 4118 */
+            /** @example 12345 */
             listingId: number;
             /**
              * Format: date
@@ -22890,7 +22890,7 @@ export interface components {
             unitId?: string;
         };
         ReservationQuoteResponse: {
-            /** @example 4118 */
+            /** @example 12345 */
             listingId?: string;
             /**
              * @description The PMS that priced it.
@@ -23023,7 +23023,7 @@ export interface components {
             endDate?: string;
             reason?: string | null;
             units?: {
-                /** @example 30908 */
+                /** @example 98709 */
                 listingId?: string;
                 /** @example 679314-2 */
                 unitId?: string;
@@ -23063,7 +23063,7 @@ export interface components {
              */
             endDate: string;
             units: {
-                /** @example 30908 */
+                /** @example 98709 */
                 listingId: number;
                 /** @example 679314-2 */
                 unitId: string;
@@ -23109,7 +23109,7 @@ export interface components {
             releaseDate?: string | null;
             /** @description Per listing (room type) and night. */
             units?: {
-                /** @example 30908 */
+                /** @example 98709 */
                 listingId?: string | null;
                 /** Format: date */
                 date?: string;
@@ -23146,7 +23146,7 @@ export interface components {
              */
             endDate: string;
             units: {
-                /** @example 30908 */
+                /** @example 98709 */
                 listingId: number;
                 /** @example 5 */
                 quantity: number;
@@ -23359,7 +23359,7 @@ export interface components {
             channel?: string;
             /**
              * @description Airbnb conversations: send as exactly this connected account — the listing's owner or one of its co-hosts — e.g. your team co-host. Never swapped for another account: if it is disconnected or not on the listing, nothing is sent and the error says why. Omit it and the conversation's own account sends while it is connected, otherwise the listing's owner, otherwise a connected co-host. Connected accounts are on `GET /v1/connect`.
-             * @example airbnb:483175841
+             * @example airbnb:11110006
              */
             account?: string;
             /** @description Files to send. See the per-channel table above. On a conversation a connected PMS relays, files go through the PMS — `422 pms_write_unsupported` when its API cannot send them (`capabilities.pms.conversations.attachments` on `GET /v1/connect/{provider}`). */
@@ -23438,7 +23438,7 @@ export interface components {
             dates: string[];
             /**
              * @description `booking:<id>` (or the bare Booking.com id) or `expedia:<id>`: a `ratePlanId` from `rates[]` on `GET /v1/availability/{propertyId}?source=channel`, or an `id` from `GET /v1/listings/{id}/rate-plans`.
-             * @example booking:69881241
+             * @example booking:30000004
              */
             ratePlanId: string;
             /** @description Optional. A rate-plan write reaches the plan's channel only. */
@@ -25491,7 +25491,7 @@ export interface components {
          *     **Watermark.** The bound is inclusive (`updatedAt >= value`), so the last row of the final page is the watermark for the next poll — re-polling with it re-emits that row. Delivery is at-least-once; upsert by `id`.
          */
         UpdatedSince: string;
-        /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+        /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
         Account: string;
         /** @description First-class alias for cursor-based pagination. Mutually exclusive with `cursor` — passing both returns 422. Accepts integers in `[0, 10000]`; deeper walks must use `cursor` (constant per-page cost). The response always includes `pagination.nextCursor` so consumers can switch from offset → cursor mid-walk for deep pagination without re-keying. */
         Offset: number;
@@ -25530,7 +25530,7 @@ export interface operations {
     list_properties: {
         parameters: {
             query?: {
-                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
                 account?: components["parameters"]["Account"];
                 /** @description Page size (max 100). Requests over the cap return 422. */
                 limit?: number;
@@ -25786,7 +25786,7 @@ export interface operations {
     list_reservations: {
         parameters: {
             query?: {
-                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
                 account?: components["parameters"]["Account"];
                 /** @description Page size (max 100). Requests over the cap return 422. */
                 limit?: number;
@@ -26293,7 +26293,7 @@ export interface operations {
     listConversations: {
         parameters: {
             query?: {
-                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
                 account?: components["parameters"]["Account"];
                 /** @description Opaque cursor returned in the previous response's `pagination.nextCursor`. Omit to fetch the first page. */
                 cursor?: string;
@@ -26470,7 +26470,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description `listing_inactive` — the conversation belongs to an inactive listing, so nothing was sent. The error names the listing. `connection_reauth_required` — no connected account can send on this conversation (`reconnectRequired: true`); nothing was sent and the text was not refused. On Airbnb the message names each account on the listing — owner and co-hosts — and its state (e.g. `Team Co-Host (228981432), co-host, was disconnected on 2026-09-30`). Connect one of them via `POST /v1/connect/{provider}`, or send as another connected account with `account`, then send again. */
+            /** @description `listing_inactive` — the conversation belongs to an inactive listing, so nothing was sent. The error names the listing. `connection_reauth_required` — no connected account can send on this conversation (`reconnectRequired: true`); nothing was sent and the text was not refused. On Airbnb the message names each account on the listing — owner and co-hosts — and its state (e.g. `Co-host (11110005), co-host, was disconnected on 2026-09-30`). Connect one of them via `POST /v1/connect/{provider}`, or send as another connected account with `account`, then send again. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26520,7 +26520,7 @@ export interface operations {
     listReviews: {
         parameters: {
             query?: {
-                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
                 account?: components["parameters"]["Account"];
                 /** @description Opaque cursor returned in the previous response's `pagination.nextCursor`. */
                 cursor?: string;
@@ -29051,7 +29051,7 @@ export interface operations {
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
             path: {
-                /** @description Airbnb confirmation code, e.g. `HM9J2MFR3W`. */
+                /** @description Airbnb confirmation code, e.g. `HMEXAMPLE2`. */
                 code: string;
             };
             cookie?: never;
@@ -30078,7 +30078,7 @@ export interface operations {
                         data: ({
                             /**
                              * @description Repull's id for the listing's Airbnb connection.
-                             * @example 4071
+                             * @example 98799
                              */
                             listingAirbnbId: string;
                             /**
@@ -30795,7 +30795,7 @@ export interface operations {
                     block_instant_booking?: boolean;
                     /**
                      * @description Offer only (required): the AIRBNB listing id, as a string.
-                     * @example 955656266214757921
+                     * @example 1234567890123456004
                      */
                     listing_id?: string;
                     /**
@@ -33283,7 +33283,7 @@ export interface operations {
                             } | null;
                             /** @description Only with `?include=listings`: each billable listing and the rooms it counts for. A sub-workspace sees its own listings; the plan owner sees every listing on the plan. */
                             byListing?: {
-                                /** @example 34488 */
+                                /** @example 98712 */
                                 listingId?: string;
                                 name?: string | null;
                                 /** @example 4 */
@@ -34790,7 +34790,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "conversationId": "164743",
+                     *       "conversationId": "9870001",
                      *       "channel": "airbnb",
                      *       "status": "pre_approved",
                      *       "blockInstantBooking": false,
@@ -34799,7 +34799,7 @@ export interface operations {
                      *     }
                      */
                     "application/json": {
-                        /** @example 164743 */
+                        /** @example 9870001 */
                         conversationId: string;
                         /**
                          * @example airbnb
@@ -34906,13 +34906,13 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "conversationId": "166599",
+                     *       "conversationId": "9870003",
                      *       "channel": "vrbo",
                      *       "status": "withdrawn"
                      *     }
                      */
                     "application/json": {
-                        /** @example 166599 */
+                        /** @example 9870003 */
                         conversationId: string;
                         /** @example vrbo */
                         channel: string | null;
@@ -35002,7 +35002,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * @description Repull listing id to offer. Defaults to the listing the conversation is about.
-                     * @example 23892
+                     * @example 98705
                      */
                     listingId?: number;
                     /**
@@ -35063,11 +35063,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "1459920384",
-                     *       "conversationId": "164743",
+                     *       "conversationId": "9870001",
                      *       "channel": "airbnb",
                      *       "status": "active",
-                     *       "listingId": "23892",
-                     *       "airbnbListingId": "955656266214757921",
+                     *       "listingId": "98705",
+                     *       "airbnbListingId": "1234567890123456004",
                      *       "checkIn": "2026-10-01",
                      *       "checkOut": "2026-10-05",
                      *       "nights": 4,
@@ -35098,7 +35098,7 @@ export interface operations {
                         id: string | null;
                         /**
                          * @description Repull conversation id the offer was sent on.
-                         * @example 164743
+                         * @example 9870001
                          */
                         conversationId: string;
                         /**
@@ -35114,12 +35114,12 @@ export interface operations {
                         status: string | null;
                         /**
                          * @description Repull listing id, when known.
-                         * @example 23892
+                         * @example 98705
                          */
                         listingId?: string | null;
                         /**
                          * @description Airbnb listing id the offer is for (a string — it exceeds 2^53).
-                         * @example 955656266214757921
+                         * @example 1234567890123456004
                          */
                         airbnbListingId?: string | null;
                         /**
@@ -35292,7 +35292,7 @@ export interface operations {
                         id: string | null;
                         /**
                          * @description Repull conversation id the offer was sent on.
-                         * @example 164743
+                         * @example 9870001
                          */
                         conversationId: string;
                         /**
@@ -35308,12 +35308,12 @@ export interface operations {
                         status: string | null;
                         /**
                          * @description Repull listing id, when known.
-                         * @example 23892
+                         * @example 98705
                          */
                         listingId?: string | null;
                         /**
                          * @description Airbnb listing id the offer is for (a string — it exceeds 2^53).
-                         * @example 955656266214757921
+                         * @example 1234567890123456004
                          */
                         airbnbListingId?: string | null;
                         /**
@@ -35472,7 +35472,7 @@ export interface operations {
                     "application/json": {
                         /** @example 1459920384 */
                         id: string;
-                        /** @example 164743 */
+                        /** @example 9870001 */
                         conversationId: string;
                         /**
                          * @example airbnb
@@ -35584,15 +35584,15 @@ export interface operations {
                         data: {
                             /**
                              * @description Repull inquiry id.
-                             * @example 25173
+                             * @example 987001
                              */
                             id: string;
                             /**
                              * @description Repull conversation id — pass it to `POST /v1/conversations/{id}/pre-approval` or `/special-offers`.
-                             * @example 164743
+                             * @example 9870001
                              */
                             conversationId: string | null;
-                            /** @example 23892 */
+                            /** @example 98705 */
                             listingId: string | null;
                             /** @example airbnb */
                             channel: string;
@@ -35615,10 +35615,10 @@ export interface operations {
                             guest: {
                                 /**
                                  * @description Repull guest id.
-                                 * @example 365763
+                                 * @example 9876543
                                  */
                                 id?: string | null;
-                                /** @example Ximena */
+                                /** @example Ada */
                                 firstName?: string | null;
                                 /** @description Airbnb inquiries only: the guest's Airbnb reputation (reviews from hosts, verified, joined). Airbnb gives it on a guest's reservations, not on inquiries, so it is known only for a guest who has booked or requested one of your listings before; otherwise `null`. Absent on other channels. */
                                 reputation?: components["schemas"]["GuestReputation"] | null;
@@ -35697,8 +35697,8 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "reservationId": "236354",
-                     *       "confirmationCode": "HM9J2MFR3W",
+                     *       "reservationId": "987601",
+                     *       "confirmationCode": "HMEXAMPLE2",
                      *       "channel": "airbnb",
                      *       "action": "accept",
                      *       "status": "accepted",
@@ -35706,9 +35706,9 @@ export interface operations {
                      *     }
                      */
                     "application/json": {
-                        /** @example 236354 */
+                        /** @example 987601 */
                         reservationId: string;
-                        /** @example HM9J2MFR3W */
+                        /** @example HMEXAMPLE2 */
                         confirmationCode: string;
                         /**
                          * @description The channel the request came from: `airbnb`, `vrbo` or `booking` (Booking.com) when it was answered on the channel. A request relayed by a PMS (`pms` is set) carries the channel that PMS reported for it, which can be any reservation `platform` value.
@@ -35860,8 +35860,8 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "reservationId": "236354",
-                     *       "confirmationCode": "HM9J2MFR3W",
+                     *       "reservationId": "987601",
+                     *       "confirmationCode": "HMEXAMPLE2",
                      *       "channel": "airbnb",
                      *       "action": "decline",
                      *       "status": "declined",
@@ -35869,9 +35869,9 @@ export interface operations {
                      *     }
                      */
                     "application/json": {
-                        /** @example 236354 */
+                        /** @example 987601 */
                         reservationId: string;
-                        /** @example HM9J2MFR3W */
+                        /** @example HMEXAMPLE2 */
                         confirmationCode: string;
                         /**
                          * @description The channel the request came from: `airbnb`, `vrbo` or `booking` (Booking.com) when it was answered on the channel. A request relayed by a PMS (`pms` is set) carries the channel that PMS reported for it, which can be any reservation `platform` value.
@@ -37117,7 +37117,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "current",
-                     *       "conversationId": "166599",
+                     *       "conversationId": "9870003",
                      *       "channel": "vrbo",
                      *       "status": "preview",
                      *       "listingId": null,
@@ -37171,7 +37171,7 @@ export interface operations {
                         id: string | null;
                         /**
                          * @description Repull conversation id the offer was sent on.
-                         * @example 164743
+                         * @example 9870001
                          */
                         conversationId: string;
                         /**
@@ -37187,12 +37187,12 @@ export interface operations {
                         status: string | null;
                         /**
                          * @description Repull listing id, when known.
-                         * @example 23892
+                         * @example 98705
                          */
                         listingId?: string | null;
                         /**
                          * @description Airbnb listing id the offer is for (a string — it exceeds 2^53).
-                         * @example 955656266214757921
+                         * @example 1234567890123456004
                          */
                         airbnbListingId?: string | null;
                         /**
@@ -37345,11 +37345,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "listingId": "6199",
+                     *       "listingId": "98704",
                      *       "channels": [
                      *         {
                      *           "channel": "airbnb",
-                     *           "platformId": "1608268807524171722",
+                     *           "platformId": "1234567890123456002",
                      *           "syncEnabled": true,
                      *           "status": "in_sync",
                      *           "lastSyncAt": "2026-09-28T16:47:02.000Z",
@@ -37358,7 +37358,7 @@ export interface operations {
                      *         },
                      *         {
                      *           "channel": "vrbo",
-                     *           "platformId": "5121372",
+                     *           "platformId": "3210001",
                      *           "syncEnabled": true,
                      *           "status": "problems",
                      *           "lastSyncAt": "2026-09-28T16:47:02.000Z",
@@ -37391,14 +37391,14 @@ export interface operations {
                      *     }
                      */
                     "application/json": {
-                        /** @example 6199 */
+                        /** @example 98704 */
                         listingId: string;
                         channels: {
                             /** @example vrbo */
                             channel: string;
                             /**
                              * @description The listing's id on the channel.
-                             * @example 5121372
+                             * @example 3210001
                              */
                             platformId: string | null;
                             /** @description Calendar pushes to this channel are on. */
@@ -38414,7 +38414,7 @@ export interface operations {
                         data?: {
                             /**
                              * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
-                             * @example 30910
+                             * @example 98711
                              */
                             id?: string;
                             name?: string | null;
@@ -38436,7 +38436,7 @@ export interface operations {
                             status?: string | null;
                             /**
                              * @description Airbnb properties: the Airbnb account that owns it. Null otherwise.
-                             * @example 22756813
+                             * @example 11110002
                              */
                             hostId?: string | null;
                         }[];
@@ -38457,8 +38457,8 @@ export interface operations {
             header?: never;
             path: {
                 /**
-                 * @description A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`30910`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
-                 * @example booking:255832
+                 * @description A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`98711`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
+                 * @example booking:987608
                  */
                 id: string;
             };
@@ -38475,7 +38475,7 @@ export interface operations {
                     "application/json": {
                         /**
                          * @description A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.
-                         * @example 30910
+                         * @example 98711
                          */
                         id?: string;
                         name?: string | null;
@@ -40376,7 +40376,7 @@ export interface operations {
     get_reservation_summary: {
         parameters: {
             query: {
-                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
+                /** @description Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page. */
                 account?: components["parameters"]["Account"];
                 /** @description First day of the period. */
                 from: string;
@@ -40434,7 +40434,7 @@ export interface operations {
                             month?: string;
                             /**
                              * @description Present when grouped by `listing`.
-                             * @example 4011
+                             * @example 98703
                              */
                             listingId?: string;
                             /**
@@ -40518,7 +40518,7 @@ export interface operations {
                             month?: string;
                             /**
                              * @description Present when grouped by `listing`.
-                             * @example 4011
+                             * @example 98703
                              */
                             listingId?: string;
                             /**
@@ -51305,8 +51305,8 @@ export interface operations {
                     /**
                      * @description Only these listings of the workspace (`GET /v1/properties`). Omit for every listing, new ones included.
                      * @example [
-                     *       "4118",
-                     *       "4119"
+                     *       "12345",
+                     *       "98701"
                      *     ]
                      */
                     listingIds?: string[];
@@ -51404,7 +51404,7 @@ export interface operations {
                         data?: {
                             /**
                              * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
-                             * @example 2210
+                             * @example 87655
                              */
                             workspaceId?: string;
                             /** @example Acme Rentals (demo sandbox) */
@@ -51457,7 +51457,7 @@ export interface operations {
                         data?: {
                             /**
                              * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
-                             * @example 2210
+                             * @example 87655
                              */
                             workspaceId?: string;
                             /** @example Acme Rentals (demo sandbox) */
@@ -51498,7 +51498,7 @@ export interface operations {
                         data?: {
                             /**
                              * @description Send it as `X-Workspace-Id` with your own API key to read the sandbox.
-                             * @example 2210
+                             * @example 87655
                              */
                             workspaceId?: string;
                             /** @example Acme Rentals (demo sandbox) */
@@ -59128,9 +59128,9 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "236400",
+                     *       "id": "987602",
                      *       "confirmationCode": "4312338472",
-                     *       "listingId": "4118",
+                     *       "listingId": "12345",
                      *       "channel": "booking",
                      *       "action": "guest_misconduct",
                      *       "status": "reported",
@@ -59145,12 +59145,12 @@ export interface operations {
                     "application/json": {
                         /**
                          * @description The Repull reservation id.
-                         * @example 236400
+                         * @example 987602
                          */
                         id: string;
                         /** @example 4312338472 */
                         confirmationCode: string | null;
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId: string | null;
                         /**
                          * @description The channel the report went to.
@@ -59347,9 +59347,9 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "236400",
+                     *       "id": "987602",
                      *       "confirmationCode": "4312338472",
-                     *       "listingId": "4118",
+                     *       "listingId": "12345",
                      *       "channel": "booking",
                      *       "action": "invalid_card",
                      *       "status": "reported",
@@ -59364,12 +59364,12 @@ export interface operations {
                     "application/json": {
                         /**
                          * @description The Repull reservation id.
-                         * @example 236400
+                         * @example 987602
                          */
                         id: string;
                         /** @example 4312338472 */
                         confirmationCode: string | null;
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId: string | null;
                         /**
                          * @description The channel the report went to.
@@ -59569,9 +59569,9 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "236400",
+                     *       "id": "987602",
                      *       "confirmationCode": "4312338472",
-                     *       "listingId": "4118",
+                     *       "listingId": "12345",
                      *       "channel": "booking",
                      *       "action": "no_show",
                      *       "status": "reported",
@@ -59592,12 +59592,12 @@ export interface operations {
                     "application/json": {
                         /**
                          * @description The Repull reservation id.
-                         * @example 236400
+                         * @example 987602
                          */
                         id: string;
                         /** @example 4312338472 */
                         confirmationCode: string | null;
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId: string | null;
                         /**
                          * @description The channel the report went to.
@@ -59769,7 +59769,7 @@ export interface operations {
                      * @example {
                      *       "propertyId": "1516536547027629608",
                      *       "hotelId": "airbnb:1516536547027629608",
-                     *       "hostId": "22756813",
+                     *       "hostId": "11110002",
                      *       "type": "BNB",
                      *       "status": "published",
                      *       "name": "Casa Mar",
@@ -59778,20 +59778,20 @@ export interface operations {
                      *       "unitsUsed": 3,
                      *       "rooms": [
                      *         {
-                     *           "listingId": "41821",
-                     *           "airbnbListingId": "1267364504597270840",
+                     *           "listingId": "98714",
+                     *           "airbnbListingId": "1234567890123450840",
                      *           "name": "Garden room",
                      *           "createdInProperty": false
                      *         },
                      *         {
-                     *           "listingId": "41822",
-                     *           "airbnbListingId": "1267364504597270841",
+                     *           "listingId": "98715",
+                     *           "airbnbListingId": "1234567890123450841",
                      *           "name": "Sea room",
                      *           "createdInProperty": true
                      *         },
                      *         {
                      *           "listingId": null,
-                     *           "airbnbListingId": "1267364504597270842",
+                     *           "airbnbListingId": "1234567890123450842",
                      *           "name": "Attic room",
                      *           "createdInProperty": null
                      *         }
@@ -59868,7 +59868,7 @@ export interface operations {
                         propertyId?: string;
                         /** @example airbnb:1516536547027629608 */
                         hotelId?: string;
-                        /** @example 22756813 */
+                        /** @example 11110002 */
                         hostId?: string;
                         /** @example BNB */
                         type?: string | null;
@@ -60133,7 +60133,7 @@ export interface operations {
                      *       "property": {
                      *         "propertyId": "1516536547027629608",
                      *         "hotelId": "airbnb:1516536547027629608",
-                     *         "hostId": "22756813",
+                     *         "hostId": "11110002",
                      *         "type": "BNB",
                      *         "status": "published",
                      *         "name": "Casa Mar",
@@ -60142,20 +60142,20 @@ export interface operations {
                      *         "unitsUsed": 3,
                      *         "rooms": [
                      *           {
-                     *             "listingId": "41821",
-                     *             "airbnbListingId": "1267364504597270840",
+                     *             "listingId": "98714",
+                     *             "airbnbListingId": "1234567890123450840",
                      *             "name": "Garden room",
                      *             "createdInProperty": false
                      *           },
                      *           {
-                     *             "listingId": "41822",
-                     *             "airbnbListingId": "1267364504597270841",
+                     *             "listingId": "98715",
+                     *             "airbnbListingId": "1234567890123450841",
                      *             "name": "Sea room",
                      *             "createdInProperty": true
                      *           },
                      *           {
                      *             "listingId": null,
-                     *             "airbnbListingId": "1267364504597270842",
+                     *             "airbnbListingId": "1234567890123450842",
                      *             "name": "Attic room",
                      *             "createdInProperty": null
                      *           }
@@ -60243,7 +60243,7 @@ export interface operations {
                             propertyId?: string;
                             /** @example airbnb:1516536547027629608 */
                             hotelId?: string;
-                            /** @example 22756813 */
+                            /** @example 11110002 */
                             hostId?: string;
                             /** @example BNB */
                             type?: string | null;
@@ -60857,7 +60857,7 @@ export interface operations {
                     property_id?: string;
                     /**
                      * @description A Repull listing id. `add-room`: the listing to create as a room. `link-listing` / `unlink-listing`: the Airbnb listing to move in or out. `create-property`: optional, the listing to copy the shared settings from.
-                     * @example 41821
+                     * @example 98714
                      */
                     listing_id?: number;
                     /** @description `link-listing`: must be `true` — you accept that the property's check-in/out, house rules, Instant Book, cancellation and address replace the listing's. */
@@ -60878,8 +60878,8 @@ export interface operations {
                      * @example {
                      *       "action": "link-listing",
                      *       "propertyId": "1516536547027629608",
-                     *       "listingId": "41822",
-                     *       "airbnbListingId": "1267364504597270840",
+                     *       "listingId": "98715",
+                     *       "airbnbListingId": "1234567890123450840",
                      *       "roomName": "Garden room",
                      *       "replacedFromProperty": [
                      *         "checkIn",
@@ -60912,7 +60912,7 @@ export interface operations {
                      *       "action": "create-property",
                      *       "propertyId": "1516536547027629608",
                      *       "hotelId": "airbnb:1516536547027629608",
-                     *       "hostId": "22756813",
+                     *       "hostId": "11110002",
                      *       "type": "SERVICED_APARTMENT",
                      *       "status": "in_progress",
                      *       "name": "Casa Mar",
@@ -61004,7 +61004,7 @@ export interface operations {
                         data: {
                             /** @example 6250 */
                             listingId: string;
-                            /** @example 1287102331028457223 */
+                            /** @example 1234567890123456001 */
                             airbnbListingId: string;
                             /** @enum {string} */
                             readFrom: "stored" | "live";
@@ -61128,7 +61128,7 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "listingId": "6250",
-                     *         "airbnbListingId": "1287102331028457223",
+                     *         "airbnbListingId": "1234567890123456001",
                      *         "hasContract": true,
                      *         "reasons": [
                      *           {
@@ -61167,7 +61167,7 @@ export interface operations {
                         data: {
                             /** @example 6250 */
                             listingId: string;
-                            /** @example 1287102331028457223 */
+                            /** @example 1234567890123456001 */
                             airbnbListingId: string;
                             /** @description The listing has a contract on Airbnb (reasons or at least one file). */
                             hasContract: boolean;
@@ -61276,7 +61276,7 @@ export interface operations {
                         data: {
                             /** @example 6250 */
                             listingId: string;
-                            /** @example 1287102331028457223 */
+                            /** @example 1234567890123456001 */
                             airbnbListingId: string;
                             /** @description The listing has a contract on Airbnb (reasons or at least one file). */
                             hasContract: boolean;
@@ -61583,7 +61583,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             discounts?: {
                                 /**
@@ -61695,7 +61695,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             discounts?: {
                                 /**
@@ -61815,7 +61815,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "listingId": "30084",
+                     *         "listingId": "98708",
                      *         "source": "repull_copy",
                      *         "note": "What Repull last sent to the channels, not read from Booking.com or Airbnb (neither can read length-of-stay prices back). A channel may have changed them since, e.g. in its extranet.",
                      *         "lastSentAt": "2026-12-28T17:02:11.000Z",
@@ -62192,7 +62192,7 @@ export interface operations {
             path: {
                 /** @description Listing ID */
                 id: number;
-                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                /** @description The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
                 ratePlanId: string;
             };
             cookie?: never;
@@ -62226,7 +62226,7 @@ export interface operations {
             path: {
                 /** @description Listing ID */
                 id: number;
-                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                /** @description The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
                 ratePlanId: string;
             };
             cookie?: never;
@@ -62267,7 +62267,7 @@ export interface operations {
             path: {
                 /** @description Listing ID */
                 id: number;
-                /** @description The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
+                /** @description The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels. */
                 ratePlanId: string;
             };
             cookie?: never;
@@ -62435,7 +62435,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId?: string;
                         /**
                          * @description The channel these settings belong to.
@@ -62558,7 +62558,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId?: string;
                         /**
                          * @description The channel these settings belong to.
@@ -62983,7 +62983,7 @@ export interface operations {
             query: {
                 /**
                  * @description Comma-separated listing ids, at most 50.
-                 * @example 4118,4119,4120
+                 * @example 12345,98701,98702
                  */
                 listing_ids: string;
                 /** @description Start of the window (inclusive). `start_date` is accepted as an alias. */
@@ -63508,7 +63508,7 @@ export interface operations {
                         };
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -63651,7 +63651,7 @@ export interface operations {
                         storedOnListingId?: string | null;
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -63794,7 +63794,7 @@ export interface operations {
                         };
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -63918,7 +63918,7 @@ export interface operations {
                         note?: string;
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64020,7 +64020,7 @@ export interface operations {
                         errors?: string[];
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64159,7 +64159,7 @@ export interface operations {
                         errors?: string[];
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64270,7 +64270,7 @@ export interface operations {
                         };
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64383,7 +64383,7 @@ export interface operations {
                         note?: string;
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64585,7 +64585,7 @@ export interface operations {
                         };
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64729,7 +64729,7 @@ export interface operations {
                         }[];
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -64985,7 +64985,7 @@ export interface operations {
                         storedOnListingId?: string | null;
                         /** @description Which Booking.com property and room the call acted on. */
                         booking?: {
-                            /** @example 30084 */
+                            /** @example 98708 */
                             listingId?: string;
                             /** @example 17319836 */
                             hotelId?: string;
@@ -65076,7 +65076,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @example 30084 */
+                        /** @example 98708 */
                         listingId: string;
                         /** @description One entry per connected channel. */
                         channels: {
@@ -65627,7 +65627,7 @@ export interface operations {
             path: {
                 /**
                  * @description Repull listing id (numeric string).
-                 * @example 4118
+                 * @example 12345
                  */
                 id: string;
             };
@@ -65642,7 +65642,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @example 4118 */
+                        /** @example 12345 */
                         listingId: string;
                         connectedChannels: ("airbnb" | "booking" | "vrbo" | "expedia")[];
                         /** @description The listing's own values — what a publish sends, and what a channel follows unless it has its own value. */
@@ -66181,7 +66181,7 @@ export interface operations {
             path: {
                 /**
                  * @description Repull listing id (numeric string).
-                 * @example 4118
+                 * @example 12345
                  */
                 id: string;
             };
@@ -66585,7 +66585,7 @@ export interface operations {
                          *     }
                          */
                         settings?: {
-                            /** @example 4118 */
+                            /** @example 12345 */
                             listingId: string;
                             connectedChannels: ("airbnb" | "booking" | "vrbo" | "expedia")[];
                             /** @description The listing's own values — what a publish sends, and what a channel follows unless it has its own value. */
@@ -67189,7 +67189,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "reservationId": "700501",
+                     *       "reservationId": "987610",
                      *       "channel": "expedia",
                      *       "cardNumber": "5555555555554444",
                      *       "expiry": "03/2027",
@@ -67207,7 +67207,7 @@ export interface operations {
                     "application/json": {
                         /**
                          * @description The Repull reservation id.
-                         * @example 700501
+                         * @example 987610
                          */
                         reservationId: string;
                         /**
@@ -67770,7 +67770,7 @@ export interface operations {
                      *           "isVirtual": true,
                      *           "chargeableFrom": "2027-01-10",
                      *           "status": "active",
-                     *           "reservationId": "700501",
+                     *           "reservationId": "987610",
                      *           "tokenizedAt": "2026-12-30T17:00:00.000Z",
                      *           "deletedAt": null
                      *         }
@@ -67821,7 +67821,7 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "active" | "deleted" | "expired" | "vault_suspended";
-                            /** @example 700501 */
+                            /** @example 987610 */
                             reservationId: string | null;
                             /**
                              * Format: date-time
@@ -67884,7 +67884,7 @@ export interface operations {
                      *       "isVirtual": true,
                      *       "chargeableFrom": "2027-01-10",
                      *       "status": "active",
-                     *       "reservationId": "700501",
+                     *       "reservationId": "987610",
                      *       "tokenizedAt": "2026-12-30T17:00:00.000Z",
                      *       "deletedAt": null,
                      *       "reveals": [
@@ -67942,7 +67942,7 @@ export interface operations {
                          * @enum {string}
                          */
                         status: "active" | "deleted" | "expired" | "vault_suspended";
-                        /** @example 700501 */
+                        /** @example 987610 */
                         reservationId: string | null;
                         /**
                          * Format: date-time
@@ -68037,7 +68037,7 @@ export interface operations {
                      *       "isVirtual": true,
                      *       "chargeableFrom": "2027-01-10",
                      *       "status": "deleted",
-                     *       "reservationId": "700501",
+                     *       "reservationId": "987610",
                      *       "tokenizedAt": "2026-12-30T17:00:00.000Z",
                      *       "deletedAt": "2027-01-15T10:00:00.000Z"
                      *     }
@@ -68081,7 +68081,7 @@ export interface operations {
                          * @enum {string}
                          */
                         status: "active" | "deleted" | "expired" | "vault_suspended";
-                        /** @example 700501 */
+                        /** @example 987610 */
                         reservationId: string | null;
                         /**
                          * Format: date-time
