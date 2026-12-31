@@ -123,6 +123,8 @@ export interface paths {
          *     **Vrbo only (`channels: ["vrbo"]`)** answers with the Vrbo calendar job: `202`, the `jobId` and a `Location` header (`GET /v1/availability/{propertyId}/jobs/{jobId}`). Fields: `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. This replaces `PUT /v1/channels/vrbo/listings/{id}/availability`, now an alias of it. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.
          *
          *     **One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`"2D"`, `"12H"`, `"1D6H"`, at most `"360D"`; `"0D"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Rate-plan and per-occupancy values are Booking.com's own, so Repull's calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).
+         *
+         *     **One Expedia rate plan.** With `ratePlanId: "expedia:<id>"` (a plan of the listing's Expedia room type, from `GET /v1/listings/{id}/rate-plans`) the write goes to that plan in Partner Central only and is read back: `occupancyPrices` — a rate per guest count, from 1 to the room type's maximum — on a property that prices by occupancy (`pricingModel: occupancy_based` on the plan), or `price` on one that prices per day (`per_day`); plus `minNights` / `maxNights` (1–28), `closedToArrival`, `closedToDeparture` and `closed` / `available`. `occupancyPrices` on a per-day property, or `price` on an occupancy-based one, is `422 pricing_model_not_supported`, naming the property's `pricingModel` and how to switch. `availableUnits` (the room type's units come from the listing calendar), arrival-based stays, advance windows and `currency` are not Expedia rate-plan values (`422`). The answer has `applied` (`verified`, `mismatch` with the nights in `mismatches`, `partial`, `rejected`) and each range sent. Repull's calendar is not changed, so while the property's rates & availability sync is on the next push of those nights sends the calendar's values (`warning`).
          */
         put: operations["updateAvailability"];
         post?: never;
@@ -20357,6 +20359,18 @@ export interface components {
              * @enum {string|null}
              */
             pricingType?: "standard" | "rlo" | "obp" | "los" | "mixed" | null;
+            /**
+             * @description Expedia: how the property prices — `per_day` (one rate per night for the guests the plan includes) or `occupancy_based` (a rate per guest count: `occupancyPrices` on `PUT /v1/availability/{propertyId}`). Set per property in Partner Central. Null when Partner Central did not say.
+             * @enum {string|null}
+             */
+            pricingModel?: "per_day" | "occupancy_based" | null;
+            /** @description Expedia, only on the answer to a PATCH with `occupancyRules`: what the plan now holds. */
+            occupancyRules?: {
+                leadingOccupancy?: number;
+                additionalPerGuest?: number;
+                /** @enum {string} */
+                applied?: "verified" | "mismatch";
+            };
             /** @description Only on the answer to a PATCH that sent `pricingType`: what changed on each room. Booking.com removes a room-rate's prices when its pricing type changes, so `pricesRemoved: true` means the prices must be sent again. */
             pricingTypeChange?: {
                 /** @enum {string|null} */
@@ -20509,7 +20523,7 @@ export interface components {
             maxOccupancy?: number;
             /** @description Required as `true` with a `pricingType` that changes a room-rate: you accept that Booking.com removes its prices. Without it the request is refused with `422 confirmation_required` and nothing is sent. Expedia: required as `true` with a derived plan's new `adjustPercent` while other plans of the same kind on the room type use the old one (Partner Central moves them all). */
             confirm?: boolean;
-            /** @description Booking.com only, sent on its own (with `verify` and `propertyId` at most): the rate plan's occupancy rules — prices for fewer guests derived from the full-occupancy price. The list REPLACES the rules the rate plan has; `[]` removes them. Read back unless `verify: false`. */
+            /** @description Sent on its own (with `verify` and `propertyId` at most). Booking.com: the rate plan's occupancy rules — prices for fewer guests derived from the full-occupancy price. The list REPLACES the rules the rate plan has; `[]` removes them. Read back unless `verify: false`. Expedia (property on `pricingModel: occupancy_based`; `per_day` is `422 pricing_model_not_supported`): `leadingOccupancy` is the guests the base rate covers and `occupancies` the guest counts above it with `additional` growing by one charge per extra guest (`[{persons: 3, additional: 15}, {persons: 4, additional: 30}]` = 15 per extra guest; `[]` = no charge); percentages and fewer guests than `leadingOccupancy` are refused. Read back from Partner Central. */
             occupancyRules?: {
                 /** @description The guest count the nightly price is for: the rate plan's `maxPersons`. Any other value is refused, because Booking.com would drop every nightly price on the rate plan. */
                 leadingOccupancy: number;
@@ -23415,19 +23429,19 @@ export interface components {
             /** @description ISO dates. Capped at 731 — Airbnb refuses calendar writes spanning more. */
             dates: string[];
         };
-        /** @description Write one Booking.com rate plan of this listing's room, on Booking.com only — the write `PUT /v1/channels/booking/availability` makes. Repull's stored calendar is not changed, so a later calendar push can set these nights again. Consecutive dates are sent as one range. */
+        /** @description Write one Booking.com or Expedia rate plan of this listing's room, on that channel only — for Booking.com the write `PUT /v1/channels/booking/availability` makes; for Expedia (`expedia:<id>`) Partner Central's bulk rates write, read back. Repull's stored calendar is not changed, so a later calendar push can set these nights again. Consecutive dates are sent as one range. */
         RatePlanAvailabilityWriteRequest: {
             dates: string[];
             /**
-             * @description `booking:<id>` (or the bare Booking.com id): a `ratePlanId` from `rates[]` on `GET /v1/availability/{propertyId}?source=channel`, or from `GET /v1/listings/{id}/rate-plans`.
+             * @description `booking:<id>` (or the bare Booking.com id) or `expedia:<id>`: a `ratePlanId` from `rates[]` on `GET /v1/availability/{propertyId}?source=channel`, or an `id` from `GET /v1/listings/{id}/rate-plans`.
              * @example booking:69881241
              */
             ratePlanId: string;
-            /** @description Optional. A rate-plan write reaches Booking.com only. */
-            channels?: "booking"[];
-            /** @description Nightly price. The guest count is the rate plan's own (read from Booking.com). */
+            /** @description Optional. A rate-plan write reaches the plan's channel only. */
+            channels?: ("booking" | "expedia")[];
+            /** @description Nightly price. The guest count is the rate plan's own (read from Booking.com). Expedia: only on a property with `pricingModel: per_day`. */
             price?: number;
-            /** @description Instead of `price`: the price for the rate plan's full occupancy (the entry with the most guests) and, optionally, a single-guest price (`guests: 1`). Prices for other guest counts come from occupancy rules (`PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` with `occupancyRules`). */
+            /** @description Instead of `price`. Booking.com: the price for the rate plan's full occupancy (the entry with the most guests) and, optionally, a single-guest price (`guests: 1`); prices for other guest counts come from occupancy rules (`PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` with `occupancyRules`). Expedia: a rate for each guest count you send (1 up to the room type's maximum), on a property with `pricingModel: occupancy_based` only — on a `per_day` property it is `422 pricing_model_not_supported`, naming the model and how to switch. */
             occupancyPrices?: components["schemas"]["OccupancyPrice"][];
             /**
              * @description ISO currency of the prices. Defaults to the listing's currency.
@@ -23467,11 +23481,35 @@ export interface components {
         RatePlanAvailabilityWriteResult: {
             propertyId?: string;
             /** @enum {string} */
-            channel?: "booking";
+            channel?: "booking" | "expedia";
             hotelId?: string;
             roomId?: string;
             ratePlanId?: string;
+            /**
+             * @description Expedia: how the property prices.
+             * @enum {string|null}
+             */
+            pricingModel?: "per_day" | "occupancy_based" | null;
             dates?: number;
+            /** @description Expedia: each date range sent and whether Partner Central took it. */
+            ranges?: {
+                /** Format: date */
+                start?: string;
+                /** Format: date */
+                end?: string;
+                ok?: boolean;
+                error?: string;
+            }[];
+            /** @description Expedia: nights Partner Central reads back differently (`field` is `price`, `occupancyPrices.<guests>`, `minNights`, …; `got: null` = not in the read-back). */
+            mismatches?: {
+                /** Format: date */
+                date?: string;
+                field?: string;
+                sent?: unknown;
+                got?: unknown;
+            }[];
+            /** @description Expedia: set while the property's rates & availability sync is on — the listing calendar is unchanged, so the next push of these nights sends its values. */
+            warning?: string;
             /**
              * @description `verified`: read back, Booking.com holds what was sent. `acknowledged`: Booking.com took it and nothing was read back (`verify: false`, or rooms to sell). `unverified`: not read back. `mismatch`: read back and some nights differ. `partial`: one part landed and another did not. `rejected`: Booking.com refused it.
              * @enum {string}
@@ -23487,11 +23525,15 @@ export interface components {
             };
         };
         RatePlanAvailabilityBatchWriteRequest: {
+            /** @description Booking.com rate plans only. An Expedia rate plan (`expedia:<id>`) is written one listing at a time with `PUT /v1/availability/{propertyId}`. */
             items: (components["schemas"]["RatePlanAvailabilityWriteRequest"] & {
                 /** @description The listing (Booking.com room) to write. */
                 propertyId: number;
                 /** @description The Booking.com property, when the listing is published under several. */
                 hotelId?: string;
+                /** @description `booking:<id>` (or the bare Booking.com id). Expedia plans are not taken in a batch. */
+                ratePlanId?: string;
+                channels?: "booking"[];
             })[];
             /**
              * @description Read every write back off Booking.com.
