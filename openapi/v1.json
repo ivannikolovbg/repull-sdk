@@ -205,13 +205,13 @@
             "type": "string",
             "nullable": true,
             "description": "The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.",
-            "example": "Centre Oxford bright single room D"
+            "example": "Bright single room near the centre"
           },
           "address": {
             "type": "string",
             "nullable": true,
             "description": "Street line only, as stored on the listing — no unit, state or postal code. Kept for existing integrations; read `addressDetails` for the full postal address.",
-            "example": "2700 Northwest 2nd Avenue"
+            "example": "123 Example Street"
           },
           "city": {
             "type": "string",
@@ -299,7 +299,7 @@
             "type": "string",
             "nullable": true,
             "description": "Street address: number and street.",
-            "example": "2700 Northwest 2nd Avenue"
+            "example": "123 Example Street"
           },
           "line2": {
             "type": "string",
@@ -322,7 +322,7 @@
             "type": "string",
             "nullable": true,
             "description": "Postal or ZIP code.",
-            "example": "33127"
+            "example": "33101"
           },
           "countryCode": {
             "type": "string",
@@ -526,7 +526,7 @@
           "propertyId": {
             "type": "string",
             "description": "Repull property id (equal to `listings.id`), emitted as a string like every other id in the API.",
-            "example": "4118"
+            "example": "12345"
           },
           "currency": {
             "type": "string",
@@ -588,7 +588,7 @@
         "properties": {
           "propertyId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "currency": {
             "type": "string",
@@ -611,12 +611,12 @@
           "hotelId": {
             "type": "string",
             "description": "The Booking.com property id.",
-            "example": "17436439"
+            "example": "12340002"
           },
           "roomId": {
             "type": "string",
             "description": "The Booking.com room id this listing is mapped to.",
-            "example": "1743643901"
+            "example": "1234000201"
           },
           "days": {
             "type": "array",
@@ -717,7 +717,7 @@
           "ratePlanId": {
             "type": "string",
             "description": "The id `PUT /v1/availability/{propertyId}` and `/v1/listings/{id}/rate-plans` take.",
-            "example": "booking:69881241"
+            "example": "booking:30000004"
           },
           "price": {
             "type": "number",
@@ -780,7 +780,7 @@
         "properties": {
           "propertyId": {
             "type": "string",
-            "example": "50652"
+            "example": "98717"
           },
           "currency": {
             "type": "string",
@@ -801,7 +801,7 @@
           },
           "vrboListingNumber": {
             "type": "string",
-            "example": "5608138"
+            "example": "3210002"
           },
           "days": {
             "type": "array",
@@ -2077,7 +2077,7 @@
             "type": "string",
             "nullable": true,
             "description": "The path that returns the full card, when `detailsAvailable`. `null` otherwise.",
-            "example": "/v1/reservations/700501/virtual-card"
+            "example": "/v1/reservations/987610/virtual-card"
           }
         }
       },
@@ -2186,7 +2186,7 @@
           "reservationId": {
             "type": "string",
             "nullable": true,
-            "example": "700501"
+            "example": "987610"
           },
           "tokenizedAt": {
             "type": "string",
@@ -2285,7 +2285,7 @@
             "type": "string",
             "nullable": true,
             "description": "The conversation with this guest — pass it to `GET /v1/conversations/{id}` and `/v1/conversations/{id}/messages`. It is the same conversation from inquiry through pre-approval to the confirmed booking, and the same id the message webhooks carry, so a booking links straight to the messages that led to it. `null` when the channel has no conversation for this booking.",
-            "example": "164743"
+            "example": "9870001"
           },
           "externalThreadId": {
             "type": "string",
@@ -2297,7 +2297,7 @@
             "type": "string",
             "nullable": true,
             "description": "The inquiry this booking came from (`GET /v1/inquiries`), when the guest asked before booking. When an inquiry turns into a booking, `inquiry.updated` fires with `status: \"booked\"` and this reservation's id. `null` for bookings with no inquiry.",
-            "example": "25173"
+            "example": "987001"
           },
           "status": {
             "type": "string",
@@ -3889,7 +3889,7 @@
                 },
                 "endpoint": {
                   "type": "string",
-                  "example": "/calendar/batch/4118"
+                  "example": "/calendar/batch/12345"
                 },
                 "statusCode": {
                   "type": "integer",
@@ -4143,7 +4143,7 @@
         "properties": {
           "workspaceId": {
             "type": "string",
-            "example": "1204"
+            "example": "87654"
           },
           "name": {
             "type": "string",
@@ -4199,7 +4199,7 @@
         "properties": {
           "workspaceId": {
             "type": "string",
-            "example": "1204",
+            "example": "87654",
             "description": "Pass as `X-Workspace-Id` to read this property manager's listings, reservations and conversations through the regular endpoints."
           },
           "name": {
@@ -4534,7 +4534,7 @@
           "workspaceId": {
             "type": "string",
             "description": "Present when the session lands on a sub-workspace (`workspace` or `X-Workspace-Id` on the request): the workspace the connection lands in. Read and write it with `X-Workspace-Id`; on a migrate session, track the import with `GET /v1/migrations/{workspaceId}`.",
-            "example": "1204"
+            "example": "87654"
           }
         },
         "required": [
@@ -4574,7 +4574,7 @@
           "workspaceId": {
             "type": "string",
             "description": "PriceLabs only, when the request opened a sub-workspace (`workspace.name`).",
-            "example": "1204"
+            "example": "87654"
           }
         },
         "required": [
@@ -4681,7 +4681,7 @@
                   "type": "string",
                   "nullable": true,
                   "description": "Airbnb: the host id, as a string (it can exceed 2^53). Booking.com: the hotel id. Vrbo: Vrbo's own account id; `null` until it is captured at sign-in. Extranet: the Booking.com account id. PMS: the PMS account id.",
-                  "example": "79730216"
+                  "example": "11110001"
                 },
                 "connectionId": {
                   "type": "string",
@@ -5393,7 +5393,7 @@
             "type": "string",
             "nullable": true,
             "description": "The conversation with this guest — pass it to `GET /v1/conversations/{id}` and `/v1/conversations/{id}/messages`. It is the same conversation from inquiry through pre-approval to the confirmed booking, and the same id the message webhooks carry, so a booking links straight to the messages that led to it. `null` when the channel has no conversation for this booking.",
-            "example": "164743"
+            "example": "9870001"
           },
           "externalThreadId": {
             "type": "string",
@@ -5405,7 +5405,7 @@
             "type": "string",
             "nullable": true,
             "description": "The inquiry this booking came from (`GET /v1/inquiries`), when the guest asked before booking. When an inquiry turns into a booking, `inquiry.updated` fires with `status: \"booked\"` and this reservation's id. `null` for bookings with no inquiry.",
-            "example": "25173"
+            "example": "987001"
           },
           "ratePlan": {
             "allOf": [
@@ -5595,7 +5595,7 @@
           "threadId": {
             "type": "string",
             "description": "The Repull conversation id: the numeric id, as a string. Pass it as `{id}` to `GET /v1/conversations/{id}` and `GET /v1/conversations/{id}/messages`.",
-            "example": "532457"
+            "example": "9870004"
           },
           "externalThreadId": {
             "type": "string",
@@ -5617,7 +5617,7 @@
           "messageId": {
             "type": "string",
             "description": "Repull message id, as `GET /v1/conversations/{id}/messages` returns it (`id`).",
-            "example": "1847801"
+            "example": "987000001"
           },
           "externalMessageId": {
             "type": "string",
@@ -5726,12 +5726,12 @@
           "reservationId": {
             "type": "integer",
             "nullable": true,
-            "example": 235970
+            "example": 987603
           },
           "threadId": {
             "type": "string",
             "description": "The Repull conversation id (numeric, as a string), for `GET /v1/conversations/{id}`.",
-            "example": "900301"
+            "example": "9870006"
           },
           "externalThreadId": {
             "type": "string",
@@ -5742,7 +5742,7 @@
           "listingId": {
             "type": "integer",
             "nullable": true,
-            "example": 23893
+            "example": 98706
           },
           "channel": {
             "type": "string",
@@ -5751,7 +5751,7 @@
           "messageId": {
             "type": "string",
             "description": "Repull message id, as `GET /v1/conversations/{id}/messages` returns it.",
-            "example": "1854462"
+            "example": "987000020"
           },
           "externalMessageId": {
             "type": "string",
@@ -5762,7 +5762,7 @@
           "confirmationCode": {
             "type": "string",
             "nullable": true,
-            "example": "HMJTFCEDFB"
+            "example": "HMEXAMPLE3"
           },
           "source": {
             "type": "string",
@@ -5857,12 +5857,12 @@
           "reservationId": {
             "type": "integer",
             "nullable": true,
-            "example": 235970
+            "example": 987603
           },
           "threadId": {
             "type": "string",
             "description": "The Repull conversation id (numeric, as a string), for `GET /v1/conversations/{id}`.",
-            "example": "900301"
+            "example": "9870006"
           },
           "externalThreadId": {
             "type": "string",
@@ -5872,7 +5872,7 @@
           "listingId": {
             "type": "integer",
             "nullable": true,
-            "example": 23893
+            "example": 98706
           },
           "channel": {
             "type": "string",
@@ -5880,7 +5880,7 @@
           },
           "messageId": {
             "type": "string",
-            "example": "1854462"
+            "example": "987000020"
           },
           "externalMessageId": {
             "type": "string",
@@ -5890,7 +5890,7 @@
           "confirmationCode": {
             "type": "string",
             "nullable": true,
-            "example": "HMJTFCEDFB"
+            "example": "HMEXAMPLE3"
           },
           "from": {
             "type": "object",
@@ -5979,11 +5979,11 @@
           "reservationId": {
             "type": "integer",
             "nullable": true,
-            "example": 235970
+            "example": 987603
           },
           "threadId": {
             "type": "string",
-            "example": "900301",
+            "example": "9870006",
             "description": "The conversation id (`GET /v1/conversations/{id}`)."
           },
           "externalThreadId": {
@@ -5994,7 +5994,7 @@
           "listingId": {
             "type": "integer",
             "nullable": true,
-            "example": 23893
+            "example": 98706
           },
           "channel": {
             "type": "string",
@@ -6002,7 +6002,7 @@
           },
           "messageId": {
             "type": "string",
-            "example": "1854462",
+            "example": "987000020",
             "description": "The newest message the guest has read. Its `readAt` is now set."
           },
           "externalMessageId": {
@@ -6027,11 +6027,11 @@
           "reservationId": {
             "type": "integer",
             "nullable": true,
-            "example": 235970
+            "example": 987603
           },
           "threadId": {
             "type": "string",
-            "example": "900301"
+            "example": "9870006"
           },
           "externalThreadId": {
             "type": "string",
@@ -6041,7 +6041,7 @@
           "listingId": {
             "type": "integer",
             "nullable": true,
-            "example": 23893
+            "example": 98706
           },
           "channel": {
             "type": "string",
@@ -6049,7 +6049,7 @@
           },
           "messageId": {
             "type": "string",
-            "example": "1854462",
+            "example": "987000020",
             "description": "The message reacted to."
           },
           "externalMessageId": {
@@ -6101,7 +6101,7 @@
           "id": {
             "type": "integer",
             "description": "Repull-internal alteration id (`reservation_alterations.id`).",
-            "example": 4471
+            "example": 9871
           },
           "alterationId": {
             "type": "string",
@@ -6306,18 +6306,18 @@
           "id": {
             "type": "string",
             "description": "Repull inquiry id.",
-            "example": "25173"
+            "example": "987001"
           },
           "conversationId": {
             "type": "string",
             "nullable": true,
             "description": "Pass to `POST /v1/conversations/{id}/pre-approval` or `/special-offers`.",
-            "example": "164743"
+            "example": "9870001"
           },
           "listingId": {
             "type": "string",
             "nullable": true,
-            "example": "23892"
+            "example": "98705"
           },
           "channel": {
             "type": "string",
@@ -6664,7 +6664,7 @@
         "properties": {
           "id": {
             "type": "integer",
-            "example": 277919
+            "example": 9876501
           },
           "customerId": {
             "type": "integer",
@@ -6978,13 +6978,13 @@
           "workspaceId": {
             "type": "integer",
             "description": "PriceLabs only: the workspace the revoked key belonged to, as a JSON number. Other providers do not send it — read the sub-workspace from the event's top-level `workspaceId`.",
-            "example": 1204
+            "example": 87654
           },
           "accountId": {
             "type": "string",
             "nullable": true,
             "description": "The disconnected account's `externalAccountId` — the platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id.",
-            "example": "79730216"
+            "example": "11110001"
           },
           "connectionId": {
             "type": "string",
@@ -7021,7 +7021,7 @@
               "properties": {
                 "id": {
                   "type": "integer",
-                  "example": 4118
+                  "example": 12345
                 },
                 "name": {
                   "type": "string",
@@ -7403,7 +7403,7 @@
           "defaultAccount": {
             "type": "string",
             "nullable": true,
-            "example": "airbnb:483175841",
+            "example": "airbnb:11110006",
             "description": "The account that acts when none is named: the conversation's own account while connected, else the listing's owner, else a connected co-host. Null when none is connected."
           },
           "accounts": {
@@ -7420,13 +7420,13 @@
               "properties": {
                 "account": {
                   "type": "string",
-                  "example": "airbnb:228981432",
+                  "example": "airbnb:11110005",
                   "description": "What `account` on a send takes."
                 },
                 "name": {
                   "type": "string",
                   "nullable": true,
-                  "example": "Team Co-Host"
+                  "example": "Co-host"
                 },
                 "role": {
                   "type": "string",
@@ -7510,7 +7510,7 @@
           "externalAccountId": {
             "type": "string",
             "nullable": true,
-            "example": "79730216",
+            "example": "11110001",
             "description": "The platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id."
           },
           "connectionId": {
@@ -7546,7 +7546,7 @@
             "type": "string",
             "nullable": true,
             "description": "The platform's own account id: Airbnb host id; Booking.com hotel id (`booking`); the Booking.com account id behind the Extranet login (`booking_extranet`); Vrbo's account id (`vrbo`); the PMS's own account or company id. `null` when the platform id is not known yet (a Vrbo sign-in before its account id is captured, a PMS that does not expose one); never a Repull id.",
-            "example": "79730216"
+            "example": "11110001"
           }
         }
       },
@@ -9304,7 +9304,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "opportunityId": {
             "type": "string",
@@ -10533,12 +10533,12 @@
         "properties": {
           "conversationId": {
             "type": "string",
-            "example": "549555",
+            "example": "9870005",
             "description": "The conversation (`GET /v1/conversations/{id}`)."
           },
           "messageId": {
             "type": "string",
-            "example": "1861207",
+            "example": "987000030",
             "description": "The message, as `id` on the send response and on `GET /v1/conversations/{id}/messages`."
           },
           "status": {
@@ -11808,7 +11808,7 @@
             "type": "string",
             "nullable": true,
             "description": "The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.",
-            "example": "Centre Oxford bright single room D"
+            "example": "Bright single room near the centre"
           },
           "city": {
             "type": "string",
@@ -12144,13 +12144,13 @@
             "type": "string",
             "nullable": true,
             "description": "The same stay on the unified reservations API: `GET /v1/reservations/{id}`. Null only while that record is still being created.",
-            "example": "667929"
+            "example": "987609"
           },
           "listingId": {
             "type": "string",
             "nullable": true,
             "description": "The Repull listing id (`GET /v1/listings/{id}`).",
-            "example": "42343"
+            "example": "98716"
           },
           "airbnbListingId": {
             "type": "string",
@@ -12250,7 +12250,7 @@
             "type": "string",
             "nullable": true,
             "description": "The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Not the same as `guestId`, which is the guest in Repull (`GET /v1/guests/{id}`). `null` when Airbnb has not given it.",
-            "example": "248029928"
+            "example": "22220001"
           },
           "guestFirstName": {
             "type": "string",
@@ -12373,21 +12373,21 @@
           "id": {
             "type": "string",
             "description": "The unified reservation id (same as `reservationId`).",
-            "example": "667929"
+            "example": "987609"
           },
           "reservationId": {
             "type": "string",
             "description": "The unified reservation id: `GET /v1/reservations/{id}`.",
-            "example": "667929"
+            "example": "987609"
           },
           "confirmationCode": {
             "type": "string",
-            "example": "HMAS8FEPJM"
+            "example": "HMEXAMPLE5"
           },
           "listingId": {
             "type": "string",
             "description": "The Repull listing id.",
-            "example": "42343"
+            "example": "98716"
           },
           "airbnbListingId": {
             "type": "string",
@@ -12412,7 +12412,7 @@
             "type": "string",
             "nullable": true,
             "description": "The guest's Airbnb user id, as a string — the number in the guest's airbnb.com profile URL. Same as `airbnb.guestAirbnbId`. `null` when Airbnb has not given it.",
-            "example": "248029928"
+            "example": "22220001"
           },
           "platform": {
             "type": "string",
@@ -12705,12 +12705,12 @@
           "listing_id": {
             "type": "integer",
             "description": "Move the reservation to this listing — a **listing transfer**. This is the **Repull** listing id (the `id` from `GET /v1/properties`), the same id every other Airbnb channel route takes; Repull verifies you own it, that it is active and connected to Airbnb, and translates it to the Airbnb listing id before sending it. Airbnb decides whether to honour the move.",
-            "example": 4118
+            "example": 12345
           },
           "airbnb_listing_id": {
             "type": "string",
             "description": "The transfer target as the **Airbnb** listing id, for callers who hold that instead of the Repull id. Prefer `listing_id`. Sending both is allowed only when they name the same listing.",
-            "example": "18871326"
+            "example": "11223345"
           },
           "guest_details": {
             "type": "object",
@@ -12879,13 +12879,13 @@
             "type": "string",
             "nullable": true,
             "description": "Repull listing id the alteration moves the reservation to — a **listing transfer**. `null` when the alteration does not change the listing, which is the usual case. Compare it with the reservation's current `listingId` to render the move. Like every id on this API it is a string.",
-            "example": "4118"
+            "example": "12345"
           },
           "newAirbnbListingId": {
             "type": "string",
             "nullable": true,
             "description": "The same transfer target as Airbnb spells it (the Airbnb listing id). Present alongside `newListingId`; it is also the only one of the two that is set when the destination listing has not been imported into this workspace.",
-            "example": "18871326"
+            "example": "11223345"
           },
           "createdAt": {
             "type": "string",
@@ -13892,7 +13892,7 @@
                 },
                 "description": "Every inactive listing the request involved. Present on `code: \"listing_inactive\"` (HTTP 403) — activate these ids and retry.",
                 "example": [
-                  "4118"
+                  "12345"
                 ]
               },
               "listings": {
@@ -13907,7 +13907,7 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "name": {
                       "type": "string",
@@ -13920,12 +13920,12 @@
               "listing_id": {
                 "type": "string",
                 "description": "The single Repull listing the error is about. Present on `code: \"listing_not_api_connected\"` (HTTP 403).",
-                "example": "23901"
+                "example": "98707"
               },
               "airbnb_listing_id": {
                 "type": "string",
                 "description": "Airbnb's own id for that listing, so the host can find it in Airbnb. Present on `code: \"listing_not_api_connected\"` (HTTP 403).",
-                "example": "22616426"
+                "example": "11223344"
               },
               "sync_category": {
                 "type": "string",
@@ -14451,7 +14451,7 @@
               "transactionId": {
                 "type": "string",
                 "description": "The line's id on the Airbnb ledger: the payout id for a payout, `<payoutId>:<type>:<confirmationCode>:<n>` for a line.",
-                "example": "M-HQLLNSWKUWK7R:reservation:HMRQ8FC4YN:1"
+                "example": "M-HQLLNSWKUWK7R:reservation:HMEXAMPLE4:1"
               },
               "accountName": {
                 "type": "string",
@@ -14886,7 +14886,7 @@
           "transactionId": {
             "type": "string",
             "description": "Stable id. A Payout row: Airbnb's payout id. A settled line: `<payoutId>:<type>:<confirmationCode>:<n>`. An upcoming line: `upcoming:<accountId>:<type>:<confirmationCode>:<date>:<n>`. Identical on every refresh; upsert on it.",
-            "example": "M-HQLLNSWKUWK7R:reservation:HMRQ8FC4YN:1"
+            "example": "M-HQLLNSWKUWK7R:reservation:HMEXAMPLE4:1"
           },
           "accountId": {
             "type": "string",
@@ -15001,7 +15001,7 @@
           "confirmationCode": {
             "type": "string",
             "nullable": true,
-            "example": "HMRQ8FC4YN"
+            "example": "HMEXAMPLE4"
           },
           "reservationId": {
             "type": "string",
@@ -15082,7 +15082,7 @@
             "type": "string",
             "nullable": true,
             "description": "Stable id of the transaction. Upsert on it. Airbnb rows: `c<workspace>:<the line's Airbnb ledger id>` (the ledger id alone is `details.airbnb.transactionId`); Expedia rows: `expedia:<property id>:payment:<id>` / `…:invoice:<number>`.",
-            "example": "booking_payout_5463377687_bank_transfer"
+            "example": "booking_payout_1234567890_bank_transfer"
           },
           "platform": {
             "type": "string",
@@ -15211,7 +15211,7 @@
           "confirmationCode": {
             "type": "string",
             "nullable": true,
-            "example": "5463377687"
+            "example": "1234567890"
           },
           "reservationId": {
             "type": "string",
@@ -15223,7 +15223,7 @@
             "type": "string",
             "nullable": true,
             "description": "The Repull listing id. A string, like every id in API responses. The channel's own listing id is in `details` (e.g. `details.airbnb.airbnbListingId`).",
-            "example": "4118"
+            "example": "12345"
           },
           "onInactiveListing": {
             "type": "boolean",
@@ -15455,7 +15455,7 @@
             "type": "string",
             "nullable": true,
             "description": "Airbnb confirmation code of the reservation the case is on.",
-            "example": "HMZKMYCBC5"
+            "example": "HMEXAMPLE6"
           },
           "reservationId": {
             "type": "integer",
@@ -15535,7 +15535,7 @@
         "properties": {
           "airbnbUserId": {
             "type": "string",
-            "example": "719854265",
+            "example": "11110003",
             "description": "Upstream Airbnb user id."
           },
           "name": {
@@ -16729,7 +16729,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Booking.com's own reasons it will not open the property, e.g. \"Room 1554900501 does not have kitchen or kitchenette\". Empty unless `outcome` is `refused`."
+            "description": "Booking.com's own reasons it will not open the property, e.g. \"Room 1234000701 does not have kitchen or kitchenette\". Empty unless `outcome` is `refused`."
           }
         }
       },
@@ -16748,7 +16748,7 @@
             "items": {
               "type": "string",
               "pattern": "^[0-9]+$",
-              "example": "4118"
+              "example": "12345"
             },
             "description": "Listing ids to change, 1 to 500, each at most once. Send them as returned by `GET /v1/listings` (strings); plain integers are accepted too."
           },
@@ -17280,7 +17280,7 @@
               "propertyName": {
                 "type": "string",
                 "nullable": true,
-                "example": "202 Creekside",
+                "example": "101 Lakeview",
                 "description": "Vrbo's internal \"Property name\" — hosts see it, guests never do. Without it Vrbo gets the listing `title`."
               },
               "description": {
@@ -18246,11 +18246,11 @@
           },
           "message": {
             "type": "string",
-            "example": "An import is still running for Airbnb account 477790856 (started 17 minutes ago; listings, reservations, conversations still importing). Lists, totals and counts in this response are not final: items that have not been imported yet are missing, not absent. Read again once the import completes."
+            "example": "An import is still running for Airbnb account 11110007 (started 17 minutes ago; listings, reservations, conversations still importing). Lists, totals and counts in this response are not final: items that have not been imported yet are missing, not absent. Read again once the import completes."
           },
           "fix": {
             "type": "string",
-            "example": "Follow it on GET /v1/connections/airbnb:477790856/imports or wait for the account.import.completed webhook, then read again. Most accounts finish in 5 to 15 minutes; accounts with hundreds of listings can take an hour or more."
+            "example": "Follow it on GET /v1/connections/airbnb:11110007/imports or wait for the account.import.completed webhook, then read again. Most accounts finish in 5 to 15 minutes; accounts with hundreds of listings can take an hour or more."
           },
           "docsUrl": {
             "type": "string",
@@ -18284,7 +18284,7 @@
                 "connection": {
                   "type": "string",
                   "description": "The `{id}` of `GET /v1/connections/{id}/imports`: `{provider}:{accountId}`.",
-                  "example": "airbnb:477790856"
+                  "example": "airbnb:11110007"
                 },
                 "provider": {
                   "type": "string",
@@ -18297,7 +18297,7 @@
                 },
                 "accountId": {
                   "type": "string",
-                  "example": "477790856"
+                  "example": "11110007"
                 },
                 "trigger": {
                   "type": "string",
@@ -18857,7 +18857,7 @@
             "type": "string",
             "nullable": true,
             "description": "The listing's id on the channel — Airbnb listing id, Booking.com room/property id, VRBO listing number.",
-            "example": "5121372"
+            "example": "3210001"
           },
           "channelStatus": {
             "type": "string",
@@ -19517,7 +19517,7 @@
             "properties": {
               "id": {
                 "type": "string",
-                "example": "booking:255832",
+                "example": "booking:987608",
                 "description": "A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property (listings Airbnb grouped by host and address)."
               },
               "name": {
@@ -19592,7 +19592,7 @@
             "type": "string",
             "nullable": true,
             "description": "The title guests see on the channel (e.g. the Airbnb listing title). `name` is the host's internal nickname for the listing; show `publicName` in anything a guest or end user reads. Present on inactive rows too.",
-            "example": "Centre Oxford bright single room D"
+            "example": "Bright single room near the centre"
           },
           "address": {
             "type": "object",
@@ -19602,13 +19602,13 @@
                 "type": "string",
                 "nullable": true,
                 "description": "Street line as stored on the listing. Kept for existing integrations; same value as `line1` unless the listing has no street of its own.",
-                "example": "2700 Northwest 2nd Avenue"
+                "example": "123 Example Street"
               },
               "line1": {
                 "type": "string",
                 "nullable": true,
                 "description": "Street address: number and street.",
-                "example": "2700 Northwest 2nd Avenue"
+                "example": "123 Example Street"
               },
               "line2": {
                 "type": "string",
@@ -19631,7 +19631,7 @@
                 "type": "string",
                 "nullable": true,
                 "description": "Postal or ZIP code.",
-                "example": "33127"
+                "example": "33101"
               },
               "countryCode": {
                 "type": "string",
@@ -20492,7 +20492,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "example": "booking:70596571",
+            "example": "booking:30000003",
             "description": "Channel and channel id. The same value as `financials.ratePlan.id` on reservations."
           },
           "channel": {
@@ -20504,7 +20504,7 @@
           },
           "channelRatePlanId": {
             "type": "string",
-            "example": "70596571",
+            "example": "30000003",
             "description": "The id on the channel (Booking.com: the `rateId` of availability writes)."
           },
           "name": {
@@ -21423,7 +21423,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "airbnbListingId": {
             "type": "string",
@@ -21547,7 +21547,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "opportunityId": {
             "type": "string",
@@ -21649,7 +21649,7 @@
             "properties": {
               "listingId": {
                 "type": "string",
-                "example": "4118"
+                "example": "12345"
               },
               "airbnbListingId": {
                 "type": "string",
@@ -21724,7 +21724,7 @@
         "properties": {
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "opportunityId": {
             "type": "string"
@@ -21815,7 +21815,7 @@
               "properties": {
                 "listingId": {
                   "type": "string",
-                  "example": "4118"
+                  "example": "12345"
                 },
                 "listingName": {
                   "type": "string",
@@ -21865,7 +21865,7 @@
               "properties": {
                 "listingId": {
                   "type": "integer",
-                  "example": 4118
+                  "example": 12345
                 },
                 "opportunityId": {
                   "type": "string"
@@ -22045,7 +22045,7 @@
         "properties": {
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "airbnbListingId": {
             "type": "string",
@@ -22275,7 +22275,7 @@
             },
             "minItems": 1,
             "maxItems": 100,
-            "description": "Repull listing ids. The ids as reads return them (strings such as `\"4118\"`) are accepted too."
+            "description": "Repull listing ids. The ids as reads return them (strings such as `\"12345\"`) are accepted too."
           },
           "action": {
             "type": "string",
@@ -22643,7 +22643,7 @@
         "properties": {
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "dates": {
             "type": "array",
@@ -23843,7 +23843,7 @@
           "listingId": {
             "type": "string",
             "description": "Repull listing id echoed back.",
-            "example": "30084"
+            "example": "98708"
           },
           "hotelId": {
             "type": "string",
@@ -24370,7 +24370,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "30084"
+            "example": "98708"
           },
           "roomId": {
             "type": "string",
@@ -24480,7 +24480,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "30084"
+            "example": "98708"
           },
           "name": {
             "type": "string",
@@ -24741,11 +24741,11 @@
         },
         "example": {
           "type": "derived-pricing",
-          "property_id": "17610853",
+          "property_id": "12340003",
           "updates": [
             {
-              "roomId": "1761085301",
-              "rateId": "70596570",
+              "roomId": "1234000301",
+              "rateId": "30000002",
               "leadingOccupancy": 3,
               "occupancies": [
                 {
@@ -24809,12 +24809,12 @@
           "roomId": {
             "type": "string",
             "description": "Booking.com room id.",
-            "example": "1761085301"
+            "example": "1234000301"
           },
           "rateId": {
             "type": "string",
             "description": "Booking.com rate-plan id. Its `pricingType` must be `RLO` or `OBP`.",
-            "example": "70596570"
+            "example": "30000002"
           },
           "leadingOccupancy": {
             "type": "integer",
@@ -25957,7 +25957,7 @@
           "listingId": {
             "type": "integer",
             "description": "Internal Repull property id — see `GET /v1/properties`. Required unless `units` is sent (then optional, and one of its lines).",
-            "example": 4118
+            "example": 12345
           },
           "units": {
             "type": "array",
@@ -26080,7 +26080,7 @@
           "listingId": {
             "type": "integer",
             "description": "The listing (room type).",
-            "example": 30908
+            "example": 98709
           },
           "quantity": {
             "type": "integer",
@@ -26115,7 +26115,7 @@
           "id": {
             "type": "string",
             "description": "Pass to `GET /v1/reservations/{id}` for the full record. A string, like every id in API responses.",
-            "example": "215708"
+            "example": "987605"
           },
           "confirmationCode": {
             "type": "string",
@@ -26123,7 +26123,7 @@
           },
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "platform": {
             "type": "string",
@@ -26179,17 +26179,17 @@
                 "id": {
                   "type": "string",
                   "nullable": true,
-                  "example": "215709"
+                  "example": "987606"
                 },
                 "confirmationCode": {
                   "type": "string",
                   "nullable": true,
-                  "example": "CB3279855914878-2"
+                  "example": "CB1234567890123-2"
                 },
                 "listingId": {
                   "type": "string",
                   "nullable": true,
-                  "example": "30909"
+                  "example": "98710"
                 },
                 "status": {
                   "type": "string",
@@ -26254,7 +26254,7 @@
           "listingId": {
             "type": "integer",
             "description": "Move the reservation to another property in this workspace. Combined with dates, it is applied as ONE move so the access code is re-issued once.",
-            "example": 4119
+            "example": 98701
           },
           "total": {
             "type": "number",
@@ -26470,7 +26470,7 @@
         "properties": {
           "listingId": {
             "type": "integer",
-            "example": 4118
+            "example": 12345
           },
           "checkIn": {
             "type": "string",
@@ -26511,7 +26511,7 @@
         "properties": {
           "listingId": {
             "type": "string",
-            "example": "4118"
+            "example": "12345"
           },
           "provider": {
             "type": "string",
@@ -26772,7 +26772,7 @@
               "properties": {
                 "listingId": {
                   "type": "string",
-                  "example": "30908"
+                  "example": "98709"
                 },
                 "unitId": {
                   "type": "string",
@@ -26869,7 +26869,7 @@
               "properties": {
                 "listingId": {
                   "type": "integer",
-                  "example": 30908
+                  "example": 98709
                 },
                 "unitId": {
                   "type": "string",
@@ -26965,7 +26965,7 @@
                 "listingId": {
                   "type": "string",
                   "nullable": true,
-                  "example": "30908"
+                  "example": "98709"
                 },
                 "date": {
                   "type": "string",
@@ -27049,7 +27049,7 @@
               "properties": {
                 "listingId": {
                   "type": "integer",
-                  "example": 30908
+                  "example": 98709
                 },
                 "quantity": {
                   "type": "integer",
@@ -27484,7 +27484,7 @@
           "account": {
             "type": "string",
             "pattern": "^airbnb:\\d+$",
-            "example": "airbnb:483175841",
+            "example": "airbnb:11110006",
             "description": "Airbnb conversations: send as exactly this connected account — the listing's owner or one of its co-hosts — e.g. your team co-host. Never swapped for another account: if it is disconnected or not on the listing, nothing is sent and the error says why. Omit it and the conversation's own account sends while it is connected, otherwise the listing's owner, otherwise a connected co-host. Connected accounts are on `GET /v1/connect`."
           },
           "attachments": {
@@ -27677,7 +27677,7 @@
           "ratePlanId": {
             "type": "string",
             "description": "`booking:<id>` (or the bare Booking.com id) or `expedia:<id>`: a `ratePlanId` from `rates[]` on `GET /v1/availability/{propertyId}?source=channel`, or an `id` from `GET /v1/listings/{id}/rate-plans`.",
-            "example": "booking:69881241"
+            "example": "booking:30000004"
           },
           "channels": {
             "type": "array",
@@ -31885,9 +31885,9 @@
         "required": false,
         "schema": {
           "type": "string",
-          "example": "airbnb:79730216"
+          "example": "airbnb:11110001"
         },
-        "description": "Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:79730216`, `booking:17627428`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page."
+        "description": "Only the records of one connected account, as `provider:externalAccountId` — the pair from a webhook `account` block, `connect.session.completed`, or `GET /v1/connect/{provider}` → `accounts`. `externalAccountId` is the platform's own id (e.g. `airbnb:11110001`, `booking:12340004`, `booking_extranet:20123456`). The old Extranet / Vrbo login ids (`booking_extranet:88`, `vrbo:46`) still work until 2027-02-12. A record belongs to an account when it is on that account's listings and on its channel (a PMS account: came in through that PMS). An account with no listings returns an empty page."
       },
       "Offset": {
         "name": "offset",
@@ -32000,16 +32000,16 @@
                 "value": {
                   "error": {
                     "code": "listing_inactive",
-                    "message": "Listing 4118 is inactive. Its data is kept, but it cannot be read, changed, or receive webhooks until it is activated. Activating it imports anything it is missing, including its calendar.",
-                    "fix": "Activate it with `PATCH /v1/listings/4118` and body `{\"active\": true}`, or several at once with `POST /v1/listings/status`. Active listings count toward your plan's listing limit.",
+                    "message": "Listing 12345 is inactive. Its data is kept, but it cannot be read, changed, or receive webhooks until it is activated. Activating it imports anything it is missing, including its calendar.",
+                    "fix": "Activate it with `PATCH /v1/listings/12345` and body `{\"active\": true}`, or several at once with `POST /v1/listings/status`. Active listings count toward your plan's listing limit.",
                     "docs_url": "https://repull.dev/docs/errors/listing_inactive",
                     "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                     "listing_ids": [
-                      "4118"
+                      "12345"
                     ],
                     "listings": [
                       {
-                        "id": "4118",
+                        "id": "12345",
                         "name": "Lakeview Loft"
                       }
                     ]
@@ -32174,12 +32174,12 @@
                 "value": {
                   "error": {
                     "code": "listing_not_api_connected",
-                    "message": "Listing 23901 (Airbnb listing 22616426) is not connected to the API on Airbnb's side — its Airbnb sync category is `none`. Airbnb refuses every write to a listing in that state, so nothing was sent.",
+                    "message": "Listing 98707 (Airbnb listing 11223344) is not connected to the API on Airbnb's side — its Airbnb sync category is `none`. Airbnb refuses every write to a listing in that state, so nothing was sent.",
                     "fix": "Repull switches a listing's API sync on through Airbnb's API; there is no setting for it in Airbnb. It needs a Full access connection. If the Airbnb account is connected Read only or with Messaging & reviews, reconnect it with Full access (https://repull.dev/dashboard/connections or `POST /v1/connect/airbnb`): the import that follows switches sync on for every listing on the account. If the account already has Full access, switch this one listing on with `POST /v1/channels/airbnb/listings/{id}` and `{\"action\": \"set_sync_category\", \"syncCategory\": \"sync_all\"}` (changes only the sync setting; `relist` also switches it on and makes the listing bookable). Then retry. `GET /v1/channels/airbnb/listings` reports `syncCategory` and `writable` for every listing.",
                     "docs_url": "https://repull.dev/docs/errors/listing_not_api_connected",
                     "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
-                    "listing_id": "23901",
-                    "airbnb_listing_id": "22616426",
+                    "listing_id": "98707",
+                    "airbnb_listing_id": "11223344",
                     "sync_category": "none"
                   }
                 }
@@ -32189,7 +32189,7 @@
                 "value": {
                   "error": {
                     "code": "connection_reauth_required",
-                    "message": "Authentication failed for listing 22616426",
+                    "message": "Authentication failed for listing 11223344",
                     "fix": "Airbnb no longer accepts this connection for this listing, so retrying cannot succeed. Reconnect Airbnb at https://repull.dev/dashboard/connections (or re-run `POST /v1/connect/airbnb`), make sure this listing is selected, then retry.",
                     "docs_url": "https://repull.dev/docs/errors/connection_reauth_required",
                     "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -32201,12 +32201,12 @@
                 "value": {
                   "error": {
                     "code": "listing_inactive",
-                    "message": "Listing 4118 is inactive. Its data is kept, but it cannot be read, changed, or receive webhooks until it is activated. Activating it imports anything it is missing, including its calendar.",
-                    "fix": "Activate it with `PATCH /v1/listings/4118` and body `{\"active\": true}`, or several at once with `POST /v1/listings/status`. Active listings count toward your plan's listing limit.",
+                    "message": "Listing 12345 is inactive. Its data is kept, but it cannot be read, changed, or receive webhooks until it is activated. Activating it imports anything it is missing, including its calendar.",
+                    "fix": "Activate it with `PATCH /v1/listings/12345` and body `{\"active\": true}`, or several at once with `POST /v1/listings/status`. Active listings count toward your plan's listing limit.",
                     "docs_url": "https://repull.dev/docs/errors/listing_inactive",
                     "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                     "listing_ids": [
-                      "4118"
+                      "12345"
                     ]
                   }
                 }
@@ -32305,7 +32305,7 @@
                 "value": {
                   "error": {
                     "code": "booking_rejected",
-                    "message": "Rate 15436997 is not active for room 543250501",
+                    "message": "Rate 30000001 is not active for room 800000002",
                     "fix": "Booking.com refused this change as sent; `message` carries their reason and `booking_ruid` identifies the call in their support tooling. Correct the request and send it again — resending the same body will be refused again.",
                     "docs_url": "https://repull.dev/docs/errors/booking_rejected",
                     "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -33381,7 +33381,7 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9]{1,20}$",
-              "example": "1661943679899992789"
+              "example": "1234567890123456003"
             },
             "description": "Airbnb's own listing id: the Airbnb bookings of the listing linked to it. This is what `listing_id` meant on `GET /v1/channels/airbnb/reservations`; here `listing_id` is the Repull listing id. An Airbnb id not linked in this workspace returns an empty page."
           },
@@ -33484,12 +33484,12 @@
                     },
                     "units": [
                       {
-                        "listingId": 30908,
+                        "listingId": 98709,
                         "quantity": 2,
                         "adults": 2
                       },
                       {
-                        "listingId": 30909,
+                        "listingId": 98710,
                         "unitId": "679315-4",
                         "adults": 1,
                         "children": 1
@@ -33500,7 +33500,7 @@
                 "pms": {
                   "summary": "A listing managed in a PMS, at a set price",
                   "value": {
-                    "listingId": 4118,
+                    "listingId": 12345,
                     "checkIn": "2026-10-01",
                     "checkOut": "2026-10-05",
                     "guest": {
@@ -33520,7 +33520,7 @@
                 "direct": {
                   "summary": "A direct booking on a listing no PMS manages",
                   "value": {
-                    "listingId": 4119,
+                    "listingId": 98701,
                     "checkIn": "2026-10-01",
                     "checkOut": "2026-10-05",
                     "guest": {
@@ -33548,9 +33548,9 @@
                   "pms": {
                     "summary": "Booked in Hostaway",
                     "value": {
-                      "id": "215708",
+                      "id": "987605",
                       "confirmationCode": "HA-4471923",
-                      "listingId": "4118",
+                      "listingId": "12345",
                       "platform": "direct",
                       "status": "confirmed",
                       "checkIn": "2026-10-01",
@@ -33574,9 +33574,9 @@
                   "partial": {
                     "summary": "Booked in Smoobu; the notes did not apply",
                     "value": {
-                      "id": "215709",
+                      "id": "987606",
                       "confirmationCode": "SM-1290031",
-                      "listingId": "4120",
+                      "listingId": "98702",
                       "platform": "direct",
                       "status": "confirmed",
                       "checkIn": "2026-10-01",
@@ -33612,9 +33612,9 @@
                   "direct": {
                     "summary": "A direct booking",
                     "value": {
-                      "id": "215710",
+                      "id": "987607",
                       "confirmationCode": "DIR-8H2K4N",
-                      "listingId": "4119",
+                      "listingId": "98701",
                       "platform": "direct",
                       "status": "confirmed",
                       "checkIn": "2026-10-01",
@@ -33685,7 +33685,7 @@
                     "value": {
                       "error": {
                         "code": "listing_inactive",
-                        "message": "Listing 4118 is inactive.",
+                        "message": "Listing 12345 is inactive.",
                         "fix": "Activate it with `PATCH /v1/listings/{id}` `{\"active\": true}`, then retry.",
                         "docs_url": "https://repull.dev/docs/errors/listing_inactive",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -33709,7 +33709,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Listing 4118 not found in this workspace.",
+                        "message": "Listing 12345 not found in this workspace.",
                         "fix": "Verify the listing exists in this workspace (`GET /v1/listings`) and, with `X-Account-Id`, that it belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -33745,7 +33745,7 @@
                     "value": {
                       "error": {
                         "code": "no_connection",
-                        "message": "Listing 4118 is managed in Hostaway, but there is no Hostaway connection.",
+                        "message": "Listing 12345 is managed in Hostaway, but there is no Hostaway connection.",
                         "fix": "The listing is managed in Hostaway, but this workspace has no connection to it. Reconnect with `POST /v1/connect/hostaway`, then retry. Nothing was sent to the PMS.",
                         "docs_url": "https://repull.dev/docs/errors/no_connection",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -34143,7 +34143,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_modifiable",
-                        "message": "Reservation 236400 is cancelled.",
+                        "message": "Reservation 987602 is cancelled.",
                         "fix": "The channel no longer accepts changes to this booking (it is cancelled, already reported as a no-show, or overbooked). Read it with `GET /v1/reservations/{id}`. Do not retry.",
                         "docs_url": "https://repull.dev/docs/errors/reservation_not_modifiable",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -34169,7 +34169,7 @@
                     "value": {
                       "error": {
                         "code": "no_connection",
-                        "message": "Listing 4118 is managed in Hostaway, but there is no Hostaway connection.",
+                        "message": "Listing 12345 is managed in Hostaway, but there is no Hostaway connection.",
                         "fix": "The listing is managed in Hostaway, but this workspace has no connection to it. Reconnect with `POST /v1/connect/hostaway`, then retry. Nothing was sent to the PMS.",
                         "docs_url": "https://repull.dev/docs/errors/no_connection",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -35075,8 +35075,8 @@
                   "withAttachment": {
                     "summary": "Airbnb: a photo and a caption — two channel messages",
                     "value": {
-                      "id": "1847911",
-                      "conversationId": "155631",
+                      "id": "987000011",
+                      "conversationId": "9870002",
                       "externalMessageId": "32837172381",
                       "channel": "airbnb",
                       "status": "sent",
@@ -35102,7 +35102,7 @@
                           ],
                           "hasText": false,
                           "sent": true,
-                          "messageId": "1847910",
+                          "messageId": "987000010",
                           "externalMessageId": "32837172380",
                           "error": null
                         },
@@ -35110,7 +35110,7 @@
                           "attachmentIndexes": [],
                           "hasText": true,
                           "sent": true,
-                          "messageId": "1847911",
+                          "messageId": "987000011",
                           "externalMessageId": "32837172381",
                           "error": null
                         }
@@ -35132,14 +35132,14 @@
                   "vrboQueued": {
                     "summary": "Vrbo was busy: recorded and delivered in the background",
                     "value": {
-                      "id": "1861207",
-                      "conversationId": "549555",
+                      "id": "987000030",
+                      "conversationId": "9870005",
                       "externalMessageId": null,
                       "channel": "vrbo",
                       "status": "queued",
                       "direction": "outbound",
                       "contentRewritten": false,
-                      "submittedContent": "Hi Ximena, the gate code is 4821.",
+                      "submittedContent": "Hi Ada, the gate code is 4821.",
                       "deliveredContent": null,
                       "statusReason": "Vrbo is busy right now; the reply will be delivered in the background.",
                       "attachments": []
@@ -35153,7 +35153,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "`listing_inactive` — the conversation belongs to an inactive listing, so nothing was sent. The error names the listing. `connection_reauth_required` — no connected account can send on this conversation (`reconnectRequired: true`); nothing was sent and the text was not refused. On Airbnb the message names each account on the listing — owner and co-hosts — and its state (e.g. `Team Co-Host (228981432), co-host, was disconnected on 2026-09-30`). Connect one of them via `POST /v1/connect/{provider}`, or send as another connected account with `account`, then send again.",
+            "description": "`listing_inactive` — the conversation belongs to an inactive listing, so nothing was sent. The error names the listing. `connection_reauth_required` — no connected account can send on this conversation (`reconnectRequired: true`); nothing was sent and the text was not refused. On Airbnb the message names each account on the listing — owner and co-hosts — and its state (e.g. `Co-host (11110005), co-host, was disconnected on 2026-09-30`). Connect one of them via `POST /v1/connect/{provider}`, or send as another connected account with `account`, then send again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35313,7 +35313,7 @@
                             ],
                             "hasText": false,
                             "sent": true,
-                            "messageId": "1847910",
+                            "messageId": "987000010",
                             "externalMessageId": "32837172380",
                             "error": null
                           },
@@ -35323,7 +35323,7 @@
                             ],
                             "hasText": false,
                             "sent": false,
-                            "messageId": "1847912",
+                            "messageId": "987000012",
                             "externalMessageId": null,
                             "error": "Airbnb rejected this image — try a different file or re-save it as JPEG"
                           }
@@ -36059,7 +36059,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "example": "143778955"
+              "example": "11110004"
             },
             "description": "The account to disconnect: the Airbnb host id (`accounts[].externalAccountId` on `GET /v1/connect/airbnb`), the Booking.com hotel id, or for `booking-extranet-login` and `vrbo-login` the platform's account id (`accounts[].externalAccountId` on `GET /v1/connect/{provider}`). Required when the workspace has more than one connected account for the provider. Not the same as the `X-Account-Id` header."
           },
@@ -39850,7 +39850,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Airbnb confirmation code, e.g. `HM9J2MFR3W`."
+            "description": "Airbnb confirmation code, e.g. `HMEXAMPLE2`."
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -40014,7 +40014,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 236354 not found in this workspace.",
+                        "message": "Reservation 987601 not found in this workspace.",
                         "fix": "List reachable reservations with `GET /v1/reservations`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -41959,7 +41959,7 @@
                           "listingAirbnbId": {
                             "type": "string",
                             "description": "Repull's id for the listing's Airbnb connection.",
-                            "example": "4071"
+                            "example": "98799"
                           },
                           "taskType": {
                             "type": "string",
@@ -43569,7 +43569,7 @@
                   "listing_id": {
                     "type": "string",
                     "description": "Offer only (required): the AIRBNB listing id, as a string.",
-                    "example": "955656266214757921"
+                    "example": "1234567890123456004"
                   },
                   "start_date": {
                     "type": "string",
@@ -43634,7 +43634,7 @@
                   "value": {
                     "type": "offer",
                     "thread_id": "2675957479",
-                    "listing_id": "955656266214757921",
+                    "listing_id": "1234567890123456004",
                     "start_date": "2026-10-01",
                     "nights": 4,
                     "total_price": 880,
@@ -45095,7 +45095,7 @@
       "put": {
         "operationId": "update_booking_availability",
         "summary": "Update Booking.com rates/availability",
-        "description": "**Deprecated** — use `PATCH /v1/availability/batch with `items[]` (or PUT /v1/availability/{id} with `ratePlanId`)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#booking-availability). It is removed only once no one calls it.\n\n**Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own rates and availability API, so it works only for properties on the official Booking.com connection. To change a listing's calendar on any channel, use `PUT /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.\n\nWrite rates, availability and restrictions to a Booking.com property. `type` selects the write:\n\n- `rates` — nightly prices, plus any length-of-stay / arrival restrictions sent with them.\n- `availability` — inventory (`availableRooms`), the stop-sell flag (`closed`), and restrictions. Omit `availableRooms` and `closed` for a restriction-only write.\n- `derived-pricing` — occupancy-based pricing: what a smaller party pays relative to the nightly price (see below).\n\n**Dates are inclusive at both ends.** `{ \"start\": \"2026-11-04\", \"end\": \"2026-11-04\" }` is exactly one night.\n\n**A rate amount needs an occupancy.** Booking.com stores the amount against the party size the rate plan prices: sent above that number it declines the price in silence, sent below it it answers 400. Send `occupancy`, or omit it and Repull resolves it from Booking.com's own data and echoes the value and its `source` back in `occupancy[]`. If it cannot be resolved the write is refused with `422` naming `updates[N].occupancy`.\n\n**Restrictions are sent in the same call, on their own wire.** A price and a minimum stay are two writes on Booking.com's side. Send them together and the response reports each separately: `price` and `restrictions` carry their own state, their own read-back, and — when refused — Booking.com's own reason. The top-level `applied` is `partial` when they disagree, so a price that landed is never reported as a failure. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival`, `closedToDeparture` and the advance booking window `minAdvanceRes` / `maxAdvanceRes` are written and read back. The advance window is a string in Booking.com's format — days and/or hours as `nD`, `nH` or `nDnH` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`), at most `\"360D\"`; `\"0D\"` removes it; any other value is `422 restriction_out_of_range`. Booking.com keeps the window per night beside the night's own open/closed status, so Repull reads each night first and writes it back with its own status — a closed night stays closed. `exactStayArrival` is refused with `422 restriction_not_supported`; set it on the rate plan in the Extranet. Nothing you send is ever silently ignored.\n\n**Length-of-stay limits.** Booking.com keeps a maximum stay of 1–90 nights and a minimum of 1–91; `0` removes the limit. A value outside that is refused with `422 restriction_out_of_range` naming the field — Booking.com would acknowledge it and then store something else (a `maxStayArrival` of 365 is stored as no maximum), so send `0` for \"no limit\". `minStay`/`maxStay` are stay-through limits (any stay covering the night); `minStayArrival`/`maxStayArrival` apply only to stays that start on the night.\n\n**Occupancy-based pricing (`type: \"derived-pricing\"`).** The nightly price you write with `type: \"rates\"` is the price for `leadingOccupancy` guests (the rate plan's `maxPersons`). Each item in `occupancies` prices another party size relative to it: `additional` is a signed amount in the rate currency, `percentage` a signed percent. The rule applies to every night, date-specific prices included. A write replaces the rate plan's whole rule set; `\"occupancies\": []` removes every rule. Example — EUR 12.01 off for 1 and 2 guests on a 3-guest rate: `{\"type\":\"derived-pricing\",\"property_id\":\"17610853\",\"updates\":[{\"roomId\":\"1761085301\",\"rateId\":\"70596570\",\"leadingOccupancy\":3,\"occupancies\":[{\"persons\":2,\"additional\":-12.01},{\"persons\":1,\"additional\":-12.01}]}]}`. The rules are read back after the write, and at any time on `GET /v1/channels/booking/properties/{id}/rooms` (`rates[].occupancyPricing`). A wrong shape is `422 invalid_params` naming the field; a rule Booking.com refuses is `422 booking_rejected` with its code.\n\n**Inventory is not part of a rate update.** `roomsToSell` on a `rates` update returns `422 inventory_not_in_rate_update`; send it as `type: \"availability\"` instead.\n\n**The response says what is known.** Booking.com acknowledges a write with no per-date status, so the nights are read back — prices and restrictions out of the same read: `applied` is `verified`, `mismatch`, `partial`, `rejected` or `unverified` (send `verify: false` to skip the read-back). A restriction-only `availability` write is read back the same way. Every night is read, however long the range. A bare acknowledgement is never reported as \"all updates applied\". Booking.com stores a 1-night minimum as no minimum, so `minStay: 1` reads back as `0` and still counts as applied.\n\nRestrictions never leak across channels — this endpoint writes only to Booking.com. When Booking.com refuses a write outright, their own reason comes back as `422 booking_rejected` with `booking_ruid`; a genuine outage on their side is `502 booking_error`.\n\n`property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.\n\nReturns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "**Deprecated** — use `PATCH /v1/availability/batch with `items[]` (or PUT /v1/availability/{id} with `ratePlanId`)`, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#booking-availability). It is removed only once no one calls it.\n\n**Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own rates and availability API, so it works only for properties on the official Booking.com connection. To change a listing's calendar on any channel, use `PUT /v1/availability/{propertyId}`. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.\n\nWrite rates, availability and restrictions to a Booking.com property. `type` selects the write:\n\n- `rates` — nightly prices, plus any length-of-stay / arrival restrictions sent with them.\n- `availability` — inventory (`availableRooms`), the stop-sell flag (`closed`), and restrictions. Omit `availableRooms` and `closed` for a restriction-only write.\n- `derived-pricing` — occupancy-based pricing: what a smaller party pays relative to the nightly price (see below).\n\n**Dates are inclusive at both ends.** `{ \"start\": \"2026-11-04\", \"end\": \"2026-11-04\" }` is exactly one night.\n\n**A rate amount needs an occupancy.** Booking.com stores the amount against the party size the rate plan prices: sent above that number it declines the price in silence, sent below it it answers 400. Send `occupancy`, or omit it and Repull resolves it from Booking.com's own data and echoes the value and its `source` back in `occupancy[]`. If it cannot be resolved the write is refused with `422` naming `updates[N].occupancy`.\n\n**Restrictions are sent in the same call, on their own wire.** A price and a minimum stay are two writes on Booking.com's side. Send them together and the response reports each separately: `price` and `restrictions` carry their own state, their own read-back, and — when refused — Booking.com's own reason. The top-level `applied` is `partial` when they disagree, so a price that landed is never reported as a failure. `minStay`, `maxStay`, `minStayArrival`, `maxStayArrival`, `closedToArrival`, `closedToDeparture` and the advance booking window `minAdvanceRes` / `maxAdvanceRes` are written and read back. The advance window is a string in Booking.com's format — days and/or hours as `nD`, `nH` or `nDnH` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`), at most `\"360D\"`; `\"0D\"` removes it; any other value is `422 restriction_out_of_range`. Booking.com keeps the window per night beside the night's own open/closed status, so Repull reads each night first and writes it back with its own status — a closed night stays closed. `exactStayArrival` is refused with `422 restriction_not_supported`; set it on the rate plan in the Extranet. Nothing you send is ever silently ignored.\n\n**Length-of-stay limits.** Booking.com keeps a maximum stay of 1–90 nights and a minimum of 1–91; `0` removes the limit. A value outside that is refused with `422 restriction_out_of_range` naming the field — Booking.com would acknowledge it and then store something else (a `maxStayArrival` of 365 is stored as no maximum), so send `0` for \"no limit\". `minStay`/`maxStay` are stay-through limits (any stay covering the night); `minStayArrival`/`maxStayArrival` apply only to stays that start on the night.\n\n**Occupancy-based pricing (`type: \"derived-pricing\"`).** The nightly price you write with `type: \"rates\"` is the price for `leadingOccupancy` guests (the rate plan's `maxPersons`). Each item in `occupancies` prices another party size relative to it: `additional` is a signed amount in the rate currency, `percentage` a signed percent. The rule applies to every night, date-specific prices included. A write replaces the rate plan's whole rule set; `\"occupancies\": []` removes every rule. Example — EUR 12.01 off for 1 and 2 guests on a 3-guest rate: `{\"type\":\"derived-pricing\",\"property_id\":\"12340003\",\"updates\":[{\"roomId\":\"1234000301\",\"rateId\":\"30000002\",\"leadingOccupancy\":3,\"occupancies\":[{\"persons\":2,\"additional\":-12.01},{\"persons\":1,\"additional\":-12.01}]}]}`. The rules are read back after the write, and at any time on `GET /v1/channels/booking/properties/{id}/rooms` (`rates[].occupancyPricing`). A wrong shape is `422 invalid_params` naming the field; a rule Booking.com refuses is `422 booking_rejected` with its code.\n\n**Inventory is not part of a rate update.** `roomsToSell` on a `rates` update returns `422 inventory_not_in_rate_update`; send it as `type: \"availability\"` instead.\n\n**The response says what is known.** Booking.com acknowledges a write with no per-date status, so the nights are read back — prices and restrictions out of the same read: `applied` is `verified`, `mismatch`, `partial`, `rejected` or `unverified` (send `verify: false` to skip the read-back). A restriction-only `availability` write is read back the same way. Every night is read, however long the range. A bare acknowledgement is never reported as \"all updates applied\". Booking.com stores a 1-night minimum as no minimum, so `minStay: 1` reads back as `0` and still counts as applied.\n\nRestrictions never leak across channels — this endpoint writes only to Booking.com. When Booking.com refuses a write outright, their own reason comes back as `422 booking_rejected` with `booking_ruid`; a genuine outage on their side is `502 booking_error`.\n\n`property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.\n\nReturns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Booking.com"
         ],
@@ -45367,7 +45367,7 @@
                     "summary": "type=policies, official connection",
                     "value": {
                       "type": "policies",
-                      "propertyId": "10167991",
+                      "propertyId": "12340001",
                       "policies": [
                         {
                           "id": "501",
@@ -46249,7 +46249,7 @@
       "put": {
         "operationId": "update_booking_charges",
         "summary": "Set Booking.com charges",
-        "description": "**Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own charges API, which is available only on the official Booking.com connection. On an Extranet connection, change charges in the Booking.com Extranet. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.\n\nSet or remove extra charges (cleaning fee, pet fee, taxes …) on a Booking.com property. The body carries the target `property_id` and `charges` in Booking.com's Charges API shape: `{ \"property_charges\": [...], \"room_charges\": [...] }`, each charge a `charge_key` (`type`, `guest_origin`, `travel_purpose`) and its `charge_periods`. The camelCase shape `GET` returns is accepted too, and a bare array is read as `property_charges`.\n\n**Only the charge types you name are changed.** Every other charge on the property is left as it is, so you do not need to resend charges you are not changing.\n\n**Removing a charge:** send the charge with `configuration: null` on each period to clear, using the `from` date `GET` returns for that period:\n\n```json\n{\"property_id\":\"17734092\",\"charges\":{\"property_charges\":[{\"charge_key\":{\"type\":\"PETFEE\",\"guest_origin\":\"ANY\",\"travel_purpose\":\"ANY\"},\"charge_periods\":[{\"applicable\":{\"from\":\"2026-11-26\"},\"configuration\":null}]}]}}\n```\n\nAn amount of `0` and an empty `charge_periods` do not remove a charge — Booking.com refuses both, and so does this endpoint, with `422 invalid_params` naming the field. A write Booking.com refuses is `422 booking_rejected` with Booking.com's own reason.\n\nModes Booking.com accepts on a write: `PER_STAY`, `PER_NIGHT`, `PER_PERSON_PER_STAY`, `PER_PERSON_PER_NIGHT`, `PERCENTAGE` (with `base`) and `INCALCULABLE`. There is no per-pet mode.\n\n`property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.\n\nReturns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "**Official Booking.com connection only (raw Booking.com data).** This writes through Booking.com's own charges API, which is available only on the official Booking.com connection. On an Extranet connection, change charges in the Booking.com Extranet. For a property connected through the Booking.com Extranet login it answers `422 not_available_on_extranet` with the endpoint to use instead.\n\nSet or remove extra charges (cleaning fee, pet fee, taxes …) on a Booking.com property. The body carries the target `property_id` and `charges` in Booking.com's Charges API shape: `{ \"property_charges\": [...], \"room_charges\": [...] }`, each charge a `charge_key` (`type`, `guest_origin`, `travel_purpose`) and its `charge_periods`. The camelCase shape `GET` returns is accepted too, and a bare array is read as `property_charges`.\n\n**Only the charge types you name are changed.** Every other charge on the property is left as it is, so you do not need to resend charges you are not changing.\n\n**Removing a charge:** send the charge with `configuration: null` on each period to clear, using the `from` date `GET` returns for that period:\n\n```json\n{\"property_id\":\"12340005\",\"charges\":{\"property_charges\":[{\"charge_key\":{\"type\":\"PETFEE\",\"guest_origin\":\"ANY\",\"travel_purpose\":\"ANY\"},\"charge_periods\":[{\"applicable\":{\"from\":\"2026-11-26\"},\"configuration\":null}]}]}}\n```\n\nAn amount of `0` and an empty `charge_periods` do not remove a charge — Booking.com refuses both, and so does this endpoint, with `422 invalid_params` naming the field. A write Booking.com refuses is `422 booking_rejected` with Booking.com's own reason.\n\nModes Booking.com accepts on a write: `PER_STAY`, `PER_NIGHT`, `PER_PERSON_PER_STAY`, `PER_PERSON_PER_NIGHT`, `PERCENTAGE` (with `base`) and `INCALCULABLE`. There is no per-pet mode.\n\n`property_id` must be a Booking.com property connected to this workspace (`GET /v1/channels/booking/properties` lists them). Any other id — including one connected to a different workspace — returns `404 not_found`, the same answer as an id that does not exist.\n\nReturns `403 listing_inactive` when any listing mapped to the Booking.com property is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Booking.com"
         ],
@@ -46448,7 +46448,7 @@
       "post": {
         "operationId": "booking_property_action",
         "summary": "Take a property off sale / put it back, or open / close it (unlist/relist/open/close)",
-        "description": "Stop this listing's Booking.com property being sold, or start it again. `id` is a **Repull listing id**, not a Booking.com hotel id, as on the GET.\n\n**Booking.com has no unlist, so this is an availability write.** Airbnb has a real deactivate; Booking.com does not. `unlist` closes the mapped room across the whole forward window, so the property stops selling. `relist` is not its mirror image: it re-syncs the true calendar, so dates that are genuinely blocked (a reservation, an owner stay) stay blocked and only the closure `unlist` wrote lifts. Re-opening everything would sell dates that are not for sale.\n\n**Which property gets closed.** A listing can be mapped to more than one Booking.com property — the same unit re-listed under a new property keeps its old mapping, and workspaces routinely sit on five or six. With exactly one, send nothing. With several, name one with `hotelId` (or `?hotel_id=`); omit it and the request is refused with **`409 ambiguous_booking_mapping`** listing the candidates, and nothing is written. That refusal matters more here than on a publish: writing content into the wrong property is recoverable, closing the wrong property's availability takes real inventory off sale while the property you meant keeps selling. Naming a property this listing is not mapped to is a `404` that names the ones it is.\n\n**This does not change the listing in Repull.** `active` — what Repull bills and serves — is untouched by both actions and is deliberately not echoed in the response, so the two ideas can never be read as one field. To take a listing off the market on every channel at once, use `POST /v1/listings/{id}/offline`.\n\n**Opening and closing the property on Booking.com.** `open` runs Booking.com's readiness check and, only if it passes, opens the property. On a property that is not ready it changes nothing and answers **`422 booking_rejected`** with Booking.com's own reasons in `blockers` (for example \"Room 1554900501 does not have kitchen or kitchenette\"), so it is safe to ask. It opens a property Booking.com has in a build stage (`XML: Being built`, `XML: Ready to open`) or closed; an open property answers `changed: false`. `close` closes the property on Booking.com, with an optional `reason` (default `PROPERTY_NOT_AVAILABLE`). An inactive listing cannot be opened (`403 listing_inactive`), and neither can a property another inactive listing shares.\n\n**When Repull opens a property by itself.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. Activate with `POST /v1/listings/status` (or `PATCH /v1/listings/{id}`); its response has a `bookingProperties` entry per property saying whether it opened. Deactivating never closes a property that is already open — use `close` for that.\n\nAny other action returns a structured `422` naming the ones that are supported. To push content use `POST /v1/listings/{id}/publish/booking`; to map rooms use `POST /v1/connect/booking/map-rooms`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
+        "description": "Stop this listing's Booking.com property being sold, or start it again. `id` is a **Repull listing id**, not a Booking.com hotel id, as on the GET.\n\n**Booking.com has no unlist, so this is an availability write.** Airbnb has a real deactivate; Booking.com does not. `unlist` closes the mapped room across the whole forward window, so the property stops selling. `relist` is not its mirror image: it re-syncs the true calendar, so dates that are genuinely blocked (a reservation, an owner stay) stay blocked and only the closure `unlist` wrote lifts. Re-opening everything would sell dates that are not for sale.\n\n**Which property gets closed.** A listing can be mapped to more than one Booking.com property — the same unit re-listed under a new property keeps its old mapping, and workspaces routinely sit on five or six. With exactly one, send nothing. With several, name one with `hotelId` (or `?hotel_id=`); omit it and the request is refused with **`409 ambiguous_booking_mapping`** listing the candidates, and nothing is written. That refusal matters more here than on a publish: writing content into the wrong property is recoverable, closing the wrong property's availability takes real inventory off sale while the property you meant keeps selling. Naming a property this listing is not mapped to is a `404` that names the ones it is.\n\n**This does not change the listing in Repull.** `active` — what Repull bills and serves — is untouched by both actions and is deliberately not echoed in the response, so the two ideas can never be read as one field. To take a listing off the market on every channel at once, use `POST /v1/listings/{id}/offline`.\n\n**Opening and closing the property on Booking.com.** `open` runs Booking.com's readiness check and, only if it passes, opens the property. On a property that is not ready it changes nothing and answers **`422 booking_rejected`** with Booking.com's own reasons in `blockers` (for example \"Room 1234000701 does not have kitchen or kitchenette\"), so it is safe to ask. It opens a property Booking.com has in a build stage (`XML: Being built`, `XML: Ready to open`) or closed; an open property answers `changed: false`. `close` closes the property on Booking.com, with an optional `reason` (default `PROPERTY_NOT_AVAILABLE`). An inactive listing cannot be opened (`403 listing_inactive`), and neither can a property another inactive listing shares.\n\n**When Repull opens a property by itself.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. Activate with `POST /v1/listings/status` (or `PATCH /v1/listings/{id}`); its response has a `bookingProperties` entry per property saying whether it opened. Deactivating never closes a property that is already open — use `close` for that.\n\nAny other action returns a structured `422` naming the ones that are supported. To push content use `POST /v1/listings/{id}/publish/booking`; to map rooms use `POST /v1/connect/booking/map-rooms`.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.",
         "tags": [
           "Booking.com"
         ],
@@ -48387,7 +48387,7 @@
                             "properties": {
                               "listingId": {
                                 "type": "string",
-                                "example": "34488"
+                                "example": "98712"
                               },
                               "name": {
                                 "type": "string",
@@ -49607,7 +49607,7 @@
       "post": {
         "operationId": "setListingsStatus",
         "summary": "Activate or deactivate listings in bulk",
-        "description": "Sets up to 500 listings active or inactive in one call. Send `{ \"listingIds\": [\"4118\", \"4119\"], \"active\": false }` to deactivate them, or `\"active\": true` to activate them.\n\nAn inactive listing is not counted toward your plan's listing limit or billed. It is NOT deleted and nothing is pushed to the upstream channel (Airbnb / Booking.com / your PMS) — its data is kept, and activating it imports anything it is missing, including its calendar. Until then it cannot be read, changed, or receive webhooks.\n\n**Activating opens the listing's Booking.com property.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. `bookingProperties` in the response says, per property, whether it was opened or what Booking.com said is missing. Sending `active: true` again for a listing that is already active retries the open. Deactivating never closes a property that is already open — use the `close` action on `POST /v1/channels/booking/properties/{id}`.\n\n**All or nothing.** Nothing changes unless the whole request can be applied:\n- If any id is not one of your listings, the call returns `404` naming those ids.\n- If activating would take you over your plan's listing limit, the call returns `402 listings_limit_exceeded`. Only listings that are currently inactive count toward the new total, so re-sending ids that are already active never trips the limit.\n\nDeactivating is always allowed, including when your account is already over its limit — it is how you get back under it.\n\n**Idempotent.** Ids already in the requested state are returned in `unchanged`; ids this call changed are returned in `updated`.\n\nFor a single listing, `PATCH /v1/listings/{id}` does the same.",
+        "description": "Sets up to 500 listings active or inactive in one call. Send `{ \"listingIds\": [\"12345\", \"98701\"], \"active\": false }` to deactivate them, or `\"active\": true` to activate them.\n\nAn inactive listing is not counted toward your plan's listing limit or billed. It is NOT deleted and nothing is pushed to the upstream channel (Airbnb / Booking.com / your PMS) — its data is kept, and activating it imports anything it is missing, including its calendar. Until then it cannot be read, changed, or receive webhooks.\n\n**Activating opens the listing's Booking.com property.** Repull opens a Booking.com property automatically only while every listing mapped to it is active. Keep a listing that is not ready inactive and its property is never opened; activate it and Repull opens the property, provided Booking.com's own readiness check passes. `bookingProperties` in the response says, per property, whether it was opened or what Booking.com said is missing. Sending `active: true` again for a listing that is already active retries the open. Deactivating never closes a property that is already open — use the `close` action on `POST /v1/channels/booking/properties/{id}`.\n\n**All or nothing.** Nothing changes unless the whole request can be applied:\n- If any id is not one of your listings, the call returns `404` naming those ids.\n- If activating would take you over your plan's listing limit, the call returns `402 listings_limit_exceeded`. Only listings that are currently inactive count toward the new total, so re-sending ids that are already active never trips the limit.\n\nDeactivating is always allowed, including when your account is already over its limit — it is how you get back under it.\n\n**Idempotent.** Ids already in the requested state are returned in `unchanged`; ids this call changed are returned in `updated`.\n\nFor a single listing, `PATCH /v1/listings/{id}` does the same.",
         "tags": [
           "Listings"
         ],
@@ -51594,7 +51594,7 @@
                   "properties": {
                     "conversationId": {
                       "type": "string",
-                      "example": "164743"
+                      "example": "9870001"
                     },
                     "channel": {
                       "type": "string",
@@ -51628,7 +51628,7 @@
                   }
                 },
                 "example": {
-                  "conversationId": "164743",
+                  "conversationId": "9870001",
                   "channel": "airbnb",
                   "status": "pre_approved",
                   "blockInstantBooking": false,
@@ -51706,7 +51706,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -51730,7 +51730,7 @@
                     "value": {
                       "error": {
                         "code": "conversation_already_booked",
-                        "message": "Conversation 164743 already has confirmed reservation 236354; a pre-approval only applies to an open inquiry.",
+                        "message": "Conversation 9870001 already has confirmed reservation 987601; a pre-approval only applies to an open inquiry.",
                         "fix": "The guest has booked; there is nothing to pre-approve. Read the booking with `GET /v1/reservations?listing_id=…`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -51778,7 +51778,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -51791,7 +51791,7 @@
                     "value": {
                       "error": {
                         "code": "airbnb_link_missing",
-                        "message": "Conversation 164743 has no Airbnb host on record, so Airbnb cannot be asked to act on it.",
+                        "message": "Conversation 9870001 has no Airbnb host on record, so Airbnb cannot be asked to act on it.",
                         "fix": "Reconnect Airbnb (`POST /v1/connect/airbnb`) so the listing and its conversations re-sync with their Airbnb ids, then retry.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -51935,7 +51935,7 @@
                   "properties": {
                     "conversationId": {
                       "type": "string",
-                      "example": "166599"
+                      "example": "9870003"
                     },
                     "channel": {
                       "type": "string",
@@ -51951,7 +51951,7 @@
                   }
                 },
                 "example": {
-                  "conversationId": "166599",
+                  "conversationId": "9870003",
                   "channel": "vrbo",
                   "status": "withdrawn"
                 }
@@ -51974,7 +51974,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -52022,7 +52022,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -52157,7 +52157,7 @@
                   "listingId": {
                     "type": "integer",
                     "description": "Repull listing id to offer. Defaults to the listing the conversation is about.",
-                    "example": 23892
+                    "example": 98705
                   },
                   "checkIn": {
                     "type": "string",
@@ -52306,7 +52306,7 @@
                     "conversationId": {
                       "type": "string",
                       "description": "Repull conversation id the offer was sent on.",
-                      "example": "164743"
+                      "example": "9870001"
                     },
                     "channel": {
                       "type": "string",
@@ -52327,13 +52327,13 @@
                       "type": "string",
                       "nullable": true,
                       "description": "Repull listing id, when known.",
-                      "example": "23892"
+                      "example": "98705"
                     },
                     "airbnbListingId": {
                       "type": "string",
                       "nullable": true,
                       "description": "Airbnb listing id the offer is for (a string — it exceeds 2^53).",
-                      "example": "955656266214757921"
+                      "example": "1234567890123456004"
                     },
                     "checkIn": {
                       "type": "string",
@@ -52471,11 +52471,11 @@
                 },
                 "example": {
                   "id": "1459920384",
-                  "conversationId": "164743",
+                  "conversationId": "9870001",
                   "channel": "airbnb",
                   "status": "active",
-                  "listingId": "23892",
-                  "airbnbListingId": "955656266214757921",
+                  "listingId": "98705",
+                  "airbnbListingId": "1234567890123456004",
                   "checkIn": "2026-10-01",
                   "checkOut": "2026-10-05",
                   "nights": 4,
@@ -52568,7 +52568,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -52718,7 +52718,7 @@
                     "value": {
                       "error": {
                         "code": "listing_not_on_airbnb",
-                        "message": "Listing 4118 is not linked to Airbnb in this workspace, so an Airbnb special offer cannot be made for it.",
+                        "message": "Listing 12345 is not linked to Airbnb in this workspace, so an Airbnb special offer cannot be made for it.",
                         "fix": "Offer a listing that is connected to Airbnb, or omit `listingId` to offer the listing the guest asked about.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -52731,7 +52731,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -52744,7 +52744,7 @@
                     "value": {
                       "error": {
                         "code": "airbnb_link_missing",
-                        "message": "Conversation 164743 has no Airbnb host on record, so Airbnb cannot be asked to act on it.",
+                        "message": "Conversation 9870001 has no Airbnb host on record, so Airbnb cannot be asked to act on it.",
                         "fix": "Reconnect Airbnb (`POST /v1/connect/airbnb`) so the listing and its conversations re-sync with their Airbnb ids, then retry.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -52886,7 +52886,7 @@
                     "conversationId": {
                       "type": "string",
                       "description": "Repull conversation id the offer was sent on.",
-                      "example": "164743"
+                      "example": "9870001"
                     },
                     "channel": {
                       "type": "string",
@@ -52907,13 +52907,13 @@
                       "type": "string",
                       "nullable": true,
                       "description": "Repull listing id, when known.",
-                      "example": "23892"
+                      "example": "98705"
                     },
                     "airbnbListingId": {
                       "type": "string",
                       "nullable": true,
                       "description": "Airbnb listing id the offer is for (a string — it exceeds 2^53).",
-                      "example": "955656266214757921"
+                      "example": "1234567890123456004"
                     },
                     "checkIn": {
                       "type": "string",
@@ -53120,7 +53120,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -53157,7 +53157,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -53292,7 +53292,7 @@
                     },
                     "conversationId": {
                       "type": "string",
-                      "example": "164743"
+                      "example": "9870001"
                     },
                     "channel": {
                       "type": "string",
@@ -53381,7 +53381,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -53442,7 +53442,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -53637,18 +53637,18 @@
                           "id": {
                             "type": "string",
                             "description": "Repull inquiry id.",
-                            "example": "25173"
+                            "example": "987001"
                           },
                           "conversationId": {
                             "type": "string",
                             "nullable": true,
                             "description": "Repull conversation id — pass it to `POST /v1/conversations/{id}/pre-approval` or `/special-offers`.",
-                            "example": "164743"
+                            "example": "9870001"
                           },
                           "listingId": {
                             "type": "string",
                             "nullable": true,
-                            "example": "23892"
+                            "example": "98705"
                           },
                           "channel": {
                             "type": "string",
@@ -53687,12 +53687,12 @@
                                 "type": "string",
                                 "nullable": true,
                                 "description": "Repull guest id.",
-                                "example": "365763"
+                                "example": "9876543"
                               },
                               "firstName": {
                                 "type": "string",
                                 "nullable": true,
-                                "example": "Ximena"
+                                "example": "Ada"
                               },
                               "reputation": {
                                 "allOf": [
@@ -53848,11 +53848,11 @@
                   "properties": {
                     "reservationId": {
                       "type": "string",
-                      "example": "236354"
+                      "example": "987601"
                     },
                     "confirmationCode": {
                       "type": "string",
-                      "example": "HM9J2MFR3W"
+                      "example": "HMEXAMPLE2"
                     },
                     "channel": {
                       "type": "string",
@@ -53895,8 +53895,8 @@
                   }
                 },
                 "example": {
-                  "reservationId": "236354",
-                  "confirmationCode": "HM9J2MFR3W",
+                  "reservationId": "987601",
+                  "confirmationCode": "HMEXAMPLE2",
                   "channel": "airbnb",
                   "action": "accept",
                   "status": "accepted",
@@ -53973,7 +53973,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 236354 not found in this workspace.",
+                        "message": "Reservation 987601 not found in this workspace.",
                         "fix": "List reachable reservations with `GET /v1/reservations`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -53997,7 +53997,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_pending",
-                        "message": "Reservation 236354 is not a pending booking request (its status is `accept`), so there is nothing to accept.",
+                        "message": "Reservation 987601 is not a pending booking request (its status is `accept`), so there is nothing to accept.",
                         "fix": "Only a reservation with status `pending` (a booking request awaiting the host) can be accepted or declined. Find them with `GET /v1/reservations?status=pending`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -54046,7 +54046,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -54262,11 +54262,11 @@
                   "properties": {
                     "reservationId": {
                       "type": "string",
-                      "example": "236354"
+                      "example": "987601"
                     },
                     "confirmationCode": {
                       "type": "string",
-                      "example": "HM9J2MFR3W"
+                      "example": "HMEXAMPLE2"
                     },
                     "channel": {
                       "type": "string",
@@ -54309,8 +54309,8 @@
                   }
                 },
                 "example": {
-                  "reservationId": "236354",
-                  "confirmationCode": "HM9J2MFR3W",
+                  "reservationId": "987601",
+                  "confirmationCode": "HMEXAMPLE2",
                   "channel": "airbnb",
                   "action": "decline",
                   "status": "declined",
@@ -54387,7 +54387,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 236354 not found in this workspace.",
+                        "message": "Reservation 987601 not found in this workspace.",
                         "fix": "List reachable reservations with `GET /v1/reservations`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -54411,7 +54411,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_pending",
-                        "message": "Reservation 236354 is not a pending booking request (its status is `accept`), so there is nothing to accept.",
+                        "message": "Reservation 987601 is not a pending booking request (its status is `accept`), so there is nothing to accept.",
                         "fix": "Only a reservation with status `pending` (a booking request awaiting the host) can be accepted or declined. Find them with `GET /v1/reservations?status=pending`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -54497,7 +54497,7 @@
                     "value": {
                       "error": {
                         "code": "invalid_params",
-                        "message": "`messageToAirbnb` is for Airbnb booking requests answered on Airbnb; reservation 236354 is from Booking.com. Leave it out.",
+                        "message": "`messageToAirbnb` is for Airbnb booking requests answered on Airbnb; reservation 987601 is from Booking.com. Leave it out.",
                         "fix": "Correct the field named in `field` and resend.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -54510,7 +54510,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -56368,8 +56368,8 @@
                   "hostCancelPreview": {
                     "summary": "dryRun with reasonCode on an Airbnb booking",
                     "value": {
-                      "id": "236354",
-                      "confirmationCode": "HM9J2MFR3W",
+                      "id": "987601",
+                      "confirmationCode": "HMEXAMPLE2",
                       "dryRun": true,
                       "wouldCancelIn": "airbnb",
                       "refusal": null,
@@ -56388,8 +56388,8 @@
                   "refusalPreview": {
                     "summary": "dryRun without reasonCode on an Airbnb booking",
                     "value": {
-                      "id": "236354",
-                      "confirmationCode": "HM9J2MFR3W",
+                      "id": "987601",
+                      "confirmationCode": "HMEXAMPLE2",
                       "dryRun": true,
                       "wouldCancelIn": null,
                       "refusal": {
@@ -56411,8 +56411,8 @@
                   "hostCancelled": {
                     "summary": "Cancelled on Airbnb as the host",
                     "value": {
-                      "id": "236354",
-                      "confirmationCode": "HM9J2MFR3W",
+                      "id": "987601",
+                      "confirmationCode": "HMEXAMPLE2",
                       "listingId": "9001",
                       "status": "cancellation_requested",
                       "channelCancelled": true,
@@ -56509,7 +56509,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 215708 not found in this workspace.",
+                        "message": "Reservation 987605 not found in this workspace.",
                         "fix": "Verify the reservation exists in this workspace (`GET /v1/reservations`) and, with `X-Account-Id`, that its listing belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -56586,7 +56586,7 @@
                     "value": {
                       "error": {
                         "code": "no_connection",
-                        "message": "Listing 4118 is managed in Hostaway, but there is no Hostaway connection.",
+                        "message": "Listing 12345 is managed in Hostaway, but there is no Hostaway connection.",
                         "fix": "The listing is managed in Hostaway, but this workspace has no connection to it. Reconnect with `POST /v1/connect/hostaway`, then retry. Nothing was sent to the PMS.",
                         "docs_url": "https://repull.dev/docs/errors/no_connection",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -56603,7 +56603,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_cancellable",
-                        "message": "Reservation 236354 is not a confirmed Airbnb booking (its status is `pending`), so Airbnb cannot cancel it as the host. A pending request is declined instead: `POST /v1/reservations/{id}/decline`.",
+                        "message": "Reservation 987601 is not a confirmed Airbnb booking (its status is `pending`), so Airbnb cannot cancel it as the host. A pending request is declined instead: `POST /v1/reservations/{id}/decline`.",
                         "fix": "Only a confirmed booking can be cancelled by the host. A pending request is declined: `POST /v1/reservations/{id}/decline`.",
                         "docs_url": "https://repull.dev/docs/cancel-reservation#airbnb",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -56684,7 +56684,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 236354 came from Booking.com. `reasonCode` cancels on Airbnb as the host; other channels are not supported yet. Cancel it on the channel, or leave `reasonCode` out (`\"scope\": \"repull\"` cancels it in Repull only).",
+                        "message": "Reservation 987601 came from Booking.com. `reasonCode` cancels on Airbnb as the host; other channels are not supported yet. Cancel it on the channel, or leave `reasonCode` out (`\"scope\": \"repull\"` cancels it in Repull only).",
                         "fix": "`reasonCode` cancels Airbnb bookings connected directly. Cancel other bookings on their channel, or leave `reasonCode` out.",
                         "docs_url": "https://repull.dev/docs/cancel-reservation#airbnb",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -57000,7 +57000,7 @@
                     "conversationId": {
                       "type": "string",
                       "description": "Repull conversation id the offer was sent on.",
-                      "example": "164743"
+                      "example": "9870001"
                     },
                     "channel": {
                       "type": "string",
@@ -57021,13 +57021,13 @@
                       "type": "string",
                       "nullable": true,
                       "description": "Repull listing id, when known.",
-                      "example": "23892"
+                      "example": "98705"
                     },
                     "airbnbListingId": {
                       "type": "string",
                       "nullable": true,
                       "description": "Airbnb listing id the offer is for (a string — it exceeds 2^53).",
-                      "example": "955656266214757921"
+                      "example": "1234567890123456004"
                     },
                     "checkIn": {
                       "type": "string",
@@ -57165,7 +57165,7 @@
                 },
                 "example": {
                   "id": "current",
-                  "conversationId": "166599",
+                  "conversationId": "9870003",
                   "channel": "vrbo",
                   "status": "preview",
                   "listingId": null,
@@ -57229,7 +57229,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Conversation 164743 not found in this workspace.",
+                        "message": "Conversation 9870001 not found in this workspace.",
                         "fix": "List reachable conversations with `GET /v1/conversations`, or open inquiries with `GET /v1/inquiries`.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -57289,7 +57289,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 233530 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
+                        "message": "Reservation 987604 came from a direct booking. Booking requests can only be accepted or declined on Airbnb, Vrbo and Booking.com — other channels confirm instantly or have no request step.",
                         "fix": "Pre-approvals and special offers work on Airbnb (connected directly) and VRBO; accepting/declining booking requests on Airbnb, Vrbo and Booking.com (Request to Book, on the official Booking.com connection — an Extranet login cannot answer requests). Requests and inquiries relayed by a PMS are answered in that PMS (`pms_write_unsupported` when its API cannot). `GET /v1/conversations/{id}` → `capabilities` says what works on a conversation. Direct bookings confirm without a request step.",
                         "docs_url": "https://repull.dev/docs/channels/airbnb/inquiries-and-requests",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -57436,7 +57436,7 @@
                   "properties": {
                     "listingId": {
                       "type": "string",
-                      "example": "6199"
+                      "example": "98704"
                     },
                     "channels": {
                       "type": "array",
@@ -57460,7 +57460,7 @@
                             "type": "string",
                             "nullable": true,
                             "description": "The listing's id on the channel.",
-                            "example": "5121372"
+                            "example": "3210001"
                           },
                           "syncEnabled": {
                             "type": "boolean",
@@ -57596,11 +57596,11 @@
                   }
                 },
                 "example": {
-                  "listingId": "6199",
+                  "listingId": "98704",
                   "channels": [
                     {
                       "channel": "airbnb",
-                      "platformId": "1608268807524171722",
+                      "platformId": "1234567890123456002",
                       "syncEnabled": true,
                       "status": "in_sync",
                       "lastSyncAt": "2026-09-28T16:47:02.000Z",
@@ -57609,7 +57609,7 @@
                     },
                     {
                       "channel": "vrbo",
-                      "platformId": "5121372",
+                      "platformId": "3210001",
                       "syncEnabled": true,
                       "status": "problems",
                       "lastSyncAt": "2026-09-28T16:47:02.000Z",
@@ -58794,7 +58794,7 @@
                 "quote": {
                   "summary": "Two adults and a child",
                   "value": {
-                    "listingId": 4118,
+                    "listingId": 12345,
                     "checkIn": "2026-10-01",
                     "checkOut": "2026-10-05",
                     "adults": 2,
@@ -58817,7 +58817,7 @@
                   "available": {
                     "summary": "Bookable",
                     "value": {
-                      "listingId": "4118",
+                      "listingId": "12345",
                       "provider": "hostaway",
                       "checkIn": "2026-10-01",
                       "checkOut": "2026-10-05",
@@ -58835,7 +58835,7 @@
                   "unavailable": {
                     "summary": "Not bookable as asked",
                     "value": {
-                      "listingId": "4118",
+                      "listingId": "12345",
                       "provider": "guesty",
                       "checkIn": "2026-10-01",
                       "checkOut": "2026-10-02",
@@ -58921,7 +58921,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Listing 4118 not found in this workspace.",
+                        "message": "Listing 12345 not found in this workspace.",
                         "fix": "Verify the listing exists in this workspace (`GET /v1/listings`) and, with `X-Account-Id`, that it belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -58945,7 +58945,7 @@
                     "value": {
                       "error": {
                         "code": "no_connection",
-                        "message": "Listing 4118 is managed in Hostaway, but there is no Hostaway connection.",
+                        "message": "Listing 12345 is managed in Hostaway, but there is no Hostaway connection.",
                         "fix": "The listing is managed in Hostaway, but this workspace has no connection to it. Reconnect with `POST /v1/connect/hostaway`, then retry. Nothing was sent to the PMS.",
                         "docs_url": "https://repull.dev/docs/errors/no_connection",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -58986,7 +58986,7 @@
                     "value": {
                       "error": {
                         "code": "pms_not_linked",
-                        "message": "Listing 4118 is not managed in a PMS, so there is no PMS quote for it.",
+                        "message": "Listing 12345 is not managed in a PMS, so there is no PMS quote for it.",
                         "fix": "Create the reservation directly; Repull prices it from the listing's own rates.",
                         "docs_url": "https://repull.dev/docs/errors/pms_not_linked",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -59544,7 +59544,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "example": "30910",
+                            "example": "98711",
                             "description": "A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property."
                           },
                           "name": {
@@ -59585,7 +59585,7 @@
                           "hostId": {
                             "type": "string",
                             "nullable": true,
-                            "example": "22756813",
+                            "example": "11110002",
                             "description": "Airbnb properties: the Airbnb account that owns it. Null otherwise."
                           }
                         }
@@ -59630,12 +59630,12 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`30910`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.",
+            "description": "A hotel id from `GET /v1/hotels`, or a listing's `hotel.id`: a Repull hotel id (`98711`), `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property.",
             "schema": {
               "type": "string",
               "pattern": "^(booking:|airbnb:)?\\d+$"
             },
-            "example": "booking:255832"
+            "example": "booking:987608"
           }
         ],
         "responses": {
@@ -59648,7 +59648,7 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "example": "30910",
+                      "example": "98711",
                       "description": "A Repull hotel id, `booking:<hotelId>` for a Booking.com property, or `airbnb:<propertyId>` for an Airbnb property."
                     },
                     "name": {
@@ -60096,7 +60096,7 @@
       "get": {
         "operationId": "get_transaction_statement",
         "summary": "Download the original payout statement",
-        "description": "Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_5463377687_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). A statement is the channel's original document and cannot be redacted, so it is served only when every booking it lists is on an active listing: `404 not_found` when the payout paid only bookings on listings inactive in Repull (the ledger does not serve that payout either), and `403 listing_inactive` (with `reason: \"statement_covers_inactive_listings\"`) when it also paid some on active listings (the ledger shows those only).",
+        "description": "Downloads the channel's ORIGINAL payout statement — the authoritative settlement record a host reconciles against — for a payout transaction. `{id}` is the payout `transactionId` (e.g. `booking_payout_1234567890_bank_transfer`). Repull serves the stored bytes itself (no channel session), so unlike the channel's own link it never expires or leaks a session. PDF by default; pass `?format=csv` for the CSV remittance. Returns `404` when no statement was captured for the payout (e.g. an upcoming payout, or a channel that has none). A statement is the channel's original document and cannot be redacted, so it is served only when every booking it lists is on an active listing: `404 not_found` when the payout paid only bookings on listings inactive in Repull (the ledger does not serve that payout either), and `403 listing_inactive` (with `reason: \"statement_covers_inactive_listings\"`) when it also paid some on active listings (the ledger shows those only).",
         "tags": [
           "Transactions"
         ],
@@ -63330,7 +63330,7 @@
                           },
                           "listingId": {
                             "type": "string",
-                            "example": "4011",
+                            "example": "98703",
                             "description": "Present when grouped by `listing`."
                           },
                           "listingName": {
@@ -63450,7 +63450,7 @@
                           },
                           "listingId": {
                             "type": "string",
-                            "example": "4011",
+                            "example": "98703",
                             "description": "Present when grouped by `listing`."
                           },
                           "listingName": {
@@ -92647,8 +92647,8 @@
                     },
                     "description": "Only these listings of the workspace (`GET /v1/properties`). Omit for every listing, new ones included.",
                     "example": [
-                      "4118",
-                      "4119"
+                      "12345",
+                      "98701"
                     ]
                   },
                   "label": {
@@ -92669,8 +92669,8 @@
                   "summary": "Specific listings",
                   "value": {
                     "listingIds": [
-                      "4118",
-                      "4119"
+                      "12345",
+                      "98701"
                     ]
                   }
                 }
@@ -92830,7 +92830,7 @@
                         "workspaceId": {
                           "type": "string",
                           "description": "Send it as `X-Workspace-Id` with your own API key to read the sandbox.",
-                          "example": "2210"
+                          "example": "87655"
                         },
                         "name": {
                           "type": "string",
@@ -92916,7 +92916,7 @@
                             "workspaceId": {
                               "type": "string",
                               "description": "Send it as `X-Workspace-Id` with your own API key to read the sandbox.",
-                              "example": "2210"
+                              "example": "87655"
                             },
                             "name": {
                               "type": "string",
@@ -92993,7 +92993,7 @@
                             "workspaceId": {
                               "type": "string",
                               "description": "Send it as `X-Workspace-Id` with your own API key to read the sandbox.",
-                              "example": "2210"
+                              "example": "87655"
                             },
                             "name": {
                               "type": "string",
@@ -106206,7 +106206,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 215708 not found in this workspace.",
+                        "message": "Reservation 987605 not found in this workspace.",
                         "fix": "Verify the reservation exists in this workspace (`GET /v1/reservations`) and, with `X-Account-Id`, that its listing belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -106459,11 +106459,11 @@
                     "endDate": "2027-03-12",
                     "units": [
                       {
-                        "listingId": 30908,
+                        "listingId": 98709,
                         "quantity": 5
                       },
                       {
-                        "listingId": 30909,
+                        "listingId": 98710,
                         "quantity": 2,
                         "startDate": "2027-03-11"
                       }
@@ -106709,11 +106709,11 @@
                     "reason": "Repainting",
                     "units": [
                       {
-                        "listingId": 30908,
+                        "listingId": 98709,
                         "unitId": "679314-2"
                       },
                       {
-                        "listingId": 30908,
+                        "listingId": 98709,
                         "unitId": "679314-3"
                       }
                     ]
@@ -106727,11 +106727,11 @@
                     "endDate": "2027-03-12",
                     "units": [
                       {
-                        "listingId": 30908,
+                        "listingId": 98709,
                         "unitId": "679314-0"
                       },
                       {
-                        "listingId": 30909,
+                        "listingId": 98710,
                         "unitId": "679315-0"
                       }
                     ],
@@ -107323,7 +107323,7 @@
                     "id": {
                       "type": "string",
                       "description": "The Repull reservation id.",
-                      "example": "236400"
+                      "example": "987602"
                     },
                     "confirmationCode": {
                       "type": "string",
@@ -107333,7 +107333,7 @@
                     "listingId": {
                       "type": "string",
                       "nullable": true,
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "channel": {
                       "type": "string",
@@ -107431,9 +107431,9 @@
                   }
                 },
                 "example": {
-                  "id": "236400",
+                  "id": "987602",
                   "confirmationCode": "4312338472",
-                  "listingId": "4118",
+                  "listingId": "12345",
                   "channel": "booking",
                   "action": "guest_misconduct",
                   "status": "reported",
@@ -107540,7 +107540,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 215708 not found in this workspace.",
+                        "message": "Reservation 987605 not found in this workspace.",
                         "fix": "Verify the reservation exists in this workspace (`GET /v1/reservations`) and, with `X-Account-Id`, that its listing belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -107578,7 +107578,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_modifiable",
-                        "message": "Reservation 236400 is cancelled.",
+                        "message": "Reservation 987602 is cancelled.",
                         "fix": "The channel no longer accepts changes to this booking (it is cancelled, already reported as a no-show, or overbooked). Read it with `GET /v1/reservations/{id}`. Do not retry.",
                         "docs_url": "https://repull.dev/docs/errors/reservation_not_modifiable",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -107638,7 +107638,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 236400 came from airbnb; this report is not available there.",
+                        "message": "Reservation 987602 came from airbnb; this report is not available there.",
                         "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -107855,7 +107855,7 @@
                     "id": {
                       "type": "string",
                       "description": "The Repull reservation id.",
-                      "example": "236400"
+                      "example": "987602"
                     },
                     "confirmationCode": {
                       "type": "string",
@@ -107865,7 +107865,7 @@
                     "listingId": {
                       "type": "string",
                       "nullable": true,
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "channel": {
                       "type": "string",
@@ -107963,9 +107963,9 @@
                   }
                 },
                 "example": {
-                  "id": "236400",
+                  "id": "987602",
                   "confirmationCode": "4312338472",
-                  "listingId": "4118",
+                  "listingId": "12345",
                   "channel": "booking",
                   "action": "invalid_card",
                   "status": "reported",
@@ -108072,7 +108072,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 215708 not found in this workspace.",
+                        "message": "Reservation 987605 not found in this workspace.",
                         "fix": "Verify the reservation exists in this workspace (`GET /v1/reservations`) and, with `X-Account-Id`, that its listing belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -108110,7 +108110,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_modifiable",
-                        "message": "Reservation 236400 is cancelled.",
+                        "message": "Reservation 987602 is cancelled.",
                         "fix": "The channel no longer accepts changes to this booking (it is cancelled, already reported as a no-show, or overbooked). Read it with `GET /v1/reservations/{id}`. Do not retry.",
                         "docs_url": "https://repull.dev/docs/errors/reservation_not_modifiable",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -108170,7 +108170,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 236400 came from airbnb; this report is not available there.",
+                        "message": "Reservation 987602 came from airbnb; this report is not available there.",
                         "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -108351,7 +108351,7 @@
                     "id": {
                       "type": "string",
                       "description": "The Repull reservation id.",
-                      "example": "236400"
+                      "example": "987602"
                     },
                     "confirmationCode": {
                       "type": "string",
@@ -108361,7 +108361,7 @@
                     "listingId": {
                       "type": "string",
                       "nullable": true,
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "channel": {
                       "type": "string",
@@ -108459,9 +108459,9 @@
                   }
                 },
                 "example": {
-                  "id": "236400",
+                  "id": "987602",
                   "confirmationCode": "4312338472",
-                  "listingId": "4118",
+                  "listingId": "12345",
                   "channel": "booking",
                   "action": "no_show",
                   "status": "reported",
@@ -108574,7 +108574,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 215708 not found in this workspace.",
+                        "message": "Reservation 987605 not found in this workspace.",
                         "fix": "Verify the reservation exists in this workspace (`GET /v1/reservations`) and, with `X-Account-Id`, that its listing belongs to that account.",
                         "docs_url": "https://repull.dev/docs/errors/not_found",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678"
@@ -108612,7 +108612,7 @@
                     "value": {
                       "error": {
                         "code": "reservation_not_modifiable",
-                        "message": "Reservation 236400 is cancelled.",
+                        "message": "Reservation 987602 is cancelled.",
                         "fix": "The channel no longer accepts changes to this booking (it is cancelled, already reported as a no-show, or overbooked). Read it with `GET /v1/reservations/{id}`. Do not retry.",
                         "docs_url": "https://repull.dev/docs/errors/reservation_not_modifiable",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -108672,7 +108672,7 @@
                     "value": {
                       "error": {
                         "code": "channel_not_supported",
-                        "message": "Reservation 236400 came from airbnb; this report is not available there.",
+                        "message": "Reservation 987602 came from airbnb; this report is not available there.",
                         "fix": "Reports work on Booking.com bookings on the official Booking.com connection (no-show, invalid card, cancel for an invalid card, guest misconduct, and a stay change after check-in) and on Expedia bookings (no-show, invalid card, guest misconduct). A booking from another channel, or one that came in through a PMS, is reported on that channel or in the PMS. `GET /v1/reservations/{id}` → `capabilities` says which reports a reservation takes.",
                         "docs_url": "https://repull.dev/docs/errors/channel_not_supported",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
@@ -108801,7 +108801,7 @@
                     },
                     "hostId": {
                       "type": "string",
-                      "example": "22756813"
+                      "example": "11110002"
                     },
                     "type": {
                       "type": "string",
@@ -109164,7 +109164,7 @@
                 "example": {
                   "propertyId": "1516536547027629608",
                   "hotelId": "airbnb:1516536547027629608",
-                  "hostId": "22756813",
+                  "hostId": "11110002",
                   "type": "BNB",
                   "status": "published",
                   "name": "Casa Mar",
@@ -109173,20 +109173,20 @@
                   "unitsUsed": 3,
                   "rooms": [
                     {
-                      "listingId": "41821",
-                      "airbnbListingId": "1267364504597270840",
+                      "listingId": "98714",
+                      "airbnbListingId": "1234567890123450840",
                       "name": "Garden room",
                       "createdInProperty": false
                     },
                     {
-                      "listingId": "41822",
-                      "airbnbListingId": "1267364504597270841",
+                      "listingId": "98715",
+                      "airbnbListingId": "1234567890123450841",
                       "name": "Sea room",
                       "createdInProperty": true
                     },
                     {
                       "listingId": null,
-                      "airbnbListingId": "1267364504597270842",
+                      "airbnbListingId": "1234567890123450842",
                       "name": "Attic room",
                       "createdInProperty": null
                     }
@@ -109657,7 +109657,7 @@
                         },
                         "hostId": {
                           "type": "string",
-                          "example": "22756813"
+                          "example": "11110002"
                         },
                         "type": {
                           "type": "string",
@@ -110032,7 +110032,7 @@
                   "property": {
                     "propertyId": "1516536547027629608",
                     "hotelId": "airbnb:1516536547027629608",
-                    "hostId": "22756813",
+                    "hostId": "11110002",
                     "type": "BNB",
                     "status": "published",
                     "name": "Casa Mar",
@@ -110041,20 +110041,20 @@
                     "unitsUsed": 3,
                     "rooms": [
                       {
-                        "listingId": "41821",
-                        "airbnbListingId": "1267364504597270840",
+                        "listingId": "98714",
+                        "airbnbListingId": "1234567890123450840",
                         "name": "Garden room",
                         "createdInProperty": false
                       },
                       {
-                        "listingId": "41822",
-                        "airbnbListingId": "1267364504597270841",
+                        "listingId": "98715",
+                        "airbnbListingId": "1234567890123450841",
                         "name": "Sea room",
                         "createdInProperty": true
                       },
                       {
                         "listingId": null,
-                        "airbnbListingId": "1267364504597270842",
+                        "airbnbListingId": "1234567890123450842",
                         "name": "Attic room",
                         "createdInProperty": null
                       }
@@ -110875,7 +110875,7 @@
                   },
                   "listing_id": {
                     "type": "integer",
-                    "example": 41821,
+                    "example": 98714,
                     "description": "A Repull listing id. `add-room`: the listing to create as a room. `link-listing` / `unlink-listing`: the Airbnb listing to move in or out. `create-property`: optional, the listing to copy the shared settings from."
                   },
                   "replace_settings": {
@@ -110895,21 +110895,21 @@
                     "action": "create-property",
                     "type": "SERVICED_APARTMENT",
                     "name": "Casa Mar",
-                    "listing_id": 41820
+                    "listing_id": 98713
                   }
                 },
                 "add-room": {
                   "value": {
                     "action": "add-room",
                     "property_id": "1516536547027629608",
-                    "listing_id": 41821
+                    "listing_id": 98714
                   }
                 },
                 "link-listing": {
                   "value": {
                     "action": "link-listing",
                     "property_id": "1516536547027629608",
-                    "listing_id": 41822,
+                    "listing_id": 98715,
                     "replace_settings": true
                   }
                 },
@@ -110917,7 +110917,7 @@
                   "value": {
                     "action": "unlink-listing",
                     "property_id": "1516536547027629608",
-                    "listing_id": 41822
+                    "listing_id": 98715
                   }
                 },
                 "activate": {
@@ -110949,8 +110949,8 @@
                 "example": {
                   "action": "link-listing",
                   "propertyId": "1516536547027629608",
-                  "listingId": "41822",
-                  "airbnbListingId": "1267364504597270840",
+                  "listingId": "98715",
+                  "airbnbListingId": "1234567890123450840",
                   "roomName": "Garden room",
                   "replacedFromProperty": [
                     "checkIn",
@@ -110981,7 +110981,7 @@
                   "action": "create-property",
                   "propertyId": "1516536547027629608",
                   "hotelId": "airbnb:1516536547027629608",
-                  "hostId": "22756813",
+                  "hostId": "11110002",
                   "type": "SERVICED_APARTMENT",
                   "status": "in_progress",
                   "name": "Casa Mar",
@@ -111116,7 +111116,7 @@
                         },
                         "airbnbListingId": {
                           "type": "string",
-                          "example": "1287102331028457223"
+                          "example": "1234567890123456001"
                         },
                         "readFrom": {
                           "type": "string",
@@ -111374,7 +111374,7 @@
                         },
                         "airbnbListingId": {
                           "type": "string",
-                          "example": "1287102331028457223"
+                          "example": "1234567890123456001"
                         },
                         "hasContract": {
                           "type": "boolean",
@@ -111515,7 +111515,7 @@
                 "example": {
                   "data": {
                     "listingId": "6250",
-                    "airbnbListingId": "1287102331028457223",
+                    "airbnbListingId": "1234567890123456001",
                     "hasContract": true,
                     "reasons": [
                       {
@@ -111660,7 +111660,7 @@
                         },
                         "airbnbListingId": {
                           "type": "string",
-                          "example": "1287102331028457223"
+                          "example": "1234567890123456001"
                         },
                         "hasContract": {
                           "type": "boolean",
@@ -112209,7 +112209,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "discounts": {
                           "type": "array",
@@ -112421,7 +112421,7 @@
                           "properties": {
                             "listingId": {
                               "type": "string",
-                              "example": "30084"
+                              "example": "98708"
                             },
                             "discounts": {
                               "type": "array",
@@ -112823,7 +112823,7 @@
                 },
                 "example": {
                   "data": {
-                    "listingId": "30084",
+                    "listingId": "98708",
                     "source": "repull_copy",
                     "note": "What Repull last sent to the channels, not read from Booking.com or Airbnb (neither can read length-of-stay prices back). A channel may have changed them since, e.g. in its extranet.",
                     "lastSentAt": "2026-12-28T17:02:11.000Z",
@@ -113144,7 +113144,7 @@
       "get": {
         "operationId": "list_listing_rate_plans",
         "summary": "List a listing's rate plans",
-        "description": "The Booking.com and Expedia rate plans of the listing, in one model. A Booking.com plan belongs to the property (`scope: property`) and is sold on the rooms in `rooms`; `isCalendarPlan` marks the plan the listing calendar prices. Derived plans follow their parent's price; standalone plans other than the calendar plan are priced with `PUT /v1/channels/booking/availability` (`rateId` = `channelRatePlanId`).\n\nThe id (`booking:70596571`) is the value reservations carry in `financials.ratePlan.id`.\n\nAirbnb and Vrbo have no rate plans: `channel=airbnb` or `channel=vrbo` is `422 rate_plans_not_supported`.",
+        "description": "The Booking.com and Expedia rate plans of the listing, in one model. A Booking.com plan belongs to the property (`scope: property`) and is sold on the rooms in `rooms`; `isCalendarPlan` marks the plan the listing calendar prices. Derived plans follow their parent's price; standalone plans other than the calendar plan are priced with `PUT /v1/channels/booking/availability` (`rateId` = `channelRatePlanId`).\n\nThe id (`booking:30000003`) is the value reservations carry in `financials.ratePlan.id`.\n\nAirbnb and Vrbo have no rate plans: `channel=airbnb` or `channel=vrbo` is `422 rate_plans_not_supported`.",
         "tags": [
           "Rate plans"
         ],
@@ -113385,7 +113385,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
+            "description": "The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
           },
           {
             "name": "propertyId",
@@ -113452,7 +113452,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
+            "description": "The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
           },
           {
             "name": "propertyId",
@@ -113532,7 +113532,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The plan's `id`, e.g. `booking:70596571` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
+            "description": "The plan's `id`, e.g. `booking:30000003` or `expedia:123`. A bare number works when the listing is on only one of the two channels."
           },
           {
             "name": "propertyId",
@@ -113839,7 +113839,7 @@
                   "properties": {
                     "listingId": {
                       "type": "string",
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "channel": {
                       "type": "string",
@@ -114115,7 +114115,7 @@
                   "properties": {
                     "listingId": {
                       "type": "string",
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "channel": {
                       "type": "string",
@@ -114803,7 +114803,7 @@
               "type": "string"
             },
             "description": "Comma-separated listing ids, at most 50.",
-            "example": "4118,4119,4120"
+            "example": "12345,98701,98702"
           },
           {
             "name": "from",
@@ -116100,7 +116100,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -116383,7 +116383,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -116660,7 +116660,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -116859,7 +116859,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -117110,7 +117110,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -117286,7 +117286,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -117471,7 +117471,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -117661,7 +117661,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -118145,7 +118145,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -118363,7 +118363,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -118771,7 +118771,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "30084"
+                          "example": "98708"
                         },
                         "hotelId": {
                           "type": "string",
@@ -118928,7 +118928,7 @@
                   "properties": {
                     "listingId": {
                       "type": "string",
-                      "example": "30084"
+                      "example": "98708"
                     },
                     "channels": {
                       "type": "object",
@@ -120056,7 +120056,7 @@
               "type": "string"
             },
             "description": "Repull listing id (numeric string).",
-            "example": "4118"
+            "example": "12345"
           }
         ],
         "responses": {
@@ -120075,7 +120075,7 @@
                   "properties": {
                     "listingId": {
                       "type": "string",
-                      "example": "4118"
+                      "example": "12345"
                     },
                     "connectedChannels": {
                       "type": "array",
@@ -121586,7 +121586,7 @@
               "type": "string"
             },
             "description": "Repull listing id (numeric string).",
-            "example": "4118"
+            "example": "12345"
           }
         ],
         "requestBody": {
@@ -122748,7 +122748,7 @@
                       "properties": {
                         "listingId": {
                           "type": "string",
-                          "example": "4118"
+                          "example": "12345"
                         },
                         "connectedChannels": {
                           "type": "array",
@@ -124246,9 +124246,9 @@
                         "detail": {
                           "targets": [
                             {
-                              "hotelId": "17795747",
-                              "roomId": "1779574701",
-                              "rateId": "70596570",
+                              "hotelId": "12340006",
+                              "roomId": "1234000601",
+                              "rateId": "30000002",
                               "pushed": true
                             }
                           ],
@@ -124469,7 +124469,7 @@
                     "reservationId": {
                       "type": "string",
                       "description": "The Repull reservation id.",
-                      "example": "700501"
+                      "example": "987610"
                     },
                     "channel": {
                       "type": "string",
@@ -124550,7 +124550,7 @@
                   }
                 },
                 "example": {
-                  "reservationId": "700501",
+                  "reservationId": "987610",
                   "channel": "expedia",
                   "cardNumber": "5555555555554444",
                   "expiry": "03/2027",
@@ -124606,7 +124606,7 @@
                     "value": {
                       "error": {
                         "code": "not_found",
-                        "message": "Reservation 700501 not found."
+                        "message": "Reservation 987610 not found."
                       }
                     }
                   },
@@ -124615,7 +124615,7 @@
                     "value": {
                       "error": {
                         "code": "virtual_card_not_found",
-                        "message": "Reservation 700501 has no virtual card with its full details stored.",
+                        "message": "Reservation 987610 has no virtual card with its full details stored.",
                         "fix": "Only bookings the channel pays with a virtual card have one (for example Expedia Collect). `paymentCollection.virtualCard.detailsAvailable` on `GET /v1/reservations/{id}` says beforehand. An Expedia card usually arrives with the booking email or shortly after; read again later.",
                         "docs_url": "https://repull.dev/docs/reservations/virtual-cards"
                       }
@@ -125618,7 +125618,7 @@
                           "reservationId": {
                             "type": "string",
                             "nullable": true,
-                            "example": "700501"
+                            "example": "987610"
                           },
                           "tokenizedAt": {
                             "type": "string",
@@ -125652,7 +125652,7 @@
                       "isVirtual": true,
                       "chargeableFrom": "2027-01-10",
                       "status": "active",
-                      "reservationId": "700501",
+                      "reservationId": "987610",
                       "tokenizedAt": "2026-12-30T17:00:00.000Z",
                       "deletedAt": null
                     }
@@ -125805,7 +125805,7 @@
                         "reservationId": {
                           "type": "string",
                           "nullable": true,
-                          "example": "700501"
+                          "example": "987610"
                         },
                         "tokenizedAt": {
                           "type": "string",
@@ -125901,7 +125901,7 @@
                   "isVirtual": true,
                   "chargeableFrom": "2027-01-10",
                   "status": "active",
-                  "reservationId": "700501",
+                  "reservationId": "987610",
                   "tokenizedAt": "2026-12-30T17:00:00.000Z",
                   "deletedAt": null,
                   "reveals": [
@@ -126081,7 +126081,7 @@
                     "reservationId": {
                       "type": "string",
                       "nullable": true,
-                      "example": "700501"
+                      "example": "987610"
                     },
                     "tokenizedAt": {
                       "type": "string",
@@ -126107,7 +126107,7 @@
                   "isVirtual": true,
                   "chargeableFrom": "2027-01-10",
                   "status": "deleted",
-                  "reservationId": "700501",
+                  "reservationId": "987610",
                   "tokenizedAt": "2026-12-30T17:00:00.000Z",
                   "deletedAt": "2027-01-15T10:00:00.000Z"
                 }
