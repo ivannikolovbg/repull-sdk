@@ -633,6 +633,8 @@ export interface paths {
          *
          *     The change is all or nothing. For Airbnb, the host can also revoke access on Airbnb's side (Account → Privacy & sharing → Connected apps); that alone does not update this workspace, so call this endpoint as well.
          *
+         *     **Airbnb listings are released on Airbnb.** Disconnecting an Airbnb account also tells Airbnb to stop syncing each of its listings with Repull (the listing's sync setting on Airbnb goes back to unconnected), so Airbnb no longer lists Repull as the software managing them; the listings stay live on Airbnb and the host manages them there. A listing that another of your workspaces still uses through the same connected Airbnb account is left connected. Reconnecting the account connects the listings again.
+         *
          *     **Booking.com Extranet login.** The login stops syncing, its hotels are kept but made inactive, and its listings are deactivated as above. Its connection record stays, with status `disconnected`; the response carries its `connectionId`. Sends `account.disconnected` with reason `manual_disconnect`. Nothing changes on Booking.com: the user the host invited stays in their Extranet until the host removes it there (Account → Users). To connect again, start a new Connect session.
          *
          *     **PMS.** A workspace has one connection per PMS, so no `accountId` is needed. Disconnecting stops syncing, clears the stored credentials and deactivates the connection's listings; nothing is deleted, and reservations and messages stay. The response also carries `connectionId`. The PMS's own webhook subscription is left in place, because the same PMS account can be connected to another workspace (such as a Repull Migrate workspace). Reconnect with a new Connect session.
@@ -4842,6 +4844,8 @@ export interface paths {
          * Map, unmap or create listings for units
          * @description One instruction per unit: `{unitId, listingId}` maps, `{unitId, listingId: null}` unmaps, `{unitId, create: true}` creates a listing. Answers per unit.
          *
+         *     Mapping a unit to another listing moves the unit's existing reservations (past, upcoming and cancelled), their conversations and reviews to that listing, and new bookings land there; the old listing is kept as it is. Unmapping a unit leaves its existing reservations where they are.
+         *
          *     Vrbo: nothing is imported when the account is signed in. Applying a mapping that maps at least one unit starts the import: upcoming bookings and the last 30 days of messages first, then the whole account history. Follow it on `GET /v1/connect/vrbo-login` (`accounts[].import`).
          *
          *     Auth: a Repull API key, or a Connect session token (`sessionId`) while the hosted flow is mapping.
@@ -5970,7 +5974,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a workspace
-         * @description Offboard one of your customers. Disconnects every account still connected in the sub-workspace (Airbnb hosts, Booking.com properties, Booking.com Extranet logins, Vrbo sign-ins, Expedia logins, PMSs), deactivates its listings so they stop counting toward your plan, and marks the workspace inactive. Nothing is deleted: its listings, reservations and conversations are kept, and it stays in `GET /v1/workspaces` with `active: false` and `deactivatedAt`. Nothing is changed on the channels themselves. Calling it again is safe. Undo it with `POST /v1/workspaces/{workspaceId}/reactivate`. Workspace names don't have to be unique; the `workspaceId` (or your own `externalRef`) identifies a workspace.
+         * @description Offboard one of your customers. Disconnects every account still connected in the sub-workspace (Airbnb hosts, Booking.com properties, Booking.com Extranet logins, Vrbo sign-ins, Expedia logins, PMSs), deactivates its listings so they stop counting toward your plan, and marks the workspace inactive. Nothing is deleted: its listings, reservations and conversations are kept, and it stays in `GET /v1/workspaces` with `active: false` and `deactivatedAt`. Nothing else is changed on the channels themselves, except that each Airbnb listing is released on Airbnb, as `DELETE /v1/connect/airbnb` does: Airbnb stops syncing it with Repull, and the listing stays live there. Calling it again is safe. Undo it with `POST /v1/workspaces/{workspaceId}/reactivate`. Workspace names don't have to be unique; the `workspaceId` (or your own `externalRef`) identifies a workspace.
          */
         post: operations["deactivateWorkspace"];
         delete?: never;
@@ -24238,7 +24242,7 @@ export interface components {
             startedAt?: string | null;
             /** @description The Booking.com property being published into. */
             hotelId?: string | null;
-            /** @example /v1/listings/43939/publish-status */
+            /** @example /v1/listings/12345/publish-status */
             statusUrl: string;
         };
         /** @description The last Booking.com publish, section by section: what landed (`sections`), what failed and Booking.com's reason (`errors`), what was left alone and why (`skipped`), plus photos and warnings — the same shape the publish call returns. */
@@ -66421,7 +66425,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @example 43939 */
+                        /** @example 12345 */
                         listingId: string;
                         /** @description One entry per channel the change was meant for. */
                         channels: {
@@ -66537,7 +66541,7 @@ export interface operations {
                         /**
                          * @description The settings after the change, as `GET` returns them.
                          * @example {
-                         *       "listingId": "43939",
+                         *       "listingId": "12345",
                          *       "connectedChannels": [
                          *         "booking"
                          *       ],
