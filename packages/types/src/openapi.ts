@@ -23525,15 +23525,12 @@ export interface components {
             };
         };
         RatePlanAvailabilityBatchWriteRequest: {
-            /** @description Booking.com rate plans only. An Expedia rate plan (`expedia:<id>`) is written one listing at a time with `PUT /v1/availability/{propertyId}`. */
+            /** @description Booking.com rate plans only: `ratePlanId` is `booking:<id>` (or the bare Booking.com id) and `channels`, if sent, is `["booking"]`. An Expedia rate plan (`expedia:<id>`) is written one listing at a time with `PUT /v1/availability/{propertyId}`. */
             items: (components["schemas"]["RatePlanAvailabilityWriteRequest"] & {
                 /** @description The listing (Booking.com room) to write. */
                 propertyId: number;
                 /** @description The Booking.com property, when the listing is published under several. */
                 hotelId?: string;
-                /** @description `booking:<id>` (or the bare Booking.com id). Expedia plans are not taken in a batch. */
-                ratePlanId?: string;
-                channels?: "booking"[];
             })[];
             /**
              * @description Read every write back off Booking.com.
