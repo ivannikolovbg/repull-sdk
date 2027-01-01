@@ -34075,11 +34075,11 @@ export interface operations {
                                 /** @description `false` when the category is `off` — the listing is request-to-book. */
                                 enabled?: boolean | null;
                                 /**
-                                 * @description Which guests may Instant Book.
+                                 * @description Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). These are Airbnb's own values.
                                  * @enum {string|null}
                                  */
-                                guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
-                                /** @description `true` for `experienced_guests_only` / `recommended_guests_only` — Airbnb calls this a good track record. */
+                                guestCategory?: "everyone" | "well_reviewed_guests" | "off" | null;
+                                /** @description `true` for `well_reviewed_guests` — Airbnb calls this a good track record. */
                                 requiresGoodTrackRecord?: boolean | null;
                             };
                             /** @description Check-in window as hours of the day, or `FLEXIBLE`. */
@@ -34204,8 +34204,11 @@ export interface operations {
                     /** @description Send `enabled`, `guestCategory`, or `enabled` + `requiresGoodTrackRecord`. `requiresGoodTrackRecord` alone is refused — it selects WHICH guests may Instant Book, so it needs `enabled: true` (or an explicit category) with it. Contradictory combinations are refused. */
                     instantBook?: {
                         enabled?: boolean | null;
-                        /** @enum {string|null} */
-                        guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
+                        /**
+                         * @description Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). `experienced_guests_only` and `recommended_guests_only` are older names, still accepted, for `well_reviewed_guests`; a read returns `well_reviewed_guests`.
+                         * @enum {string|null}
+                         */
+                        guestCategory?: "everyone" | "well_reviewed_guests" | "off" | "experienced_guests_only" | "recommended_guests_only" | null;
                         requiresGoodTrackRecord?: boolean | null;
                     };
                     /** @description `start` must be earlier than `end` unless either is `FLEXIBLE`. */
@@ -34316,11 +34319,11 @@ export interface operations {
                                     /** @description `false` when the category is `off` — the listing is request-to-book. */
                                     enabled?: boolean | null;
                                     /**
-                                     * @description Which guests may Instant Book.
+                                     * @description Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). These are Airbnb's own values.
                                      * @enum {string|null}
                                      */
-                                    guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
-                                    /** @description `true` for `experienced_guests_only` / `recommended_guests_only` — Airbnb calls this a good track record. */
+                                    guestCategory?: "everyone" | "well_reviewed_guests" | "off" | null;
+                                    /** @description `true` for `well_reviewed_guests` — Airbnb calls this a good track record. */
                                     requiresGoodTrackRecord?: boolean | null;
                                 };
                                 /** @description Check-in window as hours of the day, or `FLEXIBLE`. */
@@ -59924,7 +59927,7 @@ export interface operations {
                             instantBook?: {
                                 enabled?: boolean | null;
                                 /** @enum {string|null} */
-                                guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
+                                guestCategory?: "everyone" | "well_reviewed_guests" | "off" | null;
                             };
                             cancellation?: {
                                 /**
@@ -60058,8 +60061,11 @@ export interface operations {
                     };
                     instantBook?: {
                         enabled?: boolean;
-                        /** @enum {string} */
-                        guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off";
+                        /**
+                         * @description Airbnb's values: `everyone`, `well_reviewed_guests`, `off`. `experienced_guests_only` and `recommended_guests_only` are older names for `well_reviewed_guests`.
+                         * @enum {string}
+                         */
+                        guestCategory?: "everyone" | "well_reviewed_guests" | "experienced_guests_only" | "recommended_guests_only" | "off";
                         requiresGoodTrackRecord?: boolean;
                     };
                     cancellation?: {
@@ -60299,7 +60305,7 @@ export interface operations {
                                 instantBook?: {
                                     enabled?: boolean | null;
                                     /** @enum {string|null} */
-                                    guestCategory?: "everyone" | "experienced_guests_only" | "recommended_guests_only" | "off" | null;
+                                    guestCategory?: "everyone" | "well_reviewed_guests" | "off" | null;
                                 };
                                 cancellation?: {
                                     /**

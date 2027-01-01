@@ -49924,16 +49924,15 @@
                               "nullable": true,
                               "enum": [
                                 "everyone",
-                                "experienced_guests_only",
-                                "recommended_guests_only",
+                                "well_reviewed_guests",
                                 "off"
                               ],
-                              "description": "Which guests may Instant Book."
+                              "description": "Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). These are Airbnb's own values."
                             },
                             "requiresGoodTrackRecord": {
                               "type": "boolean",
                               "nullable": true,
-                              "description": "`true` for `experienced_guests_only` / `recommended_guests_only` — Airbnb calls this a good track record."
+                              "description": "`true` for `well_reviewed_guests` — Airbnb calls this a good track record."
                             }
                           }
                         },
@@ -50263,10 +50262,12 @@
                         "nullable": true,
                         "enum": [
                           "everyone",
+                          "well_reviewed_guests",
+                          "off",
                           "experienced_guests_only",
-                          "recommended_guests_only",
-                          "off"
-                        ]
+                          "recommended_guests_only"
+                        ],
+                        "description": "Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). `experienced_guests_only` and `recommended_guests_only` are older names, still accepted, for `well_reviewed_guests`; a read returns `well_reviewed_guests`."
                       },
                       "requiresGoodTrackRecord": {
                         "type": "boolean",
@@ -50592,16 +50593,15 @@
                                   "nullable": true,
                                   "enum": [
                                     "everyone",
-                                    "experienced_guests_only",
-                                    "recommended_guests_only",
+                                    "well_reviewed_guests",
                                     "off"
                                   ],
-                                  "description": "Which guests may Instant Book."
+                                  "description": "Which guests may Instant Book: `everyone`, `well_reviewed_guests` (only guests with a good track record on Airbnb) or `off` (request-to-book). These are Airbnb's own values."
                                 },
                                 "requiresGoodTrackRecord": {
                                   "type": "boolean",
                                   "nullable": true,
-                                  "description": "`true` for `experienced_guests_only` / `recommended_guests_only` — Airbnb calls this a good track record."
+                                  "description": "`true` for `well_reviewed_guests` — Airbnb calls this a good track record."
                                 }
                               }
                             },
@@ -108966,8 +108966,7 @@
                               "nullable": true,
                               "enum": [
                                 "everyone",
-                                "experienced_guests_only",
-                                "recommended_guests_only",
+                                "well_reviewed_guests",
                                 "off",
                                 null
                               ]
@@ -109407,10 +109406,12 @@
                         "type": "string",
                         "enum": [
                           "everyone",
+                          "well_reviewed_guests",
                           "experienced_guests_only",
                           "recommended_guests_only",
                           "off"
-                        ]
+                        ],
+                        "description": "Airbnb's values: `everyone`, `well_reviewed_guests`, `off`. `experienced_guests_only` and `recommended_guests_only` are older names for `well_reviewed_guests`."
                       },
                       "requiresGoodTrackRecord": {
                         "type": "boolean"
@@ -109822,8 +109823,7 @@
                                   "nullable": true,
                                   "enum": [
                                     "everyone",
-                                    "experienced_guests_only",
-                                    "recommended_guests_only",
+                                    "well_reviewed_guests",
                                     "off",
                                     null
                                   ]
