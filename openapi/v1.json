@@ -1224,12 +1224,17 @@
                 "example": "queued"
               },
               "nights": {
-                "type": "integer"
+                "type": "integer",
+                "description": "Nights queued for Vrbo."
               }
             }
           },
           "vrboListingNumber": {
             "type": "string"
+          },
+          "warning": {
+            "type": "string",
+            "description": "Present when some nights were not written, e.g. nights after the end of the calendar (today + 1,095 days) — the same `warning` the other answers of this write carry."
           }
         }
       },
@@ -17350,9 +17355,9 @@
                 "maxItems": 3,
                 "items": {
                   "type": "string",
-                  "maxLength": 500
+                  "maxLength": 150
                 },
-                "description": "Vrbo's own house rules (at most 3, shown in Vrbo's house rules). The listing's full `policies.houseRules` text follows the Vrbo description under HOUSE RULES (Vrbo has no other free-text place for it), unless the description already contains it."
+                "description": "Vrbo's own house rules (at most 3, up to 150 characters each, shown in Vrbo's house rules). The listing's full `policies.houseRules` text follows the Vrbo description under HOUSE RULES (Vrbo has no other free-text place for it), unless the description already contains it."
               },
               "amenities": {
                 "type": "object",
@@ -32750,7 +32755,7 @@
       "get": {
         "operationId": "get_availability",
         "summary": "Get property availability",
-        "description": "Channel-agnostic day-by-day availability calendar for a property over a date window. Returns a thin per-date shape — `{ date, available, price, minNights, availableUnits }` — projected from the property calendar. `availableUnits` is 1 or 0 for a single home, and the units left for a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing). On such a listing each day also carries `units: [{ id, available }]` — which unit is free that night, with the ids of the listing's `units[]` and a reservation's `unit`.\n\nThe `from` and `to` query params are **required** (ISO `YYYY-MM-DD`, inclusive) — omitting or malforming either returns 422. The window is capped at 366 days; longer ranges are truncated to the first 366 days.\n\n**`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.\n\nEach day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced; `stale: true` with `reason: never_synced` and `lastSyncedAt: null` when the listing's calendar was never imported from Airbnb, for example because it was connected while unlisted). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes: one Booking.com call for up to 31 days, and for a longer window (up to 366 days) consecutive 31-day calls merged into one calendar, since Booking.com answers at most 31 days per read. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call per 31 days) use `GET /v1/availability?listing_ids=…`.\n\nOn a **Vrbo** listing `source=channel` reads Vrbo's calendar live — the read `GET /v1/channels/vrbo/listings/{id}/availability` makes, one Vrbo read for the window: each day has the fields above (`maxNights` is always `null`, Vrbo has none) plus `availabilityType`, `blockedBy` (`reservation`, `block`, `ical`) and `reservationRef`. When Vrbo does not return the bookings and blocks, `available` is `null` and `warning` says so. `include=channel_data` adds Vrbo's answer. A listing on Booking.com and Vrbo needs `channel=booking` or `channel=vrbo` (`422 ambiguous_channel`).",
+        "description": "Channel-agnostic day-by-day availability calendar for a property over a date window. Returns a thin per-date shape — `{ date, available, price, minNights, availableUnits }` — projected from the property calendar. `availableUnits` is 1 or 0 for a single home, and the units left for a listing with units (a Mews or Cloudbeds room type, a Guesty multi-unit listing). On such a listing each day also carries `units: [{ id, available }]` — which unit is free that night, with the ids of the listing's `units[]` and a reservation's `unit`.\n\nThe `from` and `to` query params are **required** (ISO `YYYY-MM-DD`, inclusive) — omitting or malforming either returns 422. The window is capped at 366 days; longer ranges are truncated to the first 366 days.\n\n**`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.\n\nEach day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. `price` is the rate the night sells at: for a property on Airbnb, the price Airbnb charges for it — the night's own price when it has one, otherwise the listing's weekend price on Friday and Saturday nights, otherwise its base price. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced; `stale: true` with `reason: never_synced` and `lastSyncedAt: null` when the listing's calendar was never imported from Airbnb, for example because it was connected while unlisted). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**`source=channel`** reads Booking.com live for the listing's room instead of the stored calendar — the read `GET /v1/channels/booking/availability` makes: one Booking.com call for up to 31 days, and for a longer window (up to 366 days) consecutive 31-day calls merged into one calendar, since Booking.com answers at most 31 days per read. Each day keeps the fields above and adds `roomsToSell`, `booked` and `rates`: per rate plan `ratePlanId` (`booking:<id>`), `price`, `occupancyPrices`, `closed`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, `closedToArrival`, `closedToDeparture`, `booked`. The read is room level by default; `room_level=false` asks Booking.com per rate plan. `include=channel_data` adds Booking.com's answer as it came. A listing whose Booking.com room is not mapped answers `422 channel_source_not_available`, naming `POST /v1/channels/booking/listings/map`. For several listings (a whole Booking.com property in one Booking.com call per 31 days) use `GET /v1/availability?listing_ids=…`.\n\nOn a **Vrbo** listing `source=channel` reads Vrbo's calendar live — the read `GET /v1/channels/vrbo/listings/{id}/availability` makes, one Vrbo read for the window: each day has the fields above (`maxNights` is always `null`, Vrbo has none) plus `availabilityType`, `blockedBy` (`reservation`, `block`, `ical`) and `reservationRef`. When Vrbo does not return the bookings and blocks, `available` is `null` and `warning` says so. `include=channel_data` adds Vrbo's answer. A listing on Booking.com and Vrbo needs `channel=booking` or `channel=vrbo` (`422 ambiguous_channel`).",
         "tags": [
           "Availability"
         ],
@@ -32898,7 +32903,7 @@
       "put": {
         "operationId": "updateAvailability",
         "summary": "Set prices, block or unblock dates",
-        "description": "Writes the calendar for one property and pushes it to its connected channels — one write path: Repull's calendar is written and Repull's calendar service sends the change to every channel (or the ones `channels` names). A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\n**One value set, or different values per night (`operations[]`).** The top-level fields apply to every date in `dates`. To give nights different values — a year of nightly prices, say — send `operations[]` in ONE call, on every channel: each operation has its own nights (`dates`, or `startDate` + `endDate`, inclusive) and its own `available`, `price`, `minNights`, `maxNights`, `closedToArrival`, `closedToDeparture`, `availableUnits`. `dates` entries may also be inclusive ranges (`2026-09-15:2026-09-20`). A night named by two operations takes the later one's values, field by field. Limits: at most 731 operations and 731 distinct nights per call (Airbnb refuses calendar writes spanning more); over either is `422 invalid_params` naming `operations` or `dates`, and nothing is written. With `operations`, every other field goes inside the operations (only `channels` stays at the top).\n\n**How each channel gets it.** Repull's calendar is written once and each connected channel gets ONE push for the whole write: Airbnb one calendar batch with every night's values; Booking.com up to 31 nights per request, the requests sent in parallel; Vrbo one calendar job (`queued`); Expedia the room type's nights, recomputed from all its units and sent by its rates & availability push shortly after, consecutive nights with equal values as one range (`queued`) — this is the Expedia write that holds, since the listing calendar is what every later push sends. `synced.channels[]` reports each listing on each channel (`accepted`, `queued`, `failed` with the channel's reason, or `skipped` with why) and `operations` how many operations were applied. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com, Vrbo and Expedia. `maxNights` reaches Airbnb and Booking.com; Vrbo and Expedia take no per-night maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, on every channel, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. **Room types with several rooms are counted, not closed:** on a Booking.com room type that sells more than one room, `availableUnits` is the rooms to sell that night, and Repull sends at most the rooms left (the room count minus the bookings Repull holds for that night). A night with a booking therefore still takes a lower or equal count and is not listed in `keptClosed`; a higher count is sent as the rooms left. Channels without a room count for the listing (Vrbo, Airbnb without multi-unit) get the night open while at least one room is left. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Limiting the push (`channels`).** `channels: [\"airbnb\", \"vrbo\", …]` sends the change to those channels only. Repull's calendar is still written, so the other channels get the new values on their next push. A `price` on such a write is the price those channels show (their markup is not added). A channel the listing is not on is refused before anything is written. Airbnb-only fields: `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and `minNights` / `maxNights` of -1 (back to the listing default, with `channels: [\"airbnb\"]` only); `availableUnits` on Airbnb multi-unit listings.\n\n**Airbnb only (`channels: [\"airbnb\"]`)** answers as Airbnb's calendar write did: `{ success, keptClosed }`. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model) once and the write goes through, with `pricingModelSet: \"STANDARD\"` and a `warning`; when that is not possible the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`, which is now an alias of it.\n\n**Vrbo only (`channels: [\"vrbo\"]`)** answers with the Vrbo calendar job: `202`, the `jobId` and a `Location` header (`GET /v1/availability/{propertyId}/jobs/{jobId}`). Fields: `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. This replaces `PUT /v1/channels/vrbo/listings/{id}/availability`, now an alias of it. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Rate-plan and per-occupancy values are Booking.com's own, so Repull's calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).\n\n**One Expedia rate plan.** With `ratePlanId: \"expedia:<id>\"` (a plan of the listing's Expedia room type, from `GET /v1/listings/{id}/rate-plans`) the write goes to that plan in Partner Central only and is read back: `occupancyPrices` — a rate per guest count, from 1 to the room type's maximum — on a property that prices by occupancy (`pricingModel: occupancy_based` on the plan), or `price` on one that prices per day (`per_day`); plus `minNights` / `maxNights` (1–28), `closedToArrival`, `closedToDeparture` and `closed` / `available`. `occupancyPrices` on a per-day property, or `price` on an occupancy-based one, is `422 pricing_model_not_supported`, naming the property's `pricingModel` and how to switch. `availableUnits` (the room type's units come from the listing calendar), arrival-based stays, advance windows and `currency` are not Expedia rate-plan values (`422`). The answer has `applied` (`verified`, `mismatch` with the nights in `mismatches`, `partial`, `rejected`) and each range sent. Repull's calendar is not changed, so while the property's rates & availability sync is on the next push of those nights sends the calendar's values (`warning`).",
+        "description": "Writes the calendar for one property and pushes it to its connected channels — one write path: Repull's calendar is written and Repull's calendar service sends the change to every channel (or the ones `channels` names). A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.\n\n**One value set, or different values per night (`operations[]`).** The top-level fields apply to every date in `dates`. To give nights different values — a year of nightly prices, say — send `operations[]` in ONE call, on every channel: each operation has its own nights (`dates`, or `startDate` + `endDate`, inclusive) and its own `available`, `price`, `minNights`, `maxNights`, `closedToArrival`, `closedToDeparture`, `availableUnits`. `dates` entries may also be inclusive ranges (`2026-09-15:2026-09-20`). A night named by two operations takes the later one's values, field by field. Limits: at most 731 operations and 731 distinct nights per call (Airbnb refuses calendar writes spanning more); over either is `422 invalid_params` naming `operations` or `dates`, and nothing is written. With `operations`, every other field goes inside the operations (only `channels` stays at the top).\n\n**How far ahead: 1,095 days.** Repull keeps every listing's calendar up to today + 1,095 days, the same for every channel: a write is stored and pushed for the nights up to that day. Nights after it are not written: the answer counts only the nights written (`dates`; `data.nights` on a Vrbo-only write) and `warning` says how many were left out, on every answer shape. A write whose nights are all later is `422 invalid_params` on `dates` and nothing is written. Send those nights once they come within 1,095 days. A channel's own booking window (how far ahead guests may book) is set on the channel and is separate.\n\n**How each channel gets it.** Repull's calendar is written once and each connected channel gets ONE push for the whole write: Airbnb one calendar batch with every night's values; Booking.com up to 31 nights per request, the requests sent in parallel; Vrbo one calendar job (`queued`); Expedia the room type's nights, recomputed from all its units and sent by its rates & availability push shortly after, consecutive nights with equal values as one range (`queued`) — this is the Expedia write that holds, since the listing calendar is what every later push sends. `synced.channels[]` reports each listing on each channel (`accepted`, `queued`, `failed` with the channel's reason, or `skipped` with why) and `operations` how many operations were applied. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com, Vrbo and Expedia. `maxNights` reaches Airbnb and Booking.com; Vrbo and Expedia take no per-night maximum stay.\n\nReturns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.\n\n**Nights a reservation holds are not opened.** `available: true` (or `availableUnits` above 0) on a night a reservation holds leaves that night unchanged, on every channel, because a second guest could book it. Each such night is listed in `keptClosed` with the reservation, and `warning` is set; every other night is applied as asked. **Room types with several rooms are counted, not closed:** on a Booking.com room type that sells more than one room, `availableUnits` is the rooms to sell that night, and Repull sends at most the rooms left (the room count minus the bookings Repull holds for that night). A night with a booking therefore still takes a lower or equal count and is not listed in `keptClosed`; a higher count is sent as the rooms left. Channels without a room count for the listing (Vrbo, Airbnb without multi-unit) get the night open while at least one room is left. To release a booked night, cancel the reservation: `POST /v1/reservations/{id}/cancel` (with `scope: \"repull\"` for a channel booking).\n\n**Limiting the push (`channels`).** `channels: [\"airbnb\", \"vrbo\", …]` sends the change to those channels only. Repull's calendar is still written, so the other channels get the new values on their next push. A `price` on such a write is the price those channels show (their markup is not added). A channel the listing is not on is refused before anything is written. Airbnb-only fields: `busySubtype` on a blocked night (`BLOCKED_BY_HOST`, the default, or `OUTSIDE_RESERVATION`), `notes`, and `minNights` / `maxNights` of -1 (back to the listing default, with `channels: [\"airbnb\"]` only); `availableUnits` on Airbnb multi-unit listings.\n\n**Airbnb only (`channels: [\"airbnb\"]`)** answers as Airbnb's calendar write did: `{ success, keptClosed }`. Airbnb refuses calendar writes on a listing with no pricing model set: on a Full access connection Repull then sets STANDARD (Airbnb's default per-night model) once and the write goes through, with `pricingModelSet: \"STANDARD\"` and a `warning`; when that is not possible the answer is `422 airbnb_pricing_model_required`, whose `fix` is the call that sets the model. This replaces `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`, which is now an alias of it.\n\n**Vrbo only (`channels: [\"vrbo\"]`)** answers with the Vrbo calendar job: `202`, the `jobId` and a `Location` header (`GET /v1/availability/{propertyId}/jobs/{jobId}`). Fields: `available`, `price`, `minNights`, `closedToArrival`, `closedToDeparture`. This replaces `PUT /v1/channels/vrbo/listings/{id}/availability`, now an alias of it. Weekday prices and stay discounts: `PUT /v1/listings/{id}/base-rates`.\n\n**One Booking.com rate plan.** With `ratePlanId` (`booking:<id>`) the write goes to that rate plan on Booking.com only — the write `PUT /v1/channels/booking/availability` makes, with the same answer under `rates` and `availability`: `price` or `occupancyPrices`, `minNights`, `maxNights`, `minNightsArrival`, `maxNightsArrival`, the advance booking window `minAdvanceRes` / `maxAdvanceRes` (`\"2D\"`, `\"12H\"`, `\"1D6H\"`, at most `\"360D\"`; `\"0D\"` removes it), `closedToArrival`, `closedToDeparture`, `available` / `closed` (stop-sell), `availableUnits` (rooms to sell), `currency` and `verify` (read back, default `true`). Rate-plan and per-occupancy values are Booking.com's own, so Repull's calendar is not changed by it. `occupancyPrices`, `minNightsArrival`, `maxNightsArrival`, `closed`, `currency` and `verify` need `ratePlanId`. A listing whose Booking.com room is not mapped answers `422 booking_room_not_mapped`, naming `POST /v1/channels/booking/listings/map`. Many listings and rate plans in one call: `PATCH /v1/availability/batch` with `items[]`. Occupancy rules (derived pricing) are on `PATCH /v1/listings/{id}/rate-plans/{ratePlanId}` (`occupancyRules`).\n\n**One Expedia rate plan.** With `ratePlanId: \"expedia:<id>\"` (a plan of the listing's Expedia room type, from `GET /v1/listings/{id}/rate-plans`) the write goes to that plan in Partner Central only and is read back: `occupancyPrices` — a rate per guest count, from 1 to the room type's maximum — on a property that prices by occupancy (`pricingModel: occupancy_based` on the plan), or `price` on one that prices per day (`per_day`); plus `minNights` / `maxNights` (1–28), `closedToArrival`, `closedToDeparture` and `closed` / `available`. `occupancyPrices` on a per-day property, or `price` on an occupancy-based one, is `422 pricing_model_not_supported`, naming the property's `pricingModel` and how to switch. `availableUnits` (the room type's units come from the listing calendar), arrival-based stays, advance windows and `currency` are not Expedia rate-plan values (`422`). The answer has `applied` (`verified`, `mismatch` with the nights in `mismatches`, `partial`, `rejected`) and each range sent. Repull's calendar is not changed, so while the property's rates & availability sync is on the next push of those nights sends the calendar's values (`warning`).",
         "tags": [
           "Availability"
         ],
@@ -64452,7 +64457,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the additional details: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "additional-info",
@@ -65809,7 +65814,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the amenities: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "amenities",
@@ -66618,7 +66623,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the booking settings: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "booking-settings",
@@ -67370,7 +67375,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the cancellation policy: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "cancellation",
@@ -69861,7 +69866,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the fees: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "fees",
@@ -70369,7 +70374,7 @@
       "put": {
         "operationId": "updateVrboListingHouseRules",
         "summary": "Update the Vrbo house rules",
-        "description": "Change the house rules of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means \"none\" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. Any of `checkInTime`/`checkOutTime` (`Flexible` or `HH:MM` on the half hour), `maxGuests`, `maxAdults`, `occupancyNote`, `minimumAge`, `minimumAgeNote`, `children`, `pets`, `smoking`, `events`, `customRules` (at most 3). `maxAdults` may not exceed `maxGuests`: when lowering `maxGuests`, send `maxAdults` with it. `maxGuests` cannot be cleared; `minimumAge: null` removes the minimum age.\n\n**Cost:** 2 calls + 1 to read back on Vrbo, spaced ~3 s apart per account. The answer comes once Vrbo has saved and the section has been read back.\n\n**When Vrbo refuses** a value the answer is `422 vrbo_rejected` with Vrbo's own message, the refused fields in `errors` and what Vrbo has now in `data`. A malformed body is `422 invalid_params` naming the field, and nothing is sent to Vrbo.\n\nNeeds a Vrbo account connected with full access: one connected with messaging access answers `403 vrbo_messaging_access`. Returns `403 listing_inactive` when the listing is inactive.",
+        "description": "Change the house rules of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means \"none\" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. Any of `checkInTime`/`checkOutTime` (`Flexible` or `HH:MM` on the half hour), `maxGuests`, `maxAdults`, `occupancyNote`, `minimumAge`, `minimumAgeNote`, `children`, `pets`, `smoking`, `events`, `customRules` (at most 3, up to 150 characters each). Every note (`occupancyNote`, `minimumAgeNote`, `children.note`, `pets.note`, `smoking.note`, `events.note`, `events.allowedEventsNote`) is at most 50 characters; a longer one is refused with `422 invalid_params` naming it, never saved cut off. `maxGuests` and `maxAdults` are 1–99, `minimumAge` up to 100. `maxAdults` may not exceed `maxGuests`: when lowering `maxGuests`, send `maxAdults` with it. `maxGuests` cannot be cleared; `minimumAge: null` removes the minimum age. Vrbo saves the house rules in one go: when it refuses a write, nothing in it is saved.\n\n**Cost:** 2 calls + 1 to read back on Vrbo, spaced ~3 s apart per account. The answer comes once Vrbo has saved and the section has been read back.\n\n**When Vrbo refuses** a value the answer is `422 vrbo_rejected` with Vrbo's own message, the refused fields in `errors` and what Vrbo has now in `data`. A malformed body is `422 invalid_params` naming the field, and nothing is sent to Vrbo.\n\nNeeds a Vrbo account connected with full access: one connected with messaging access answers `403 vrbo_messaging_access`. Returns `403 listing_inactive` when the listing is inactive.",
         "tags": [
           "VRBO"
         ],
@@ -70412,23 +70417,31 @@
                   },
                   "maxGuests": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 99
                   },
                   "maxAdults": {
                     "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99,
                     "nullable": true
                   },
                   "occupancyNote": {
                     "type": "string",
-                    "nullable": true
+                    "nullable": true,
+                    "maxLength": 50
                   },
                   "minimumAge": {
                     "type": "integer",
-                    "nullable": true
+                    "minimum": 0,
+                    "maximum": 100,
+                    "nullable": true,
+                    "description": "`null` or `0` removes the minimum age."
                   },
                   "minimumAgeNote": {
                     "type": "string",
-                    "nullable": true
+                    "nullable": true,
+                    "maxLength": 50
                   },
                   "children": {
                     "type": "object",
@@ -70452,7 +70465,8 @@
                       },
                       "note": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 50
                       }
                     },
                     "additionalProperties": false
@@ -70494,7 +70508,8 @@
                       },
                       "note": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 50
                       }
                     },
                     "additionalProperties": false
@@ -70515,7 +70530,8 @@
                       },
                       "note": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 50
                       }
                     },
                     "additionalProperties": false
@@ -70532,11 +70548,13 @@
                       },
                       "allowedEventsNote": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 50
                       },
                       "note": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 50
                       }
                     },
                     "additionalProperties": false
@@ -70544,9 +70562,12 @@
                   "customRules": {
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 150
                     },
-                    "maxItems": 3
+                    "maxItems": 3,
+                    "description": "Up to 3 rules of your own, at most 150 characters each. Replaces the current list."
                   }
                 },
                 "additionalProperties": false
@@ -70898,7 +70919,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the house rules: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Vrbo gave no reason for the refusal. Vrbo saves the house rules in one go, so nothing in this request was saved: `data` is what Vrbo has now.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "house-rules",
@@ -71540,7 +71561,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the map setting: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "location",
@@ -72224,7 +72245,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the payment terms: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "payment-terms",
@@ -72987,7 +73008,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the photos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "photos",
@@ -73401,7 +73422,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the photos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "photos",
@@ -73793,7 +73814,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the photos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "photos",
@@ -74478,7 +74499,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the base pricing: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "pricing",
@@ -75190,7 +75211,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the damage protection: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "protection",
@@ -76162,7 +76183,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the rooms: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "rooms",
@@ -76722,7 +76743,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the rooms: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "rooms",
@@ -77190,7 +77211,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the rooms: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "rooms",
@@ -77845,7 +77866,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the host story: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "story",
@@ -78572,7 +78593,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the taxes: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "taxes",
@@ -79267,7 +79288,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the videos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "videos",
@@ -79637,7 +79658,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the videos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "videos",
@@ -80431,7 +80452,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the rates and stay discounts: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "rates",
@@ -81476,7 +81497,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the welcome guide: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "checkin-guide",
@@ -82530,7 +82551,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the headline and description: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "descriptions",
@@ -82919,7 +82940,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the headline and description: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "descriptions",
@@ -83670,7 +83691,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the property details: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "details",
@@ -84397,7 +84418,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the registration / licence: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "permits",
@@ -84803,7 +84824,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the photos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "photos",
@@ -85218,7 +85239,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the photos: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "photos",
@@ -86088,7 +86109,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the safety disclosures: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "safety-disclosures",
@@ -87111,7 +87132,7 @@
       "put": {
         "operationId": "updateVrboListingAvailability",
         "summary": "Update the Vrbo calendar",
-        "description": "**Deprecated** — use `PUT /v1/availability/{id} with `channels: [\"vrbo\"]``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-availability). It is removed only once no one calls it.\n\nWrite nights to Vrbo only — the counterpart of `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`, with its operation fields: `daily_price`, `availability`, `min_nights`, `closed_to_arrival`, `closed_to_departure`.\n\nThe writes are queued with the account's other Vrbo calendar writes, which Vrbo takes at a pace of its own, so this answers `202` with a `jobId`: read its status with `GET …/availability?jobId=`. The listing's own calendar is not changed, and its next push for the same nights puts its own values back (as on Airbnb). For a change on every channel use `PUT /v1/availability/{propertyId}`.\n\nListing-level stay rules (default minimum stay, notice, booking window) are Vrbo's booking settings: `PUT /v1/channels/vrbo/listings/{id}/booking-settings` (`type: \"rules\"` is refused with that pointer). Nights up to 730 days ahead. Needs full access (`403 vrbo_messaging_access`); `409 calendar_managed_elsewhere` while another tool manages the account's calendar on Vrbo.",
+        "description": "**Deprecated** — use `PUT /v1/availability/{id} with `channels: [\"vrbo\"]``, which does the same for every channel. This endpoint keeps working; every response carries `Deprecation: true` and a `Link` to the [migration guide](https://repull.dev/docs/channel-endpoints-migration#vrbo-availability). It is removed only once no one calls it.\n\nWrite nights to Vrbo only — the counterpart of `PUT /v1/channels/airbnb/listings/{id}/availability` with `type: \"calendar\"`, with its operation fields: `daily_price`, `availability`, `min_nights`, `closed_to_arrival`, `closed_to_departure`.\n\nThe writes are queued with the account's other Vrbo calendar writes, which Vrbo takes at a pace of its own, so this answers `202` with a `jobId`: read its status with `GET …/availability?jobId=`. The listing's own calendar is not changed, and its next push for the same nights puts its own values back (as on Airbnb). For a change on every channel use `PUT /v1/availability/{propertyId}`.\n\nListing-level stay rules (default minimum stay, notice, booking window) are Vrbo's booking settings: `PUT /v1/channels/vrbo/listings/{id}/booking-settings` (`type: \"rules\"` is refused with that pointer). Nights up to 1,095 days ahead (the end of Repull's calendar, the same for every channel): later nights are not written and `warning` says how many; a write whose nights are all later is `422 invalid_params` on `dates`. Needs full access (`403 vrbo_messaging_access`); `409 calendar_managed_elsewhere` while another tool manages the account's calendar on Vrbo.",
         "tags": [
           "VRBO"
         ],
@@ -115793,7 +115814,7 @@
                       "error": {
                         "code": "vrbo_rejected",
                         "message": "Vrbo refused a change to the rates and stay discounts: …",
-                        "fix": "Change what Vrbo names and send it again. Anything else in this request that Vrbo accepted is saved: `data` is what Vrbo has now.",
+                        "fix": "Change the field Vrbo names and send the request again. `data` is what Vrbo has now: a field that reads back as you sent it was saved.",
                         "docs_url": "https://repull.dev/docs/channels/vrbo/listing-content",
                         "request_id": "req_01J5X7Y8Z9ABCDEF12345678",
                         "section": "rates",

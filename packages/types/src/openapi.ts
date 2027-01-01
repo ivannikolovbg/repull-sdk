@@ -95,7 +95,7 @@ export interface paths {
          *
          *     **`days` contains only the dates we actually hold calendar data for.** Requested dates with no calendar row are listed in `coverage.missingDates` — their availability is unknown. Never treat a missing date as bookable: this endpoint deliberately does not synthesise availability, because a fabricated open date can be double-booked. A property with no calendar still returns a real 200 (`days: []`, every date in `coverage.missingDates`), never a 404 — 404 means the property id does not exist or belongs to a different workspace.
          *
-         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced; `stale: true` with `reason: never_synced` and `lastSyncedAt: null` when the listing's calendar was never imported from Airbnb, for example because it was connected while unlisted). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
+         *     Each day carries availability, units left, price, min-nights, `maxNights`, `closedToArrival`, `closedToDeparture`, `availabilityType` (`available`, `booked` or `blocked`), the night's `notes` and `fullStayRequired`. `price` is the rate the night sells at: for a property on Airbnb, the price Airbnb charges for it — the night's own price when it has one, otherwise the listing's weekend price on Friday and Saturday nights, otherwise its base price. The response also carries `storedWindow` (the first and last date Repull holds for the property) and, for a property on Airbnb, `dataFreshness` (when its Airbnb calendar was last synced; `stale: true` with `reason: never_synced` and `lastSyncedAt: null` when the listing's calendar was never imported from Airbnb, for example because it was connected while unlisted). That is everything the Airbnb channel read (`GET /v1/channels/airbnb/listings/{id}/availability`) returned with dates, from the same rows. To **write** calendar values — price, availability, minimum and maximum stay, closed to arrival and closed to departure — use `PUT /v1/availability/{propertyId}` (or `PATCH /v1/availability/batch`), which updates the property calendar and pushes to its connected channels; channel-only settings stay on the channel routes.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          *
@@ -109,6 +109,8 @@ export interface paths {
          * @description Writes the calendar for one property and pushes it to its connected channels — one write path: Repull's calendar is written and Repull's calendar service sends the change to every channel (or the ones `channels` names). A write that only changed our copy would leave the OTA calendars stale and eventually double-book a guest.
          *
          *     **One value set, or different values per night (`operations[]`).** The top-level fields apply to every date in `dates`. To give nights different values — a year of nightly prices, say — send `operations[]` in ONE call, on every channel: each operation has its own nights (`dates`, or `startDate` + `endDate`, inclusive) and its own `available`, `price`, `minNights`, `maxNights`, `closedToArrival`, `closedToDeparture`, `availableUnits`. `dates` entries may also be inclusive ranges (`2026-09-15:2026-09-20`). A night named by two operations takes the later one's values, field by field. Limits: at most 731 operations and 731 distinct nights per call (Airbnb refuses calendar writes spanning more); over either is `422 invalid_params` naming `operations` or `dates`, and nothing is written. With `operations`, every other field goes inside the operations (only `channels` stays at the top).
+         *
+         *     **How far ahead: 1,095 days.** Repull keeps every listing's calendar up to today + 1,095 days, the same for every channel: a write is stored and pushed for the nights up to that day. Nights after it are not written: the answer counts only the nights written (`dates`; `data.nights` on a Vrbo-only write) and `warning` says how many were left out, on every answer shape. A write whose nights are all later is `422 invalid_params` on `dates` and nothing is written. Send those nights once they come within 1,095 days. A channel's own booking window (how far ahead guests may book) is set on the channel and is separate.
          *
          *     **How each channel gets it.** Repull's calendar is written once and each connected channel gets ONE push for the whole write: Airbnb one calendar batch with every night's values; Booking.com up to 31 nights per request, the requests sent in parallel; Vrbo one calendar job (`queued`); Expedia the room type's nights, recomputed from all its units and sent by its rates & availability push shortly after, consecutive nights with equal values as one range (`queued`) — this is the Expedia write that holds, since the listing calendar is what every later push sends. `synced.channels[]` reports each listing on each channel (`accepted`, `queued`, `failed` with the channel's reason, or `skipped` with why) and `operations` how many operations were applied. `closedToArrival` and `closedToDeparture` reach Airbnb, Booking.com, Vrbo and Expedia. `maxNights` reaches Airbnb and Booking.com; Vrbo and Expedia take no per-night maximum stay.
          *
@@ -6239,7 +6241,7 @@ export interface paths {
         get: operations["getVrboListingHouseRules"];
         /**
          * Update the Vrbo house rules
-         * @description Change the house rules of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means "none" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. Any of `checkInTime`/`checkOutTime` (`Flexible` or `HH:MM` on the half hour), `maxGuests`, `maxAdults`, `occupancyNote`, `minimumAge`, `minimumAgeNote`, `children`, `pets`, `smoking`, `events`, `customRules` (at most 3). `maxAdults` may not exceed `maxGuests`: when lowering `maxGuests`, send `maxAdults` with it. `maxGuests` cannot be cleared; `minimumAge: null` removes the minimum age.
+         * @description Change the house rules of the listing's existing Vrbo listing. **Partial:** send only the fields to change; a field you leave out is never changed on Vrbo, and a field sent as `null` means "none" (where the field can be cleared). Fields Vrbo can change but never empty once set are refused with `422 invalid_params` when sent empty or `null`, rather than answering OK while Vrbo keeps the old value. Any of `checkInTime`/`checkOutTime` (`Flexible` or `HH:MM` on the half hour), `maxGuests`, `maxAdults`, `occupancyNote`, `minimumAge`, `minimumAgeNote`, `children`, `pets`, `smoking`, `events`, `customRules` (at most 3, up to 150 characters each). Every note (`occupancyNote`, `minimumAgeNote`, `children.note`, `pets.note`, `smoking.note`, `events.note`, `events.allowedEventsNote`) is at most 50 characters; a longer one is refused with `422 invalid_params` naming it, never saved cut off. `maxGuests` and `maxAdults` are 1–99, `minimumAge` up to 100. `maxAdults` may not exceed `maxGuests`: when lowering `maxGuests`, send `maxAdults` with it. `maxGuests` cannot be cleared; `minimumAge: null` removes the minimum age. Vrbo saves the house rules in one go: when it refuses a write, nothing in it is saved.
          *
          *     **Cost:** 2 calls + 1 to read back on Vrbo, spaced ~3 s apart per account. The answer comes once Vrbo has saved and the section has been read back.
          *
@@ -6982,7 +6984,7 @@ export interface paths {
          *
          *     The writes are queued with the account's other Vrbo calendar writes, which Vrbo takes at a pace of its own, so this answers `202` with a `jobId`: read its status with `GET …/availability?jobId=`. The listing's own calendar is not changed, and its next push for the same nights puts its own values back (as on Airbnb). For a change on every channel use `PUT /v1/availability/{propertyId}`.
          *
-         *     Listing-level stay rules (default minimum stay, notice, booking window) are Vrbo's booking settings: `PUT /v1/channels/vrbo/listings/{id}/booking-settings` (`type: "rules"` is refused with that pointer). Nights up to 730 days ahead. Needs full access (`403 vrbo_messaging_access`); `409 calendar_managed_elsewhere` while another tool manages the account's calendar on Vrbo.
+         *     Listing-level stay rules (default minimum stay, notice, booking window) are Vrbo's booking settings: `PUT /v1/channels/vrbo/listings/{id}/booking-settings` (`type: "rules"` is refused with that pointer). Nights up to 1,095 days ahead (the end of Repull's calendar, the same for every channel): later nights are not written and `warning` says how many; a write whose nights are all later is `422 invalid_params` on `dates`. Needs full access (`403 vrbo_messaging_access`); `409 calendar_managed_elsewhere` while another tool manages the account's calendar on Vrbo.
          */
         put: operations["updateVrboListingAvailability"];
         post?: never;
@@ -10837,9 +10839,12 @@ export interface components {
                 jobId?: string;
                 /** @example queued */
                 status?: string;
+                /** @description Nights queued for Vrbo. */
                 nights?: number;
             };
             vrboListingNumber?: string;
+            /** @description Present when some nights were not written, e.g. nights after the end of the calendar (today + 1,095 days) — the same `warning` the other answers of this write carry. */
+            warning?: string;
         };
         OccupancyPrice: {
             /** @example 1 */
@@ -18892,7 +18897,7 @@ export interface components {
                  * @example 18
                  */
                 minimumAge?: number | null;
-                /** @description Vrbo's own house rules (at most 3, shown in Vrbo's house rules). The listing's full `policies.houseRules` text follows the Vrbo description under HOUSE RULES (Vrbo has no other free-text place for it), unless the description already contains it. */
+                /** @description Vrbo's own house rules (at most 3, up to 150 characters each, shown in Vrbo's house rules). The listing's full `policies.houseRules` text follows the Vrbo description under HOUSE RULES (Vrbo has no other free-text place for it), unless the description already contains it. */
                 customRules?: string[] | null;
                 /**
                  * @description Vrbo amenity fields by group and Vrbo field id — the ids Vrbo's own property editor uses, as `GET /v1/channels/vrbo/listings/{id}/amenities` lists them (`id`, `type`, `options`, `shownWhen`). A checkbox takes `true`/`false`; a choice one of its `options` (`"yes"`, `"no"`, `"free"`, `"8"`, …); a description box text. They win over what the listing's `amenities` map to: ticking one option of a Vrbo option group (e.g. `outdoorSpace:yes:outdoorAreasGroup:balcony`) un-ticks the options the mapping guessed in that group. Covers amenity descriptions (`garage:description`), location and view (`locationAndView`), local attractions, check-out instructions (`checkoutInstructions`), Wi-Fi speed, dining seats, emergency exit instructions (`homeSafety.instructions`) and the rest. Vrbo checks each id and value when it is written and answers per field in the publish job.
@@ -42986,6 +42991,7 @@ export interface operations {
                     maxGuests?: number;
                     maxAdults?: number | null;
                     occupancyNote?: string | null;
+                    /** @description `null` or `0` removes the minimum age. */
                     minimumAge?: number | null;
                     minimumAgeNote?: string | null;
                     children?: {
@@ -43015,6 +43021,7 @@ export interface operations {
                         allowedEventsNote?: string | null;
                         note?: string | null;
                     };
+                    /** @description Up to 3 rules of your own, at most 150 characters each. Replaces the current list. */
                     customRules?: string[];
                 };
             };
