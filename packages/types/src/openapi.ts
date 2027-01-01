@@ -2258,7 +2258,7 @@ export interface paths {
         };
         /**
          * List Airbnb rooms
-         * @description List the rooms configured on an Airbnb listing, ordered by room number, each with its sleeping arrangement in `beds`, its accessibility features in `roomAccessibilityFeatures` (as Airbnb returns them) and the fixtures written through Repull in `roomAmenities` (Airbnb does not return fixtures on its rooms read). Only the rooms of the Airbnb listing the connection is live on are returned. Bathrooms come as `full_bathroom` or `half_bathroom`, the outside of the home as `exterior`. **Pure DB read** of Repull's copy. Returns `404` when the listing has no Airbnb connection in this workspace.
+         * @description List the rooms configured on an Airbnb listing, in Airbnb's order and numbered within each room type (`roomNumber`), each with its sleeping arrangement in `beds`, its accessibility features in `roomAccessibilityFeatures` (as Airbnb returns them) and the fixtures written through Repull in `roomAmenities` (Airbnb does not return fixtures on its rooms read). Only the rooms of the Airbnb listing the connection is live on are returned. Bathrooms come as `full_bathroom` or `half_bathroom`, the outside of the home as `exterior`. **Pure DB read** of Repull's copy. Returns `404` when the listing has no Airbnb connection in this workspace.
          *
          *     Returns `403 listing_inactive` when the listing is inactive. An inactive listing's data is kept, but it cannot be read or changed through the API until it is activated. Activating it imports anything it is missing, including its calendar.
          */
@@ -2521,7 +2521,7 @@ export interface paths {
          *
          *     `result.lockedFields` names the fields Airbnb has locked on this listing because the host edited them on Airbnb. Retrying unchanged does not help: Airbnb answers 200 and applies nothing. The host can unlock a field on Airbnb (desktop): Listings → the listing → Listing editor → Settings → Edit preferences → Property management software → “Manage from … app instead”; after that, API writes to it apply again. Airbnb help article: https://www.airbnb.com/help/article/2973. `GET /v1/channels/airbnb/listings/{id}` reports the same list up front.
          *
-         *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. Checkout tasks reach Airbnb as its before-checkout requests: a `lock_up` task becomes `lockUp`, and the other tasks (towels, trash, turning things off, keys, additional requests) become lines of `requestsBeforeCheckout` — `GET /v1/channels/airbnb/listings/{id}/checkout-guide` shows the result, `PUT …/checkout-guide` sets them directly. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
+         *     **Which fields this pushes** — title, description sections and house rules (English/primary locale), amenities, rooms and beds, photos, nightly price and fees, cancellation policy and guest controls, check-in/out times, quiet hours, property and room type, checkout tasks. Checkout tasks reach Airbnb as its before-checkout requests: a `lock_up` task becomes `lockUp`, and the other tasks (towels, trash, turning things off, keys, additional requests) become lines of `requestsBeforeCheckout` — `GET /v1/channels/airbnb/listings/{id}/checkout-guide` shows the result, `PUT …/checkout-guide` sets them directly. **Rooms and beds** are sent only when the listing's rooms changed (`rooms` in `PUT /v1/listings/{id}/content`), with `force`, or when the Airbnb listing has no rooms yet; a publish that changed nothing else about rooms leaves Airbnb's rooms, their ids and the photos in them as they are. When rooms are sent, only what differs changes: a room whose beds changed is updated in place and keeps its Airbnb room id, a new room is added and a removed one deleted. **Not pushed by this endpoint:** non-primary locales (`PUT /v1/channels/airbnb/listings/{id}/descriptions`), guest-safety disclosures (`PUT …/safety-disclosures`), check-in method (`PUT …/details`), permits (`PUT …/permits`), and the calendar (`PUT …/availability`).
          *
          *     **Photos on a listing already on Airbnb follow the listing's own** (`PUT /v1/listings/{id}/content`): new photos are uploaded, photos the listing no longer has are deleted, and the listing's order is applied with its cover (the listing's thumbnail, else its first photo) first. Only photos Repull uploaded, or matched to one of the listing's photos, are ever deleted; a photo the host added on Airbnb is never deleted and stays after the listing's. `result.photos` reports uploads, deletions, order, cover and every photo step that failed.
          *
@@ -3839,7 +3839,7 @@ export interface paths {
          *
          *     **Guest controls.** `guestControls` sets whether the place suits children and infants and allows pets, smoking and events: `{"guestControls": {"allowsPets": true}}`. The ones you leave out keep their value.
          *
-         *     **Non-refundable is a percentage here, a factor on Airbnb.** Airbnb stores `non_refundable_price_factor` between 0.7 and 1.0; send `cancellation.nonRefundable.discountPercent` (0-30) and Repull converts — 10% becomes 0.9. `enabled: false` sets the factor to 1.0.
+         *     **Non-refundable is a percentage here, a factor on Airbnb.** Send `cancellation.nonRefundable` `{ "enabled": true, "discountPercent": 10 }` (a whole percent, 1-30) and Repull switches on Airbnb's non-refundable option (CANCEL_TIERED_PRICING_NON_REFUNDABLE) with a price factor of 0.9, alongside the listing's cancellation policy. `enabled: false` (or `discountPercent: 0`) switches the option off. The response and `GET …/cancellation` report what Airbnb holds after the write, read back from Airbnb. The option is an add-on to the short-stay policy, so it is never listed in `eligiblePolicies`.
          *
          *     **Not exposed by Airbnb:** `preReservationMessage` and `automaticStayExtension`. Sending either returns a `422` explaining where to set it instead.
          *
@@ -30445,6 +30445,10 @@ export interface operations {
                              * @example full_bathroom
                              */
                             roomType: string;
+                            /**
+                             * @description The room's position among the listing's rooms of the same type, from 1, in Airbnb's order — what Airbnb shows as "Bedroom 2". Airbnb does not return the number a room was created with, so this is worked out from Airbnb's order on every read.
+                             * @example 2
+                             */
                             roomNumber: number | null;
                             isPrivate: boolean | null;
                             /** @description The room's fixtures as last written through `POST`/`PUT …/rooms` (`room_amenities`). Airbnb accepts them on a write but does not return them when rooms are read, so Repull keeps what it wrote, and a sync does not erase it. `null` when no fixtures were written through Repull. */
@@ -34127,13 +34131,14 @@ export interface operations {
                                  */
                                 longStayPolicy: string | null;
                                 nonRefundable: {
+                                    /** @description Whether Airbnb offers the non-refundable rate on this listing (its CANCEL_TIERED_PRICING_NON_REFUNDABLE option), as Airbnb reports it after a write or a pull. */
                                     enabled?: boolean | null;
                                     /** @description Whole-percent discount a guest gets for giving up refundability. */
                                     discountPercent?: number | null;
                                     /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                     priceFactor?: number | null;
                                 };
-                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. The non-refundable option is not listed: Airbnb offers it on top of the short-stay policy, so it is set and read with `nonRefundable`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
                                 eligiblePolicies: {
                                     /**
                                      * @description Airbnb's policy id.
@@ -34367,13 +34372,14 @@ export interface operations {
                                      */
                                     longStayPolicy: string | null;
                                     nonRefundable: {
+                                        /** @description Whether Airbnb offers the non-refundable rate on this listing (its CANCEL_TIERED_PRICING_NON_REFUNDABLE option), as Airbnb reports it after a write or a pull. */
                                         enabled?: boolean | null;
                                         /** @description Whole-percent discount a guest gets for giving up refundability. */
                                         discountPercent?: number | null;
                                         /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                         priceFactor?: number | null;
                                     };
-                                    /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                    /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. The non-refundable option is not listed: Airbnb offers it on top of the short-stay policy, so it is set and read with `nonRefundable`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
                                     eligiblePolicies: {
                                         /**
                                          * @description Airbnb's policy id.
@@ -49755,13 +49761,14 @@ export interface operations {
                              */
                             longStayPolicy: string | null;
                             nonRefundable: {
+                                /** @description Whether Airbnb offers the non-refundable rate on this listing (its CANCEL_TIERED_PRICING_NON_REFUNDABLE option), as Airbnb reports it after a write or a pull. */
                                 enabled?: boolean | null;
                                 /** @description Whole-percent discount a guest gets for giving up refundability. */
                                 discountPercent?: number | null;
                                 /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                 priceFactor?: number | null;
                             };
-                            /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                            /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. The non-refundable option is not listed: Airbnb offers it on top of the short-stay policy, so it is set and read with `nonRefundable`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
                             eligiblePolicies: {
                                 /**
                                  * @description Airbnb's policy id.
@@ -49871,13 +49878,14 @@ export interface operations {
                                  */
                                 longStayPolicy: string | null;
                                 nonRefundable: {
+                                    /** @description Whether Airbnb offers the non-refundable rate on this listing (its CANCEL_TIERED_PRICING_NON_REFUNDABLE option), as Airbnb reports it after a write or a pull. */
                                     enabled?: boolean | null;
                                     /** @description Whole-percent discount a guest gets for giving up refundability. */
                                     discountPercent?: number | null;
                                     /** @description Airbnb's own representation: `1 - discountPercent/100`. */
                                     priceFactor?: number | null;
                                 };
-                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
+                                /** @description The policies Airbnb lets this listing use, as Airbnb reports them. A write of any other is refused with `422`. The non-refundable option is not listed: Airbnb offers it on top of the short-stay policy, so it is set and read with `nonRefundable`. `null` until the listing is next synced after this field shipped (Dec 2026); the write still checks with Airbnb live. */
                                 eligiblePolicies: {
                                     /**
                                      * @description Airbnb's policy id.
